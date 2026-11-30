@@ -38,11 +38,15 @@ own four, so the project's agent survives every sync. An empty `adversary` skips
 ## Slices that span projects
 
 A story that needs code in two projects (a client and the service part it needs) becomes one
-slice per project. The deputy fixes the interface between them in both sketches, hands the
-provider's slice out first, and the other once the provider merged or a fake of it is in the
-sketch. One foreman never works in two repositories. A provider project that is not on this
-factory yet (watane, today) is a cross-project dependency in `PLAN.md`: the consumer's slice
-fakes it, and the provider's part waits for the human or that project's own deputy.
+slice per project. The deputy fixes the interface between them, with its contract tests, in both
+sketches, hands the provider's slice out first, and the consumer's once the provider merged or its
+branch passes the contract tests: the consumer builds on the real dependency. A consumer builds on a
+fake only when its initiative part allows it: a need for it (testing in isolation, a prototype, a
+showcase ahead of the implementation) and contract tests the fake passes (the decompose skill,
+section 3, Fakes). One foreman never works in two repositories. A provider project that is not on this
+factory yet (watane, today) is a cross-project dependency in `PLAN.md`: the provider's part goes
+to that project's own deputy or the human, and the consumer waits for it unless its initiative part
+allows a fake, as above.
 
 ## One writer on main
 
