@@ -1,0 +1,21 @@
+# watane's lint set (watane Cargo.toml, [workspace.lints]) as flags: a mod's logic/Cargo.toml may not
+# hold a [lints] table (watane dev/TECHNICAL.md 5.2), so plain `cargo clippy` gets them from here.
+# watane-dev's builder compiles from a copy of the sources only and never reads this file.
+# ponytail: a copy of watane's list; when watane changes its lints, copy them again.
+[build]
+rustflags = [
+  "-Dunsafe_code", "-Dunstable_features", "-Wambiguous_negative_literals",
+  "-Wmissing_debug_implementations", "-Wredundant_imports", "-Wredundant_lifetimes",
+  "-Wtrivial_numeric_casts", "-Wunsafe_op_in_unsafe_fn", "-Wunused_lifetimes",
+  "-Dclippy::ref_option", "-Dclippy::unwrap_used", "-Dclippy::wildcard_imports",
+  "-Dclippy::needless_for_each", "-Dclippy::undocumented_unsafe_blocks",
+  "-Aclippy::derive_partial_eq_without_eq", "-Aclippy::missing_const_for_fn",
+  "-Wclippy::allow_attributes_without_reason", "-Wclippy::as_pointer_underscore",
+  "-Wclippy::assertions_on_result_states", "-Wclippy::clone_on_ref_ptr",
+  "-Wclippy::deref_by_slicing", "-Wclippy::disallowed_script_idents", "-Wclippy::empty_drop",
+  "-Wclippy::empty_enum_variants_with_brackets", "-Wclippy::empty_structs_with_brackets",
+  "-Wclippy::fn_to_numeric_cast_any", "-Wclippy::renamed_function_params",
+  "-Wclippy::semicolon_outside_block", "-Wclippy::unnecessary_safety_comment",
+  "-Wclippy::unnecessary_safety_doc", "-Wclippy::unneeded_field_pattern",
+  "-Wclippy::unused_result_ok", "-Wclippy::too_long_first_doc_paragraph",
+]

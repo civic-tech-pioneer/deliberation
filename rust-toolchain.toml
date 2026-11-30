@@ -1,0 +1,6 @@
+# Pinned like watane (rust-toolchain.toml there). For our own cargo runs only: watane-dev's builder
+# chooses its own toolchain and never reads this file.
+[toolchain]
+channel = "1.100.0"
+targets = ["wasm32-wasip2"]
+components = ["clippy"]  # CI and cloud containers lacked it (PLAN friction, S91, S92)

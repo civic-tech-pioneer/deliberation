@@ -32,3 +32,40 @@ Part of the collective-capabilities stack in the watane-mods collection:
   that go against a vision or weaken a security check are the human's; a
   slice that depends on one waits for the answer.
 - **Contracts:** the three `design/` files and this one. There are no records yet.
+
+## Architecture
+
+A watane mod, like the others of the collection: a Rust logic part built to Wasm, a page, and a WIT
+world between them. `watane-dev new` and the guide in its template (`AGENTS.md` of a new mod) say
+how each part works; the template's rules hold here.
+
+| Path | What | Shipped |
+|---|---|---|
+| `mod.toml` | name and summary | yes |
+| `wit/world.wit` | the contract: the calls and events the mod offers, the providers it imports | yes |
+| `logic/` | Rust (edition 2024), `crate-type = ["cdylib"]`, only `Cargo.toml`, `Cargo.lock`, `src/**/*.rs`; crates only from watane-dev's allowlist | yes |
+| `tests/*.json` | contract tests, run by `watane-dev test` | yes |
+| `ui-src/` | the page's source: SolidJS, TypeScript (strict), Vite, Vitest | no |
+| `ui/` | the built page, committed: `npm run build` in `ui-src/` writes it; script files only, no inline script, no CDN | yes |
+| `check.sh`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `.cargo/`, `deny.toml` | the guardrails below | no |
+
+Start the logic, the WIT world and the page when the first story needs them, not before.
+
+## Rules
+
+- **The gate is `./check.sh`.** Run it before every push; it is what CI and the factory run. It checks
+  what exists: links in the Markdown, nightly rustfmt, clippy with watane's lint set and
+  `-D warnings`, `cargo deny`, `watane-dev doctor` and `test`, and the page's typecheck, tests and a
+  build that leaves `ui/` unchanged.
+- **Lints live in `.cargo/config.toml`**, because watane-dev refuses a `[lints]` table in
+  `logic/Cargo.toml`. Never silence one with `#[allow]` without a reason (`#[expect(..., reason = "...")]`).
+- **Nothing of the mod runs natively:** no build script, procedural macro, `logic/.cargo/` or toolchain
+  file in `logic/`; watane-dev refuses them, because whoever builds or derives the mod would run them.
+- **Rust style:** Google Rust style (the `google-rust-style` skill); no `unwrap` outside tests; errors
+  are values, and a call that fails returns them in its WIT `result`.
+- **Every source file starts with a `//!` line** (`.rs`) or a `/** ... */` line (`.ts`, `.tsx`): what it
+  is for, and the `design/TECHNICAL.md` section that owns it.
+- **Tests:** unit tests in a `#[cfg(test)] mod tests` beside the code (`logic/` holds no other test
+  folder); contract tests in `tests/*.json`; page tests beside their component in `ui-src/`.
+- **The page** reaches its logic only through `watane.call` and `watane.on` (`/watane.js`), and is built
+  from the shared UI kit of `../attitudes` once it exists (`../attitudes/design/TECHNICAL.md` section 6).

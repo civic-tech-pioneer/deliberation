@@ -1,2 +1,4 @@
 factory/runs/
 .claude/worktrees/
+logic/target/
+ui-src/node_modules/
