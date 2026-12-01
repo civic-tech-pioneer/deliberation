@@ -1,6 +1,6 @@
 # deliberation: where things are, for agents
 
-A capability: argument maps on any subject, explored by people and agent roles; credence, value of information and cruxes. A backend other mods call, plus a showcase page.
+A capability: argument maps on any subject, explored by people and agent roles; credence, value of information and cruxes. Capability first: an interface for pages, other mods and agents, plus a page to manage, inspect and use what it holds. It reads no other capability.
 
 Part of the collective-capabilities stack in the watane-mods collection:
 `attitudes` (L1, L2), `rating`, `ranking`, `deliberation` (L3), `triage`,
