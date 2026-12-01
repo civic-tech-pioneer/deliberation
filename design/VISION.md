@@ -4,12 +4,11 @@ Why this capability exists, what it reuses and the order of work. With
 `FUNCTIONAL.md` (what) and `TECHNICAL.md` (how) it is this mod's spec chain,
 in that order of truth. Status: incubating. Paths such as `spec/…` are
 watane's; `../attitudes/design/…` is the foundation it stands on, whose terms
-hold here. It replaces the drafts `agora`, `deliberate` and `dialogue`,
-written on the older `circle` foundation.
+hold here.
 
 ## Why
 
-A hard question ("is this the most important work?", "should our town make
+A hard question ("should our team ship weekly?", "should our town make
 buses free?") rarely gets every consideration in view, let alone the one
 that would change the answer. People state what they already think; agents
 can widen what is considered but must not decide it.
@@ -28,16 +27,20 @@ be attacked by someone who grants B but denies that it bears on A. An
 argument weighs by its edge's credence times its source's credence, so an
 attacked link fades.
 
-Deliberation is not an app. It is a backend other mods call through a
-watane interface (open a deliberation on a subject, read its answer and
-cruxes, add claims), plus one showcase page to start and read deliberations.
-Triage is its first caller: it sends its top three items in.
+Deliberation is a capability first. Its interface is its product: open a
+deliberation on a typed question or on any subject, raise claims and edges,
+give stances and impressions, read the answer and the cruxes, steer the
+exploration. A page, another mod and an agent all use that one interface.
+Its own page lists the participant's deliberations and opens each to the
+live map and to every stance behind every number, to govern it, take part
+in it, and demo it. Deliberation reads no other capability; an app that
+combines it with rating or ranking lives above it (foundation L4).
 
 ## Goals
 
-- **D1 Any subject can be questioned.** A deliberation is about a subject,
-  from any capability (foundation A2). Its answer's credence goes back out as an
-  aggregate other capabilities read (F-AGG-4).
+- **D1 Any subject can be questioned.** A deliberation is about a typed
+  question or a subject from any capability (foundation A2). Its answer
+  and cruxes are read through deliberation's interface.
 - **D2 Credence, not votes.** Credence follows from stances and arguments by
   a named, versioned semantics. It binds nobody.
 - **D3 Attack the link.** Edges are subjects like claims: raised, stanced,
@@ -47,39 +50,57 @@ Triage is its first caller: it sends its top three items in.
 - **D5 Cruxes and next steps.** The worklist names cruxes, unexplored claims
   worth exploring, claims nobody took a stance on, drafts to confirm, and
   which person's stance would move the answer most.
-- **D6 Each speaks for themself.** Agents raise and judge in their own
-  labelled voices. Nothing becomes a person's stance or claim without that
-  person's confirmation (F-AGT-2), also when it was extracted from their words.
+- **D6 Each speaks for themself.** Agents raise, give input and judge in
+  their own labelled voices. Nothing becomes a person's stance or claim
+  without that person's confirmation (F-AGT-2), also when it was extracted
+  from their words.
 - **D7 Honest numbers.** A credence shows its base, arguments, semantics,
   lens and whether a cycle settled.
+- **D8 Judges are a role.** Any agent can judge: a judge profile the
+  participant enables, or an outside agent through the interface. A
+  judge's impressions are assessments; a person's stances are opinions.
+  The lens chooses which count.
+- **D9 Seen working.** Everything the page does, the interface does too,
+  and each step ships its page, so every step is seen working.
 
-## What it keeps from the drafts
+## Judges
 
-| From | Kept |
+A judge gives an impression on each node: how plausible a claim is alone
+with the question, how strong an edge is if its source were true. The
+default judge profile is Jev (TypeSafe System One). It runs as an agent
+voice with the participant's consent, labelled "judge (Jev) for Alice".
+Several judges may run on one deliberation, each in its own voice; a
+reader's lens chooses whose impressions count.
+
+## Sources
+
+The rules ported here come from ComputeNet's demos in `../computenet`:
+
+| Source | Rules |
 |---|---|
-| `agora` | claim id by hash of canonical text, edges as claims, per-mille stances, DF-QuAD default, the semantics catalog, consensus and spread |
-| `deliberate` | canonical form, proposer rounds, triage outcomes, Jev's first impressions, value of information, cruxes, sway, framing, budget |
-| `dialogue` | transcripts, extraction (rules and agent, recorded), provenance to utterances; now the extractor role plus a transcript source, not a mod |
-
-"With and without the judge" becomes the foundation's lens: people only,
-agents only, both. The judge is Jev (TypeSafe System One), decided by the
-human; it runs as an agent voice with the participant's consent.
+| `demo/agora` | claim id by hash of canonical text, edges as claims, per-mille stances, DF-QuAD default, the semantics catalog, consensus and spread |
+| `demo/deliberate` | canonical form, proposer rounds, sorting outcomes, first impressions, value of information, cruxes, sway, framing, budget |
+| `demo/dialogue` | transcripts, extraction (rules and agent, recorded), provenance to utterances; here the extractor role and a transcript source |
 
 ## Order of work
 
-Deliberation is foundation stage 4. Within it, each step leaves something
+Deliberation is foundation stage 4. Within it, each step is a vertical
+slice: interface, aggregates and page together. Each step leaves something
 usable and is the base of the next.
 
-1. **One person, one question.** Open on a subject (a triage item or a typed
-   question), claims, edges, stances, Jev's impressions, one proposer,
-   DF-QuAD, the three lenses, the answer exposed. Triage's top three go in.
+1. **One person, one question.** Open on a typed question or a subject;
+   claims, edges, stances, a judge's impressions (Jev by default), one
+   proposer, DF-QuAD, the lenses, the answer through the interface. The
+   page lists deliberations, shows the map, the answer and the lens, and
+   opens each node to its stances and impressions.
 2. **Value of information.** Best-first exploration, budget and stop rule,
    cruxes, sway, links explored as claims, the worklist. Both proposer
-   backends.
+   backends. The page shows cruxes, sway and the exploration queue.
 3. **Transcripts.** The extractor role on a pasted transcript, drafts to the
-   participant, provenance to utterances.
+   participant, provenance to utterances. The page puts the transcript
+   beside the map.
 4. **Framing and semantics.** Readings and positions as roots; the catalog,
-   consensus and spread.
+   consensus and spread. The page gains the research view.
 5. **Several people** (foundation stage 5). Shared spaces, drafts addressed
    to other speakers, the facilitator's "ask P about C", several explorers.
 6. **The incremental engine** (foundation stage 6), for value-of-information
@@ -93,3 +114,5 @@ usable and is the base of the next.
 - No recording or speech to text. Transcripts come from elsewhere.
 - No minutes or summaries. The output is a map.
 - No moderation for everyone: a reader's lens drops authors for themself.
+- No reading another capability's kinds or aggregates. Combining them is an
+  app's work.
