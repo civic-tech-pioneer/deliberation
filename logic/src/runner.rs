@@ -193,6 +193,47 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn regress_s269_retry_failed_jobs_with_backoff() {
+        assert_eq!(retry_delay(0), 2_000);
+        assert_eq!(retry_delay(1), 4_000);
+        assert_eq!(retry_delay(2), 8_000);
+        assert!(retry_delay(20) <= 60_000);
+        assert!(retryable("failed"));
+        assert!(!retryable("done"));
+    }
+
+    #[test]
+    fn regress_s269_judge_asks_edge_strength_with_question_context() {
+        let question = "Should the pool stay open?";
+        let edge = crate::open::SubjectEntry {
+            public_id: "edge".into(), physical_id: "physical-edge".into(),
+            kind: "deliberation.edge".into(), title: "attack".into(),
+            source: Some("source".into()), target: Some("target".into()),
+            polarity: Some("attack".into()),
+        };
+        let source = crate::open::SubjectEntry {
+            public_id: "source".into(), physical_id: "physical-source".into(),
+            kind: "deliberation.claim".into(), title: "The pool is costly".into(),
+            source: None, target: None, polarity: None,
+        };
+        let target = crate::open::SubjectEntry {
+            public_id: "target".into(), physical_id: "physical-target".into(),
+            kind: "deliberation.claim".into(), title: "Keep the pool open".into(),
+            source: None, target: None, polarity: None,
+        };
+        let request = judge_request("s", "q", question, &edge, &[source, target]).unwrap();
+        assert!(request.claim.contains("The pool is costly"));
+        assert!(request.claim.contains("Keep the pool open"));
+        assert_ne!(request.claim, "attack");
+        assert_eq!(request.context.as_deref(), Some(question));
+        assert_eq!(request.basis.len(), 1);
+        assert_eq!(request.basis[0].text, "The pool is costly");
+        assert!(matches!(request.basis[0].bearing, crate::mods::system_one::judge::Bearing::For));
+        assert!(!request.basis[0].answered_by_asker);
+        assert!(!format!("{request:?}").contains("participant"));
+    }
+
+    #[test]
     fn ac1_runner_request_is_bounded_and_stable() {
         let key = identity::claim_key("s:q:n");
         assert_eq!(format!("d-{key}").len(), 66);

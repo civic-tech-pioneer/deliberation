@@ -43,6 +43,8 @@ def main():
         first = page(port, 'deliberation', 'api.open', args)
         again = page(port, 'deliberation', 'api.open', args)
         assert first == again
+        roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
+        assert {'proposer-claim', 'proposer-edge'} <= {role['name'] for role in roles}, roles
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 1 and records[0]['id'] == first
         roots = records[0]['roots']
