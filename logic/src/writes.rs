@@ -1,5 +1,6 @@
 //! C4 map writes through C1 in the capability caller voice (TECHNICAL 1, 5).
 use crate::mods::attitudes::api::{self, SourceProvenance};
+use crate::watane::host::caller;
 use crate::{BasisKind, Polarity, WriteMode, open};
 
 const RAISE: &str = "deliberation.raise";
@@ -16,6 +17,14 @@ fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() ->
     }
 }
 
+fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> String {
+    let mut provenance = format!("caller:{caller};operation:{source}");
+    if let Some(result) = role_result {
+        provenance.push_str(&format!(";role-result:{result}"));
+    }
+    provenance
+}
+
 fn write(
     space: &str,
     node: &str,
@@ -24,11 +33,12 @@ fn write(
     basis: &str,
     mode: WriteMode,
     source: &str,
+    role_result: Option<&str>,
 ) -> Result<String, String> {
     open::declare()?;
     let physical = open::physical(space, node)?;
     let provenance = SourceProvenance {
-        source: format!("{}:{source}", crate::CAPABILITY_IDENTITY),
+        source: provenance_source(source, &caller::identity(), role_result),
     };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
@@ -73,6 +83,20 @@ fn polarity_name(polarity: Polarity) -> &'static str {
     }
 }
 
+fn prepare_claim_target(
+    target: Option<&str>,
+    polarity: Option<Polarity>,
+    mut check: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if target.is_some() != polarity.is_some() {
+        return Err("target_and_polarity_required_together".into());
+    }
+    if let Some(target) = target {
+        check(target)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn raise_claim(
     space: &str,
     question: &str,
@@ -81,14 +105,33 @@ pub(crate) fn raise_claim(
     polarity: Option<Polarity>,
     mode: WriteMode,
 ) -> Result<String, String> {
+    raise_claim_with_role_result(space, question, text, target, polarity, mode, None)
+}
+
+pub(crate) fn raise_claim_with_role_result(
+    space: &str,
+    question: &str,
+    text: &str,
+    target: Option<&str>,
+    polarity: Option<Polarity>,
+    mode: WriteMode,
+    role_result: Option<&str>,
+) -> Result<String, String> {
     checked_question(space, question)?;
-    if target.is_some() != polarity.is_some() {
-        return Err("target_and_polarity_required_together".into());
-    }
+    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
     let claim = open::claim(space, text)?;
-    write(space, &claim, RAISE, vec![], "opinion", mode, "raise-claim")?;
+    write(
+        space,
+        &claim,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        "raise-claim",
+        role_result,
+    )?;
     if let (Some(target), Some(polarity)) = (target, polarity) {
-        raise_edge(space, question, polarity, &claim, target, mode)?;
+        raise_edge_with_role_result(space, question, polarity, &claim, target, mode, role_result)?;
     }
     Ok(claim)
 }
@@ -101,11 +144,32 @@ pub(crate) fn raise_edge(
     target: &str,
     mode: WriteMode,
 ) -> Result<String, String> {
+    raise_edge_with_role_result(space, question, polarity, source, target, mode, None)
+}
+
+fn raise_edge_with_role_result(
+    space: &str,
+    question: &str,
+    polarity: Polarity,
+    source: &str,
+    target: &str,
+    mode: WriteMode,
+    role_result: Option<&str>,
+) -> Result<String, String> {
     checked_question(space, question)?;
     checked_node(space, source)?;
     checked_node(space, target)?;
     let edge = open::edge(space, polarity_name(polarity), source, target)?;
-    write(space, &edge, RAISE, vec![], "opinion", mode, "raise-edge")?;
+    write(
+        space,
+        &edge,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        "raise-edge",
+        role_result,
+    )?;
     Ok(edge)
 }
 
@@ -132,6 +196,7 @@ pub(crate) fn stance(
         basis,
         mode,
         "stance",
+        None,
     )
 }
 

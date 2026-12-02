@@ -97,6 +97,10 @@ fn parse_proposal(bytes: &[u8]) -> Result<Proposal, String> {
     })
 }
 
+fn role_result_provenance(attitude_id: &str, session_source: &str) -> String {
+    format!("{attitude_id};{session_source}")
+}
+
 /// Complete a session and add its checked proposal. Failures are retained for the worklist.
 pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
     let mut data = load()?;
@@ -114,13 +118,14 @@ pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option
             return Err("role_result_invalid".into());
         }
         let proposal = parse_proposal(&entry.value)?;
-        writes::raise_claim(
+        writes::raise_claim_with_role_result(
             space,
             question,
             &proposal.text,
             Some(target),
             Some(proposal.polarity),
             WriteMode::Own,
+            Some(&role_result_provenance(&attitude_id, &entry.prov.source)),
         )
     })();
     if matches!(&result, Err(reason) if reason == "session_incomplete" || reason == "session_unavailable")
@@ -157,7 +162,7 @@ mod tests {
     fn regress_s269_role_result_is_passed_to_raise_provenance() {
         assert_eq!(
             role_result_provenance("a:27", "session:mock-2"),
-            "a:27"
+            "a:27;session:mock-2"
         );
     }
 

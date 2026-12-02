@@ -45,7 +45,12 @@ provenance. **Known limit S269.2:** there is one judge voice per capability
 until C1 supports checked role completion from a non-session result. A C5
 proposer runs through C1's declared role pattern; C1 stamps that session's
 role voice when it completes. Outside callers state only in their checked
-capability voice or draft in the participant's name.
+capability voice or draft in the participant's name. **Known limit S269.5:**
+C1 validates the immediate provider identity on `state`, so a caller going through
+deliberation cannot use its own physical C1 voice in this slice. Deliberation
+names that caller in `prov` for `own` writes, but those entries still share
+`agent:local/deliberation` with the judge. Judge disagreement excludes only
+`impression` entries, preserving caller stances in the comparison.
 Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state

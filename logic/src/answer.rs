@@ -124,11 +124,11 @@ pub fn compute(
         .collect();
     let nodes = credence::solve(&bases, arguments);
     let without_judge = judge_voice.map(|voice| {
-        let mut no_judge = lens.clone();
-        no_judge.dropped_voices.insert(voice.to_owned());
         let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
         for stance in stances {
-            if let Some(weight) = no_judge.weight(stance) {
+            if !(stance.voice == voice && stance.impression)
+                && let Some(weight) = lens.weight(stance)
+            {
                 grouped
                     .entry(&stance.node)
                     .or_default()
@@ -204,9 +204,16 @@ mod tests {
         let stances = [
             stance("root", "self", BasisSelection::Opinion, 100, false),
             stance("root", "agent:judge", BasisSelection::Assessment, 900, true),
-            stance("root", "agent:judge", BasisSelection::Opinion, 100, false),
+            stance("root", "agent:judge", BasisSelection::Opinion, 1000, false),
         ];
-        let report = compute(&ids, &roots, &[], &stances, &Lens::default(), Some("agent:judge"));
+        let report = compute(
+            &ids,
+            &roots,
+            &[],
+            &stances,
+            &Lens::default(),
+            Some("agent:judge"),
+        );
         assert!(!report.roots[0].judge_disagrees);
     }
 
