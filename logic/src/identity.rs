@@ -101,6 +101,7 @@ mod tests {
     fn ac1_same_normalized_text_has_stable_claim_key() {
         assert_eq!(claim_key("  Café  is good. "), claim_key("café is good!"));
         assert_ne!(claim_key("Is it good?"), claim_key("Is it good."));
+        assert_ne!(claim_key("a!"), claim_key("a"));
     }
     #[test]
     fn ac1_same_subject_has_stable_question_key() {
