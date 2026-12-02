@@ -21,9 +21,11 @@ const api = async <T,>(name: string, args: object): Promise<T> => {
   if ('err' in result) throw new Error(result.err);
   return result.ok as T;
 };
+const isCapability = (entry: Entry) => entry.voice.startsWith('capability:');
 const percent = (value: number) => `${(value / 10).toFixed(1)}%`;
 const judgeLabel = (entry: Entry) => {
   if (entry.voice.includes('/demo-judge-') && entry.provenance.includes('recorded')) return 'recorded judge (Jev)';
+  if (isCapability(entry)) return 'Deliberation';
   if (!entry.provenance.includes('judge:jev')) return entry.author;
   const participant = entry.provenance.match(/participant:([^;]+)/)?.[1];
   return `judge (Jev) for ${participant === 'page' ? 'you' : participant ?? 'participant'}`;
