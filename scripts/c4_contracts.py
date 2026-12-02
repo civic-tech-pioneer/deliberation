@@ -140,6 +140,45 @@ def main():
         ]})
         moved = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})
         assert moved[0]['per-mille'] != demo_answer[0]['per-mille'], (demo_answer, moved)
+        # Roles are declared during open, so the owner can enable a scripted
+        # proposer before its first round; the real C1/C5 path must raise an edge.
+        role_space = 's269-first-proposer'
+        role_args = {'space': role_space, 'subject': None,
+                     'question': 'Should the pool stay open?', 'positions': []}
+        page_error(port, 'deliberation', 'api.open', role_args)
+        role_access = next(x for x in page(port, 'attitudes', 'owner.access', {'space': role_space})
+                           if x['identity'] == row['identity'])
+        page(port, 'attitudes', 'owner.approve', {
+            'space': role_space, 'identity': row['identity'],
+            'reads': role_access['declared-reads'], 'writes': role_access['declared-writes'],
+        })
+        role_question = page(port, 'deliberation', 'api.open', role_args)
+        role_record = next(x for x in page(port, 'deliberation', 'api.list', {'space': role_space})
+                           if x['id'] == role_question)
+        role_item = page(port, 'deliberation', 'api.demo-item', {
+            'space': role_space, 'node': role_record['roots'][0],
+        })
+        ask = json.dumps({'type': 'local/deliberation#deliberation.claim',
+                          'title': role_args['question'], 'body': '', 'refs': []},
+                         sort_keys=True, separators=(',', ':'))
+        subject = json.dumps([{'type': 'text', 'text': ask}], sort_keys=True, separators=(',', ':'))
+        response = json.dumps([{'type': 'text', 'text': json.dumps(list(
+            b'{"text":"Evening swimmers need access","polarity":"support"}'))}],
+            separators=(',', ':'))
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': subject, 'answer': response, 'failed': False,
+        })
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': role_space, 'identity': row['identity'],
+            'name': 'proposer-claim', 'enabled': True,
+        })
+        role_shared = {'space': role_space, 'question': role_question, 'lens': lens}
+        for _ in range(10):
+            role_map = page(port, 'deliberation', 'api.map', role_shared)
+            if any(x['kind'] == 'edge' for x in role_map['nodes']):
+                break
+            time.sleep(1)
+        assert any(x['kind'] == 'edge' for x in role_map['nodes']), role_map
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:
