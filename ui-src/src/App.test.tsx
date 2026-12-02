@@ -46,3 +46,25 @@ it('regress_S269_list_refreshes_on_real_and_reconnect_events_for_its_space', asy
   handler?.({ type: 'changed' });
   await vi.waitFor(() => expect(host.textContent).toContain('Question 2'));
 });
+
+it('regress_S286_main_page_refusals_read_as_sentences', async () => {
+  for (const code of ['not_granted', 'invalid_subject_id', 'unsupported_role:sorter', 'invalid_transition:exploring:exploring']) {
+    window.watane = { call: vi.fn(async (name: string) => {
+      if (name === 'api.list') return { ok: [] };
+      if (name === 'api.open') return { err: code };
+      return { ok: null };
+    }), on: vi.fn() } as never;
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const input = host.querySelector('#question') as HTMLInputElement;
+    input.value = 'Should we plant trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+    (host.querySelector('form') as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+    const message = host.querySelector('[role=alert]')?.textContent ?? '';
+    expect(message, code).not.toContain('Error:');
+    expect(message, code).not.toContain('_');
+    expect(message, code).toMatch(/[.!]$/);
+    dispose(); host.remove();
+  }
+});

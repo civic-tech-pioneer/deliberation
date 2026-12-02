@@ -60,3 +60,28 @@ it('ac2_bare_changed_event_reloads_map', async () => {
   handler?.({ type: 'changed' });
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map')).toHaveLength(2));
 });
+
+it('regress_S286_edges_never_named_by_bare_polarity', async () => {
+  const nodes = [
+    { id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true },
+    { id: 'c1', text: 'Trees give shade', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true },
+    { id: 'e1', text: 'support', kind: 'edge', polarity: 'support', source: 'c1', target: 'r1', credence: 750, settled: true, raised: true },
+  ];
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes } };
+    if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
+    if (name === 'api.cruxes') return { ok: [{ node: 'e1', voi: 0.13, sway: 0.17 }] };
+    if (name === 'api.worklist') return { ok: [] };
+    if (name === 'api.inspect') return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation/demo-judge-claim/jev', kind: 'impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' }], arguments: [] } };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-edge-card')).not.toBeNull());
+  expect(host.querySelector('section[aria-label="Cruxes"] button')?.textContent).toBe('Trees give shade supports Plant trees');
+  expect(Array.from(host.querySelectorAll('option')).filter(o => o.textContent?.trim() === 'support')).toEqual([]);
+  (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('.map-detail h3')?.textContent).toBe('Inside Trees give shade supports Plant trees');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('recorded judge (Jev)');
+});
