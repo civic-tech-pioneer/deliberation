@@ -91,7 +91,7 @@ export default function Map(props: { space: string; question: string }) {
     const path = new Set([...seen, id]);
     return `${present(node.source ?? '', path)} ${relation} ${present(node.target ?? '', path)}`;
   };
-  const failureText = (item: WorkItem) => readableError(item.detail.replace(/\[[^\]]+\]/, ''), present(item.node));
+  const failureText = (item: WorkItem) => readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });

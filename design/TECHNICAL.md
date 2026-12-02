@@ -183,8 +183,8 @@ demo-item: func(space: string, node: string) -> result<string, string>;
 ```
 
 `claim-id(text)` derives the shared claim key only. A position also needs its
-question key, so callers obtain its id from `open`/`list` roots rather than
-using `claim-id(text)`.
+question key, so callers obtain its id from the `roots` of the question's
+`list` record rather than using `claim-id(text)`.
 
 `subject` and `question` are mutually exclusive in `open`; a typed question
 is made into a claim subject first. The same subject in a space returns the
