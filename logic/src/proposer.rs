@@ -1,0 +1,177 @@
+//! One C1 proposer role round backed by a C5 session (TECHNICAL 4, 5).
+use crate::mods::attitudes::api;
+use crate::watane::host::{caller, state};
+use crate::{Polarity, WriteMode, open, writes};
+use serde_json::{Value, json};
+
+const STORE: &str = "deliberation-proposer-v1";
+const ROLE_CLAIM: &str = "proposer-claim";
+const ROLE_EDGE: &str = "proposer-edge";
+const TTL_MS: u64 = 120_000;
+
+fn load() -> Result<Value, String> {
+    match state::get(STORE) {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_proposer_store".into()),
+        None => Ok(json!({"rounds": {}, "failures": {}})),
+    }
+}
+
+fn save(data: &Value) -> Result<(), String> {
+    let bytes = serde_json::to_vec(data).map_err(|_| "encode_proposer_store".to_string())?;
+    state::put(STORE, &bytes);
+    Ok(())
+}
+
+fn scoped(kind: &str) -> String {
+    format!("{}#{kind}", caller::identity())
+}
+
+fn role_for(space: &str, target: &str) -> Result<&'static str, String> {
+    let record = api::get(target)?.ok_or("target_missing")?;
+    if record.space != space {
+        return Err("target_wrong_space".into());
+    }
+    if record.kind == scoped("deliberation.claim") {
+        Ok(ROLE_CLAIM)
+    } else if record.kind == scoped("deliberation.edge") {
+        Ok(ROLE_EDGE)
+    } else {
+        Err("target_wrong_kind".into())
+    }
+}
+
+pub(crate) fn declare(profile: &str) -> Result<(), String> {
+    open::declare()?;
+    for (name, kind) in [
+        (ROLE_CLAIM, "deliberation.claim"),
+        (ROLE_EDGE, "deliberation.edge"),
+    ] {
+        api::declare_role(
+            name,
+            profile,
+            &scoped("deliberation.worklist"),
+            &scoped(kind),
+            &scoped("deliberation.raise"),
+            "opinion",
+            "stated",
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn start(
+    space: &str,
+    question: &str,
+    target: &str,
+    profile: &str,
+) -> Result<String, String> {
+    let role = role_for(space, target)?;
+    declare(profile)?;
+    let session = api::run_role(space, role, target, TTL_MS)?;
+    let mut data = load()?;
+    data["rounds"][space][question][target] = json!({"role":role,"session":session});
+    save(&data)?;
+    Ok(session)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Proposal {
+    text: String,
+    polarity: Polarity,
+}
+
+fn parse_proposal(bytes: &[u8]) -> Result<Proposal, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "invalid_proposal")?;
+    let text = value["text"].as_str().ok_or("invalid_proposal")?.trim();
+    if text.is_empty() || text.split_whitespace().count() > 25 {
+        return Err("invalid_proposal_text".into());
+    }
+    let polarity = match value["polarity"].as_str() {
+        Some("support") => Polarity::Support,
+        Some("attack") => Polarity::Attack,
+        _ => return Err("invalid_proposal_polarity".into()),
+    };
+    Ok(Proposal {
+        text: text.into(),
+        polarity,
+    })
+}
+
+/// Complete a session and add its checked proposal. Failures are retained for the worklist.
+pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
+    let mut data = load()?;
+    let row = &data["rounds"][space][question][target];
+    let role = row["role"].as_str().ok_or("round_missing")?.to_string();
+    let result = (|| {
+        let attitude_id = api::complete_role(space, &role, target)?;
+        let current = api::current(
+            space,
+            &[scoped("deliberation.raise")],
+            Some(&[target.to_string()]),
+        )?;
+        let entry = current
+            .iter()
+            .find(|entry| entry.id == attitude_id)
+            .ok_or("role_result_missing")?;
+        if !entry.voice.contains("/proposer-") || !entry.prov.source.starts_with("session:") {
+            return Err("role_result_invalid".into());
+        }
+        let proposal = parse_proposal(&entry.value)?;
+        writes::raise_claim(
+            space,
+            question,
+            &proposal.text,
+            Some(target),
+            Some(proposal.polarity),
+            WriteMode::Own,
+        )
+    })();
+    if matches!(&result, Err(reason) if reason == "session_incomplete" || reason == "session_unavailable")
+    {
+        return Ok(None);
+    }
+    data["rounds"][space][question]
+        .as_object_mut()
+        .map(|rounds| rounds.remove(target));
+    match result {
+        Ok(node) => {
+            save(&data)?;
+            Ok(Some(node))
+        }
+        Err(reason) => {
+            data["failures"][space][question][target] = json!(reason);
+            save(&data)?;
+            Ok(None)
+        }
+    }
+}
+
+pub(crate) fn failure(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
+    Ok(load()?["failures"][space][question][target]
+        .as_str()
+        .map(str::to_string))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac1_proposer_role_accepts_only_short_proposals() {
+        assert_eq!(
+            parse_proposal(br#"{"text":"A reason","polarity":"attack"}"#),
+            Ok(Proposal {
+                text: "A reason".into(),
+                polarity: Polarity::Attack
+            })
+        );
+        assert_eq!(
+            parse_proposal(br#"{"text":"","polarity":"support"}"#),
+            Err("invalid_proposal_text".into())
+        );
+        assert_eq!(
+            parse_proposal(br#"{"text":"Reason","polarity":"other"}"#),
+            Err("invalid_proposal_polarity".into())
+        );
+    }
+}
