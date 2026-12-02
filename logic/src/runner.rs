@@ -136,6 +136,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let mut delay: Option<u64> = None;
     let mut schedule = |ms: u64| delay = Some(delay.map_or(ms, |before| before.min(ms)));
     if governance.roles.iter().any(|role| role == "proposer") {
+        if proposer::recorded(space, question, &root)?.is_some() {
+            data["questions"][space][question]["proposer"]["state"] = json!("done");
+            clear_issue(&mut data, space, question, "proposer skipped:");
+            schedule(1_000);
+        }
         let status = data["questions"][space][question]["proposer"]["state"]
             .as_str()
             .map(str::to_string);

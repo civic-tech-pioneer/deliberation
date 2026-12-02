@@ -456,7 +456,10 @@ mod tests {
                 dropped: vec!["alice".into(), "bob".into(), "alice".into()],
             });
             assert_eq!(mapped.voices, expected);
-            assert_eq!(mapped.dropped_authors, ["alice".into(), "bob".into()].into());
+            assert_eq!(
+                mapped.dropped_authors,
+                ["alice".into(), "bob".into()].into()
+            );
             assert!(mapped.weights.is_empty());
         }
         for (basis, expected) in [

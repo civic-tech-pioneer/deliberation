@@ -116,6 +116,41 @@ fn role_result_provenance(attitude_id: &str, session_source: &str) -> String {
     format!("{attitude_id};{session_source}")
 }
 
+/// Materialize a C1 owner-replayed proposer cassette into a claim and raised edge.
+/// The owner marks the space as demo before C1 accepts provenance `recorded`.
+pub(crate) fn recorded(
+    space: &str,
+    question: &str,
+    target: &str,
+) -> Result<Option<String>, String> {
+    let physical = open::physical(space, target)?;
+    let current = api::current(space, &[scoped("deliberation.raise")], Some(&[physical]))?;
+    let Some(entry) = current.iter().find(|entry| {
+        entry.prov.source == "recorded"
+            && entry.voice.contains("/proposer-claim/")
+            && entry.state == "stated"
+    }) else {
+        return Ok(None);
+    };
+    let mut data = load()?;
+    if data["recorded"][space][question][target] == entry.id {
+        return Ok(None);
+    }
+    let proposal = parse_proposal(&entry.value)?;
+    let node = writes::raise_claim_with_role_result(
+        space,
+        question,
+        &proposal.text,
+        Some(target),
+        Some(proposal.polarity),
+        WriteMode::Own,
+        Some(&entry.id),
+    )?;
+    data["recorded"][space][question][target] = json!(entry.id);
+    save(&data)?;
+    Ok(Some(node))
+}
+
 /// Complete a session and add its checked proposal. Failures are retained for the worklist.
 pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
     let mut data = load()?;
