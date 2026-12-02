@@ -19,7 +19,7 @@ it('ac1_demo hands replay to Attitudes and opens a live question without writing
   const input = host.querySelector('input[aria-label="Demo question ID"]') as HTMLInputElement;
   input.value = 'q1'; input.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'View live demo') as HTMLButtonElement).click();
-  expect(onOpen).toHaveBeenCalledWith('demo-demo', 'q1');
+  expect(onOpen).toHaveBeenCalledWith('demo', 'q1');
   expect(calls).toEqual([]);
 });
 
@@ -30,8 +30,8 @@ it('starts a seeded question only in a separate demo space', async () => {
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={onOpen} />, host);
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('own-demo', 'q-demo'));
-  expect(calls[0]).toEqual({ name: 'api.open', args: { space: 'own-demo', subject: null, question: 'Should our street plant shade trees?', positions: [] } });
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('demo', 'q-demo'));
+  expect(calls[0]).toEqual({ name: 'api.open', args: { space: 'demo', subject: null, question: 'Should our street plant shade trees?', positions: [] } });
   expect(calls.map(call => call.name)).toEqual(['api.open', 'api.map', 'api.demo-item']);
   expect(host.textContent).toContain('local/deliberation#deliberation.claim:1');
 });
