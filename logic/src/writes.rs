@@ -1,0 +1,86 @@
+//! C4 map writes through C1 in the capability caller voice (TECHNICAL 1, 5).
+use crate::mods::attitudes::api::{self, SourceProvenance};
+use crate::open;
+use crate::watane::host::caller;
+use crate::{BasisKind, Polarity, WriteMode};
+
+const RAISE: &str = "deliberation.raise";
+const STANCE: &str = "deliberation.stance";
+
+fn voice() -> String {
+    format!("agent:{}", caller::identity())
+}
+
+fn write(space: &str, node: &str, kind: &str, value: Vec<u8>, basis: &str, mode: WriteMode, source: &str) -> Result<String, String> {
+    let provenance = SourceProvenance { source: format!("{}:{source}", caller::identity()) };
+    let voice = voice();
+    match mode {
+        WriteMode::Own => api::state(space, node, kind, &value, basis, &provenance, &voice),
+        WriteMode::Draft => api::draft(space, node, kind, &value, basis, &provenance, &voice),
+    }
+}
+
+fn checked_node(space: &str, node: &str) -> Result<(), String> {
+    let record = api::get(node)?.ok_or("node_missing")?;
+    if record.space != space || !matches!(record.kind.as_str(), "deliberation.claim" | "deliberation.edge") {
+        return Err("node_wrong_space_or_kind".into());
+    }
+    Ok(())
+}
+
+fn checked_question(space: &str, question: &str) -> Result<(), String> {
+    let record = api::get(question)?.ok_or("question_missing")?;
+    if record.space != space || record.kind != "deliberation.question" {
+        return Err("question_wrong_space_or_kind".into());
+    }
+    Ok(())
+}
+
+fn polarity_name(polarity: Polarity) -> &'static str {
+    match polarity { Polarity::Support => "support", Polarity::Attack => "attack" }
+}
+
+pub(crate) fn raise_claim(space: &str, question: &str, text: &str, target: Option<&str>, polarity: Option<Polarity>, mode: WriteMode) -> Result<String, String> {
+    checked_question(space, question)?;
+    if target.is_some() != polarity.is_some() { return Err("target_and_polarity_required_together".into()); }
+    let claim = open::claim(space, text)?;
+    write(space, &claim, RAISE, vec![], "opinion", mode, "raise-claim")?;
+    if let (Some(target), Some(polarity)) = (target, polarity) {
+        raise_edge(space, question, polarity, &claim, target, mode)?;
+    }
+    Ok(claim)
+}
+
+pub(crate) fn raise_edge(space: &str, question: &str, polarity: Polarity, source: &str, target: &str, mode: WriteMode) -> Result<String, String> {
+    checked_question(space, question)?;
+    checked_node(space, source)?;
+    checked_node(space, target)?;
+    let edge = open::edge(space, polarity_name(polarity), source, target)?;
+    write(space, &edge, RAISE, vec![], "opinion", mode, "raise-edge")?;
+    Ok(edge)
+}
+
+pub(crate) fn stance(space: &str, node: &str, per_mille: u16, basis: BasisKind, mode: WriteMode) -> Result<String, String> {
+    checked_node(space, node)?;
+    if per_mille > 1000 { return Err("stance_out_of_range".into()); }
+    let basis = match basis { BasisKind::Opinion => "opinion", BasisKind::Assessment => "assessment" };
+    write(space, node, STANCE, per_mille.to_le_bytes().to_vec(), basis, mode, "stance")
+}
+
+pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> Result<(), String> {
+    checked_node(space, node)?;
+    if !matches!(kind, RAISE | STANCE) { return Err("invalid_retract_kind".into()); }
+    if matches!(mode, WriteMode::Draft) { return Err("draft_retraction_unsupported".into()); }
+    api::retract(space, node, kind, &voice())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac1_writes_have_distinct_raise_and_stance_kinds() {
+        assert_ne!(RAISE, STANCE);
+        assert_eq!(polarity_name(Polarity::Attack), "attack");
+    }
+}
