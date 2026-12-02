@@ -159,6 +159,28 @@ mod tests {
     }
 
     #[test]
+    fn regress_s269_own_write_provenance_names_caller_and_role_result() {
+        assert_eq!(
+            provenance_source("raise-claim", "local/other", None),
+            "caller:local/other;operation:raise-claim"
+        );
+        assert_eq!(
+            provenance_source("raise-edge", "local/deliberation", Some("a:27")),
+            "caller:local/deliberation;operation:raise-edge;role-result:a:27"
+        );
+    }
+
+    #[test]
+    fn regress_s269_invalid_target_is_checked_before_claim_creation() {
+        assert_eq!(
+            prepare_claim_target(Some("missing"), Some(Polarity::Support), |_| {
+                Err("node_missing".into())
+            }),
+            Err("node_missing".into())
+        );
+    }
+
+    #[test]
     fn ac1_writes_have_distinct_raise_and_stance_kinds() {
         assert_ne!(RAISE, STANCE);
         assert_eq!(polarity_name(Polarity::Attack), "attack");
