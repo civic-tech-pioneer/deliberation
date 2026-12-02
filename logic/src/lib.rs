@@ -2,6 +2,12 @@
 #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
 wit_bindgen::generate!({ path: "../wit", world: "deliberation", generate_all });
 
+#[cfg(test)]
+mod credence;
+mod identity;
+mod open;
+mod writes;
+
 use exports::mods::deliberation::api::{
     BasisKind, Budget, Crux, DeliberationRecord, Guest, Lens, MapView, NodeDetail, Polarity,
     RootCredence, WorkItem, WriteMode,
@@ -19,12 +25,13 @@ impl Guest for Mod {
         pending()
     }
     fn open(
-        _: String,
-        _: Option<String>,
-        _: Option<String>,
-        _: Vec<String>,
+        space: String,
+        subject: Option<String>,
+        question: Option<String>,
+        positions: Vec<String>,
     ) -> Result<String, String> {
-        pending()
+        open::open(&space, subject.as_deref(), question.as_deref(), &positions)
+            .map(|opened| opened.question_id)
     }
     fn govern(
         _: String,
@@ -69,33 +76,39 @@ impl Guest for Mod {
         pending()
     }
     fn raise_claim(
-        _: String,
-        _: String,
-        _: String,
-        _: Option<String>,
-        _: Option<Polarity>,
-        _: WriteMode,
+        space: String,
+        question: String,
+        text: String,
+        target: Option<String>,
+        polarity: Option<Polarity>,
+        mode: WriteMode,
     ) -> Result<String, String> {
-        pending()
+        writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)
     }
     fn raise_edge(
-        _: String,
-        _: String,
-        _: Polarity,
-        _: String,
-        _: String,
-        _: WriteMode,
+        space: String,
+        question: String,
+        polarity: Polarity,
+        source: String,
+        target: String,
+        mode: WriteMode,
     ) -> Result<String, String> {
-        pending()
+        writes::raise_edge(&space, &question, polarity, &source, &target, mode)
     }
-    fn stance(_: String, _: String, _: u16, _: BasisKind, _: WriteMode) -> Result<String, String> {
-        pending()
+    fn stance(
+        space: String,
+        node: String,
+        per_mille: u16,
+        basis: BasisKind,
+        mode: WriteMode,
+    ) -> Result<String, String> {
+        writes::stance(&space, &node, per_mille, basis, mode)
     }
-    fn retract(_: String, _: String, _: String, _: WriteMode) -> Result<(), String> {
-        pending()
+    fn retract(space: String, node: String, kind: String, mode: WriteMode) -> Result<(), String> {
+        writes::retract(&space, &node, &kind, mode)
     }
     fn claim_id(text: String) -> String {
-        text
+        identity::claim_key(&text)
     }
 }
 

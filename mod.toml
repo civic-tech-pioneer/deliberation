@@ -1,3 +1,2 @@
-[workspace]
 name = "Deliberation"
 summary = "Argument maps, stances, and credence for a question."

@@ -18,22 +18,60 @@ for that value:
   voice, and a copied C8 answer through a fabricated C5 session would lose
   the required provenance and role boundary.
 
+Two further outcome checks reach the same cross-project stop:
+
+- The deliberation page calls C4, then C4 calls C1. C1 authenticates the
+  immediate caller (`mod:<deliberation>`), and only the direct attitudes page
+  may write `voice=self`. A person using deliberation's own page therefore
+  cannot give the personal stance required by outcomes 1, 4 and 5. C1
+  TECHNICAL 7 acknowledges this interim limit pending its interaction
+  signature Q6. A draft followed by confirmation on the attitudes page is
+  a different journey and does not satisfy this page's own stance action.
+- C1 requires canonical kinds prefixed by the full capability identity,
+  and every read and write kind must be declared and approved. An arbitrary
+  external subject in `open` cannot be referenced without a grant for its
+  kind. C1 `get` and `subject` both check that grant. This can be handled
+  only for a known external kind, not yet for the unrestricted subject
+  picker in outcome 1. Separately, Watane's direct crate allowlist is only
+  `wit-bindgen`, `serde` and `serde_json`; TECHNICAL 1's Unicode NFC and
+  BLAKE3 identity rules cannot use their standard crates. The current
+  private lookup preserves simple case, spacing and terminal punctuation
+  idempotency but is not the specified canonical identity.
+
 ## Deputy question
 
-May C1 add an owner-checked external role completion operation that accepts a
-C8 result as the role's value, verifies the role is enabled for the space and
-its declared output kind, and stamps `agent:<identity>/judge/jev` plus C8
-request provenance? **Recommended.** It preserves the approved C4 API and
-C1's authority checks. Cost to undo: a C1 interface version and migration of
-role attitudes after consumers use it.
+May the deputy put the missing C1/Watane contracts ahead of S269 and resume
+this branch after they land? **Recommended.** C1 needs an owner-checked
+external role completion operation that accepts a C8 result as the role's
+value, verifies role enablement and output kind, and stamps
+`agent:<identity>/judge/jev` with C8 request provenance. C1 and the host
+need a checked interaction signature to let deliberation's own page write a
+person's stance. The any-subject grant path and Watane's canonicalization
+crate allowlist need a ruling or provider change too. This preserves the
+approved C4 interface. Cost to undo: changing C1 authorization and voice
+semantics after consumers store attitudes requires a C1 version and data
+migration; allowlist changes are cheap before publication.
 
-Alternative: rule that a C8 impression is stored in the plain capability
-voice `agent:<identity>` and the page labels its source as Jev using
-provenance. This needs no C1 change, but does not meet the stated judge role
-voice or attitudes role pattern; changing it later would migrate existing
-attitudes and alter lens/drop identity semantics.
+Alternative: narrow S269 to known subject kinds, a draft/confirm flow on the
+attitudes page, and a C8 impression in plain capability voice labelled Jev
+only in provenance. This needs fewer provider changes, but misses the stated
+outcomes; restoring them later changes stored voice and identity semantics
+and the page journey.
 
 The first choice is a cross-project public interface and authorization
 boundary. This build team cannot decide it in deliberation. No judge code
-will be built against an invented C1 operation. The independent WIT and mod
-skeleton work is committed; downstream tasks wait for this ruling.
+will be built against an invented C1 operation. The independent WIT, mod
+skeleton, aggregate source, identity/write modules and page shell are on
+this branch; downstream tasks wait for this ruling.
+
+## Checked before pausing
+
+`watane-dev` was built from Watane main and doctor passed. On source copies
+from the providers' mains, `watane-dev test` passed C1 (20 contracts), C5
+P12 mock (17), C8 fake (62) and real Jev mod (62). Deliberation's current
+Rust tests and its preliminary one-case contract passed. With local provider
+fixtures and a writable npm cache, `./check.sh` passed. This does not claim
+S269 acceptance: C4 DF-QuAD golden map and idempotent-open contract tests,
+the live map, cruxes, proposer and judge integration remain unbuilt. A clean
+CI runner also needs reproducible local provider fixture setup before the
+gate can validate this branch.
