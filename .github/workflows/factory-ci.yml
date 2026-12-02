@@ -67,6 +67,8 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
+          ref: 2f0d0e73b266587fcac65e14803148d4cccedec1
+          fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
         if: needs.scope.outputs.code != 'false'
@@ -74,6 +76,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/agentic-harness
           path: agentic-harness
+          ref: 12178072d0db4d902e73c74e00e7abdf343de186
           persist-credentials: false
       - name: C8 scripted judge provider
         if: needs.scope.outputs.code != 'false'
@@ -81,6 +84,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/system-one
           path: system-one
+          ref: 987061bb1df875ca696fd54776e9b0051740ca67
           persist-credentials: false
       - name: watane-dev from watane's release (a mod's gate needs it)
         if: needs.scope.outputs.code != 'false' && hashFiles('wit/world.wit') != ''
