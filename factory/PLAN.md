@@ -4,18 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S288: upkeep: the S286 polish (#35 to #39) and #19: in flight (cloud, builder Codex)
-
-Upkeep, polish; one PR, `Fixes #n` per issue in its body. Exempt from the size rule (upkeep).
-- #35 demo refusals keep their own wording (the "Approve Deliberation for the demo space..." line, the "The demo could not start:" prefix).
-- #36 a Govern budget outside u32 shows "Choose a valid claim and round budget.", never the raw host error; the question keeps no silent default.
-- #37 each known refusal code tells the person what to do; `role_disabled` gets its own advice; the judge author and Inspect provenance read as names, not ids (or the PR says which are kept, and why).
-- #38 `scripts/c4_contracts.py`: no bare StopIteration; ids matched exactly.
-- #39 positions split on newlines only, as the label says.
-- #19 AGENTS.md says `./check.sh` needs the sibling checkouts (accepted risk R1.3); its comments match the script.
-
-Outcomes a user-sim checks on the built page: each refusal above, typed in, shows the sentence the issue asks for; "No, keep it closed" stays one position.
-Touches: `ui-src/`, `scripts/c4_contracts.py`, `AGENTS.md`, `check.sh`. No interface change (`deliberation.wit` untouched). spec-check: none, no spec document changes.
 
 ## Sketched
 

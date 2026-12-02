@@ -49,3 +49,18 @@ Outcomes (user-sim, on the real programs with attitudes, system-one and agentic-
 Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `design/`, `AGENTS.md`, `check.sh`. Interfaces: none created or changed.
 Constraints: no edits outside deliberation.
 Merged 2026-12-02 PR #24 (rebase e4840261). The page names claims and refusals in sentences, no raw node ids or Rust debug errors; upkeep #6-#8, #16-#18, #20-#22 closed, #19 part (waits on watane-mods#22). Builder codex, reviewer claude; r1 5/8, r2 1/6 (stalled by rule on F2.1, ruled a one-line fix, no cut), r3 0/2 approve, user-sim ACCEPTED. Accepted A1.1 (kit shows the subject id). Polish #35-#39. ~2.9 h in flight.
+
+### S288: upkeep: the S286 polish (#35 to #39) and #19: done (PR #41, squash 658b3e74, 2026-12-02 20:55)
+
+Upkeep, polish; one PR, `Fixes #n` per issue in its body. Exempt from the size rule (upkeep).
+- #35 demo refusals keep their own wording (the "Approve Deliberation for the demo space..." line, the "The demo could not start:" prefix).
+- #36 a Govern budget outside u32 shows "Choose a valid claim and round budget.", never the raw host error; the question keeps no silent default.
+- #37 each known refusal code tells the person what to do; `role_disabled` gets its own advice; the judge author and Inspect provenance read as names, not ids (or the PR says which are kept, and why).
+- #38 `scripts/c4_contracts.py`: no bare StopIteration; ids matched exactly.
+- #39 positions split on newlines only, as the label says.
+- #19 AGENTS.md says `./check.sh` needs the sibling checkouts (accepted risk R1.3); its comments match the script.
+
+Outcomes a user-sim checks on the built page: each refusal above, typed in, shows the sentence the issue asks for; "No, keep it closed" stays one position.
+Touches: `ui-src/`, `scripts/c4_contracts.py`, `AGENTS.md`, `check.sh`. No interface change (`deliberation.wit` untouched). spec-check: none, no spec document changes.
+
+Digest: deliberation's page now explains each refusal in a sentence with a next step (not_granted, node_missing and the rest), labels background-task provenance, and checks an open budget before the call; S286 polish #35-#39 and #19 closed. Builder Codex, reviewer Claude; rounds r0 1/0 (F0.ci stale ui/), r1 1/6, r2 0/3 approve + user-sim ACCEPTED; gate CANCELLED x3 until main (template sync, ubuntu gate) was merged in. In flight ~18:45-20:55. Polish #43-#45.
