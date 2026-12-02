@@ -131,6 +131,9 @@ through the toolset, claiming them as a role does (F-WRK-3).
   disputing its source. Positions are root claims keyed by their question;
   other claims retain their shared text key. The position key change needs no
   migration because no space holds real data yet.
+`claim-id(text)` derives the shared claim key only. A position also needs its
+question key, so callers obtain its id from `open`/`list` roots rather than
+using `claim-id(text)`.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
   request and judges saturation per side. *Add* raises claim and edge in
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
@@ -224,6 +227,12 @@ re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
 checked C4 calls but does not inspect the event's `from` or `interface` fields;
 those fields carry no authority and cannot select data to read.
+**Accepted risk R1.1:** `scripts/c4_contracts.py` temporarily writes
+`../attitudes/.watane-dev.json` and restores it in `finally`; a killed local
+run can leave that sibling modified. CI runners are disposable.
+**Accepted risk R1.2:** issues persisted in the older `judge not available: X`
+form are not cleared by the per-node issue cleanup. The section 4 no-migration
+rule applies because no space holds real data yet.
 **Known limit R2.6:** retries can occur sooner than their per-row backoff
 when another job schedules an earlier tick.
 C1's role pattern runs tool-less C5 proposer sessions and stores their
