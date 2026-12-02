@@ -160,7 +160,7 @@ impl TimerGuest for Mod {
     fn fired(id: String) {
         if let Ok(Some((space, question))) = jobs::fired(&id) {
             if runner::tick(&space, &question).is_err() {
-                let _ = jobs::reschedule(&space, &question);
+                let _ = jobs::reschedule_after(&space, &question, 5_000);
             }
             changes::changed(&space, &question);
         }
