@@ -18,9 +18,14 @@ fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() ->
 }
 
 fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> String {
+    let caller = if caller == "host" {
+        crate::CAPABILITY_IDENTITY
+    } else {
+        caller
+    };
     let mut provenance = format!("caller:{caller};operation:{source}");
     if let Some(result) = role_result {
-        provenance.push_str(&format!(";role-result:{result}"));
+        provenance.push_str(&format!(";role-result:{}", result.replace(';', "%3B")));
     }
     provenance
 }
@@ -232,6 +237,10 @@ mod tests {
         assert_eq!(
             provenance_source("raise-edge", "local/deliberation", Some("a:27")),
             "caller:local/deliberation;operation:raise-edge;role-result:a:27"
+        );
+        assert_eq!(
+            provenance_source("raise-claim", "host", Some("a:27;session:mock")),
+            "caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:mock"
         );
     }
 
