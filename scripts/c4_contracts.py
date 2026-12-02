@@ -48,7 +48,8 @@ def main():
         foundation_file.write_text(json.dumps({'local_providers': {
             'agent': '../agentic-harness/mock',
         }}))
-        run = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(ROOT)], capture_output=True, text=True, check=True)
+        run = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(ROOT)], capture_output=True, text=True)
+        assert run.returncode == 0, run.stdout + run.stderr
         preview = json.loads(run.stdout.splitlines()[-1])
         assert preview['ok'], preview
         started = True
@@ -92,6 +93,7 @@ def main():
         assert [x['per-mille'] for x in initial] == [500, 500], initial
         second = page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'})
         assert second != first
+        assert page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'}) == second
         second_roots = next(x['roots'] for x in page(port, 'deliberation', 'api.list', {'space': SPACE}) if x['id'] == second)
         assert not set(roots) & set(second_roots), (roots, second_roots)
         second_shared = {'space': SPACE, 'question': second, 'lens': lens}
@@ -172,6 +174,16 @@ def main():
         proposal_text = json.loads(bytes(proposal).decode())['text'] if isinstance(proposal, list) else proposal['text']
         assert any(node['kind'] == 'claim' and node['text'] == proposal_text
                    for node in demo_map['nodes']), demo_map
+        raises = page(port, 'attitudes', 'api.current', {
+            'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
+        })
+        recorded_raise = next(entry for entry in raises
+                              if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'])
+        for operation, prefix in (('raise-claim', 'claim'), ('raise-edge', 'edge')):
+            assert any(entry['subject'].startswith(f'local/deliberation#deliberation.{prefix}:')
+                       and entry['prov']['source'].startswith('caller:local/deliberation;')
+                       and f'operation:{operation};role-result:{recorded_raise["id"]}' in entry['prov']['source']
+                       for entry in raises), raises
         detail = page(port, 'deliberation', 'api.inspect', {'space': demo_space, 'node': demo_root, 'lens': lens})
         assert any('recorded' in entry['provenance'] and entry['basis'] == 'assessment' for entry in detail['entries']), detail
         demo_answer = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})

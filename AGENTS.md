@@ -53,13 +53,13 @@ Start the logic, the WIT world and the page when the first story needs them, not
 
 ## Rules
 
-- **The gate is `./check.sh`.** Run it before every push; it is what CI and the factory run. It requires
-  sibling checkouts of `attitudes`, `agentic-harness` and `system-one`; a repo-only worktree cannot
-  pass its live C4 checks. This local prerequisite remains until watane-mods#22 provisions siblings.
-  It checks
-  what exists: links in the Markdown, nightly rustfmt, clippy with watane's lint set and
-  `-D warnings`, `cargo deny`, `watane-dev doctor` and `test`, and the page's typecheck, tests and a
-  build that leaves `ui/` unchanged.
+- **The gate is `./check.sh`.** Run it before every push; it is what CI and the factory run.
+  **Accepted risk R1.3:** it requires sibling checkouts of `attitudes`, `agentic-harness` and
+  `system-one`; a repo-only worktree stops at `check.sh:10` without attitudes. This local
+  prerequisite remains until watane-mods#22 provisions siblings. The gate checks Markdown links,
+  copied C1 aggregate and UI contracts, nightly rustfmt, clippy with watane's lint set and
+  `-D warnings`, `cargo deny` when installed, `watane-dev doctor` and `test`, both cross-mod and
+  live C4 contract scripts, and the page's typecheck, tests and build with an unchanged `ui/`.
 - **Lints live in `.cargo/config.toml`**, because watane-dev refuses a `[lints]` table in
   `logic/Cargo.toml`. Never silence one with `#[allow]` without a reason (`#[expect(..., reason = "...")]`).
 - **Nothing of the mod runs natively:** no build script, procedural macro, `logic/.cargo/` or toolchain

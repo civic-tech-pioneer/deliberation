@@ -3,6 +3,7 @@ import { createSignal, For, onMount, Show } from 'solid-js';
 import { LensSwitch, type Lens, Subject } from './kit';
 import Map from './Map';
 import Demo from './Demo';
+import { readableError } from './readableError';
 
 type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { space?: string; question?: string } }) => void) => void };
@@ -49,13 +50,13 @@ export default function App() {
       const values = await Promise.all(listed.map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const));
       if (target === space().trim()) setAnswers(Object.fromEntries(values));
       setError('');
-    } catch (reason) { setError(String(reason)); }
+    } catch (reason) { setError(readableError(reason)); }
     finally { setLoading(false); }
   };
   const act = async (name: string, args: object) => {
     setBusy(true);
     try { await call(name, { space: loaded(), ...args }); await refresh(); }
-    catch (reason) { setError(String(reason)); }
+    catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
   const open = async (event: SubmitEvent) => {
@@ -68,7 +69,7 @@ export default function App() {
       const id = await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
       await call('govern', { space: loaded(), question: id, budget: { claims: claims(), rounds: rounds() }, roles: null, judges: null, muted: null });
       setQuestion(''); setSubject(''); setPositions(''); await refresh(); setSelected(id);
-    } catch (reason) { setError(String(reason)); }
+    } catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
   onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });
