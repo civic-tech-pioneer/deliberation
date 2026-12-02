@@ -1,4 +1,4 @@
-/** Read-only recorded demo handoff, owned by design/TECHNICAL.md section 6. */
+/** Dedicated-space recorded demo handoff, owned by design/TECHNICAL.md section 6. */
 import { createSignal, Show } from 'solid-js';
 
 const attitudesUrl = () => {
