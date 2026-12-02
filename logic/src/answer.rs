@@ -198,6 +198,19 @@ mod tests {
     }
 
     #[test]
+    fn regress_s269_judge_disagrees_ignores_non_impression_in_shared_voice() {
+        let ids = BTreeSet::from(["root".into()]);
+        let roots = ids.clone();
+        let stances = [
+            stance("root", "self", BasisSelection::Opinion, 100, false),
+            stance("root", "agent:judge", BasisSelection::Assessment, 900, true),
+            stance("root", "agent:judge", BasisSelection::Opinion, 100, false),
+        ];
+        let report = compute(&ids, &roots, &[], &stances, &Lens::default(), Some("agent:judge"));
+        assert!(!report.roots[0].judge_disagrees);
+    }
+
+    #[test]
     fn ac1_answer_lenses_basis_and_judge_signal() {
         let ids = BTreeSet::from(["root".into(), "source".into(), "link".into()]);
         let roots = BTreeSet::from(["root".into()]);

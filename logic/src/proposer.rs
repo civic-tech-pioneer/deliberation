@@ -154,6 +154,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn regress_s269_role_result_is_passed_to_raise_provenance() {
+        assert_eq!(
+            role_result_provenance("a:27", "session:mock-2"),
+            "a:27"
+        );
+    }
+
+    #[test]
     fn ac1_proposer_role_accepts_only_short_proposals() {
         assert_eq!(
             parse_proposal(br#"{"text":"A reason","polarity":"attack"}"#),
