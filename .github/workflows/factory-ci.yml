@@ -87,7 +87,7 @@ jobs:
           ref: 987061bb1df875ca696fd54776e9b0051740ca67
           persist-credentials: false
       - name: watane-dev from watane's release (a mod's gate needs it)
-        if: needs.scope.outputs.code != 'false' && hashFiles('wit/world.wit') != ''
+        if: needs.scope.outputs.code != 'false' && hashFiles('deliberation/wit/world.wit') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
