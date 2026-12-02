@@ -1,0 +1,16 @@
+package mods:system-one@0.1.0;
+
+/// C8: a judgment of a claim using only the supplied basis.
+interface judge {
+  enum bearing { %for, against, context }
+  record basis-item { id: string, text: string, bearing: bearing, answered-by-asker: bool }
+  record request { id: string, claim: string, basis: list<basis-item>, context: option<string> }
+  enum stance { supports, opposes, unsettled }
+  record reason { text: string, basis-ids: list<string> }
+  record verdict { stance: stance, score: option<f32>, reasons: list<reason> }
+  variant poll-state { pending, ready(verdict) }
+  enum judge-error { over-budget, unknown-request-id, basis-refused, judge-unavailable, cancelled }
+  start: func(request: request) -> result<string, judge-error>;
+  poll: func(id: string) -> result<poll-state, judge-error>;
+  cancel: func(id: string) -> result<_, judge-error>;
+}

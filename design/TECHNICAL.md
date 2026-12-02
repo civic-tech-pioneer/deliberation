@@ -138,43 +138,76 @@ saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions
 
 ## 5. Interface and needs
 
-`deliberation.wit` (proposal). `as` is `voice` (the caller's own agent
-voice) or `draft` (in the participant's name, waiting for confirmation);
-the page calls with the participant's own voice.
+`mods:deliberation@0.1.0/api` is C4. All checked operations return
+`result<T, string>`; errors name the failed validation, access or dependency
+cause. These are the S269 signatures. Later steps may add calls and records,
+but cannot change these:
 
-- `list(space) -> list<deliberation>`: question, roots, state, creator.
-- `open(space, subject?, question?, positions, budget?) -> question-id`,
-  idempotent per subject.
-- `govern(space, question, budget?, roles?, judges?, muted?)`; `pause`,
-  `resume`, `stop`, `archive`: the creator only.
-- `map(space, question, lens) -> nodes, edges, credences, settled`.
-- `answer(space, question, lens, semantics?) -> list<root-credence>`.
-- `cruxes(space, question, lens) -> list<crux>` with VoI and sway.
-- `worklist(space, question, lens)`; `take(space, question, item, ttl)`.
-- `inspect(space, node, lens)`: base, every stance and impression with
-  author, voice, basis, state, provenance and history; arguments with
-  weights; semantics; settled.
-- `raise-claim(space, question, text, target?, polarity?, as)`,
-  `raise-edge(space, polarity, source, target, as)`.
-- `stance(space, node, per-mille, basis?, as)`,
-  `impression(space, node, per-mille | outside-knowledge, model, as)`.
-- `retract(space, node, kind, as)`.
-- `import(space, question, transcript, speakers)`.
-- `claim-id(text)`; event `changed(space, question)`.
+```wit
+list: func(space: string) -> result<list<deliberation-record>, string>;
+open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+pause: func(space: string, question: string) -> result<_, string>;
+resume: func(space: string, question: string) -> result<_, string>;
+stop: func(space: string, question: string) -> result<_, string>;
+archive: func(space: string, question: string) -> result<_, string>;
+map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
+answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
+worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
+inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+raise-claim: func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
+raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
+stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
+retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+claim-id: func(text: string) -> string;
+```
 
-The interface is served three ways (foundation TECHNICAL section 7): to
-the page, to other mods by watane's mod-to-mod calls, and to agents as the
-MCP toolset `/mcp/deliberation`, within the consent the participant gave
-(F-AGT-5). Every write puts its caller in `prov` (F-USE-3). Drafts are
-confirmed only by the participant, through the foundation's `confirm`
-(F-AGT-3); no call turns a draft into a person's stance.
+`subject` and `question` are mutually exclusive in `open`; a typed question
+is made into a claim subject first. The same subject in a space returns the
+same deliberation id. `positions` has at most five entries. `govern` uses
+TECHNICAL 5's plural names and optional lists so subsequent steps add roles
+and judges compatibly. S269 accepts only a proposer profile in `roles` and
+the C8 Jev provider in `judges`; other entries are refused with their cause.
+`answer` accepts absent semantics or `dfquad-1`, and refuses all others.
 
-Needs: N1 subject types and kinds `deliberation.*` (`attitudes`). N2 no-tools
-agent sessions on the participant's plan (`mods:agent`, its backend stage).
-N3 network to each judge's host, such as Jev's, its key kept by the host
-for that host only (watane F-RUN-7; no key keeping for client mods today).
-N4 jobs while the page is closed (open). N5 a mod that provides an
-interface to other mods.
+A `lens` names `voices` (people, agents, both), `basis` (opinion, assessment,
+both), and dropped authors or voices. `map-view` names each claim and edge,
+with an edge's source, target and polarity, per-mille credence and settled
+flag. `node-detail` includes the base, arguments with weights and current
+C1 stances and impressions with author, voice, basis, state and provenance.
+**Known limit:** C1 has no history read (attitudes#29); `inspect` returns
+current entries only, and the page says so. `root-credence` gives per-mille,
+semantics and settled. `crux` gives VoI and sway as finite floats, top three
+ordered by descending VoI then node id. `work-item` in this slice names
+crux, stance and impression needs.
+
+`write-mode` is `own` or `draft`. A draft waits for the participant's C1
+confirmation; callers cannot name an arbitrary author or role voice. The
+caller is in C1 provenance. A role's identity and voice are supplied by C1's
+role mechanism. An edge is a subject whose source or target may be another
+edge. `raise-claim` either has both target and polarity or neither. Raising
+never gives a stance. A stance is 0–1000; an impression is an assessment.
+
+The world imports C1 API and changes, C5 sessions, C7 timers and timer sink,
+C8 judge, and host state and caller; it exports `api` and timer sink. The
+page and other callers use this same interface. `changed(space, question)`
+notifies readers to re-read checked calls; if the host event carries no
+arguments, the page re-reads its selected space and question after that
+notification. Watane's `Call { interface, provider }` grant controls C8 and
+can be withdrawn. A refusal is shown as "judge not available", not made into
+a verdict. Deliberation holds no Jev key, account or origin. Its own durable
+C7 timers run proposer and judge jobs while the app runs with the page closed.
+C1's role pattern runs tool-less C5 proposer sessions, and stores their output
+in the proposer's own voice. Judge verdicts are stored as assessment
+attitudes in the judge's role voice, labelled "judge (Jev) for <participant>".
+
+The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
+semantics catalog calls; their later addition is compatible. Needs: N1 C1
+subject types, kinds and aggregate source; N2 C5 tool-less sessions under a
+participant-enabled C1 role; N3 C8 judge through a withdrawable Watane Call
+grant, with the C8 fake or scripted Jev for tests; N4 C7 durable timers for
+jobs while the page is closed; N5 Watane mod-to-mod interface linking for C4.
 
 ## 6. Page
 

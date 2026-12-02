@@ -1,0 +1,41 @@
+package mods:deliberation@0.1.0;
+
+/// C4: one question's argument map, its attitudes and answer.
+interface api {
+  enum polarity { support, attack }
+  enum write-mode { own, draft }
+  enum basis-kind { opinion, assessment }
+  enum voices { people, agents, both }
+  enum bases { opinion, assessment, both }
+  record lens { voices: voices, basis: bases, dropped: list<string> }
+  record budget { claims: u32, rounds: u32 }
+  record deliberation-record { id: string, subject: string, title: string, roots: list<string>, creator: string, state: string, budget: budget }
+  record map-node { id: string, text: string, kind: string, polarity: option<polarity>, source: option<string>, target: option<string>, credence: u16, settled: bool, raised: bool }
+  record map-view { question: string, nodes: list<map-node> }
+  record root-credence { root: string, per-mille: u16, semantics: string, settled: bool, judge-disagrees: bool }
+  record crux { node: string, voi: f64, sway: f64 }
+  record work-item { kind: string, node: string, priority: f64, detail: string }
+  record attitude-entry { author: string, voice: string, kind: string, per-mille: u16, basis: string, state: string, provenance: string }
+  record argument { edge: string, source: string, polarity: polarity, weight: f64 }
+  record node-detail { id: string, base: u16, credence: u16, settled: bool, semantics: string, entries: list<attitude-entry>, arguments: list<argument> }
+  list: func(space: string) -> result<list<deliberation-record>, string>;
+  open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+  govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+  pause: func(space: string, question: string) -> result<_, string>;
+  resume: func(space: string, question: string) -> result<_, string>;
+  stop: func(space: string, question: string) -> result<_, string>;
+  archive: func(space: string, question: string) -> result<_, string>;
+  map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
+  answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+  cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
+  worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
+  inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+  raise-claim: func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
+  raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
+  stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
+  retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+  claim-id: func(text: string) -> string;
+}
+
+/// Notification only; callers re-read through checked API calls.
+interface changes { changed: func(); }

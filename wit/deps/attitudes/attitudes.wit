@@ -1,0 +1,96 @@
+package mods:attitudes@0.1.0;
+
+interface api {
+  record origin {
+    capability: string,
+    space: string,
+  }
+  record subject-record {
+    id: string,
+    space: string,
+    kind: string,
+    title: string,
+    body: string,
+    refs: list<string>,
+    origin: origin,
+  }
+  record source-provenance {
+    source: string,
+  }
+  record provenance {
+    capability: string,
+    space: string,
+    source: string,
+  }
+  record attitude {
+    id: string,
+    space: string,
+    author: string,
+    voice: string,
+    subject: string,
+    kind: string,
+    value: list<u8>,
+    basis: string,
+    prov: provenance,
+    seq: u64,
+    state: string,
+  }
+  record claim-record {
+    worklist: string,
+    item: string,
+    holder: string,
+    expires: u64,
+  }
+  record role-record {
+    identity: string,
+    name: string,
+    profile: string,
+    worklist: string,
+    item-kind: string,
+    output-kind: string,
+    basis: string,
+    mode: string,
+    enabled: bool,
+  }
+  declare-role: func(name: string, profile: string, worklist: string, item-kind: string, output-kind: string, basis: string, mode: string) -> result<_, string>;
+  roles: func(space: string) -> result<list<role-record>, string>;
+  run-role: func(space: string, name: string, item: string, ttl: u64) -> result<string, string>;
+  complete-role: func(space: string, name: string, item: string) -> result<string, string>;
+  declare: func(reads: list<string>, writes: list<string>) -> result<_, string>;
+  subject: func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
+  get: func(id: string) -> result<option<subject-record>, string>;
+  state: func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
+  draft: func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
+  retract: func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
+  current: func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<attitude>, string>;
+  drafts: func(space: string) -> result<list<attitude>, string>;
+  claim: func(space: string, worklist: string, item: string, ttl: u64) -> result<_, string>;
+  claims: func(space: string) -> result<list<claim-record>, string>;
+}
+
+interface owner {
+  enable-role: func(space: string, identity: string, name: string, enabled: bool) -> result<_, string>;
+  demo-space: func(space: string, enabled: bool) -> result<_, string>;
+  replay: func(space: string, identity: string, name: string, item: string, value: list<u8>) -> result<string, string>;
+  record access-record {
+    identity: string,
+    declared-reads: list<string>,
+    declared-writes: list<string>,
+    approved-reads: list<string>,
+    approved-writes: list<string>,
+  }
+  access: func(space: string) -> result<list<access-record>, string>;
+  approve: func(space: string, identity: string, reads: list<string>, writes: list<string>) -> result<_, string>;
+  withdraw: func(space: string, identity: string) -> result<_, string>;
+  remove: func(identity: string) -> result<_, string>;
+  record draft-decision {
+    id: string,
+    action: string,
+    value: option<list<u8>>,
+  }
+  confirm: func(space: string, decisions: list<draft-decision>) -> result<_, string>;
+}
+
+interface changes {
+  changed: func();
+}
