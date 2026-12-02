@@ -59,6 +59,21 @@ pub(crate) fn declare(profile: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// C1 owner replay uses this checked role only for a recorded Jev demo answer.
+/// Live C8 verdicts continue through `judge::poll` in the capability voice.
+pub(crate) fn declare_demo_judge() -> Result<(), String> {
+    open::declare()?;
+    api::declare_role(
+        "demo-judge-claim",
+        "jev",
+        &scoped("deliberation.worklist"),
+        &scoped("deliberation.claim"),
+        &scoped("deliberation.impression"),
+        "assessment",
+        "stated",
+    )
+}
+
 pub(crate) fn start(
     space: &str,
     question: &str,
