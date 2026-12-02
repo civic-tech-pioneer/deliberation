@@ -243,9 +243,7 @@ it claims (F-APP-5).
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
-- **Demo seed.** A seeded question, a short script of proposer, sorter and
-  judge runs, and a recorded cassette of their answers, so the demo runs in
-  a preview with no agent plan (F-PAG-6, F-SHW-1).
+- **Demo seed.** `tests/demo.json` is a recorded proposer answer for a claim in a separately marked demo space. The page hands the owner to Attitudes for one role/item replay, then opens that space’s live map, answer, and cruxes. The owner page supports one cassette item at a time; own-page replay and a combined proposer/judge script wait for D13 (F-PAG-6, F-SHW-1).
 - **Live.** The page listens to `changed(space, question)` and recomputes.
 
 ## 7. Open questions
