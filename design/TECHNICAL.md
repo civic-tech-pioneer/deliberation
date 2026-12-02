@@ -131,9 +131,6 @@ through the toolset, claiming them as a role does (F-WRK-3).
   disputing its source. Positions are root claims keyed by their question;
   other claims retain their shared text key. The position key change needs no
   migration because no space holds real data yet.
-`claim-id(text)` derives the shared claim key only. A position also needs its
-question key, so callers obtain its id from `open`/`list` roots rather than
-using `claim-id(text)`.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
   request and judges saturation per side. *Add* raises claim and edge in
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
@@ -185,6 +182,10 @@ claim-id: func(text: string) -> string;
 demo-item: func(space: string, node: string) -> result<string, string>;
 ```
 
+`claim-id(text)` derives the shared claim key only. A position also needs its
+question key, so callers obtain its id from `open`/`list` roots rather than
+using `claim-id(text)`.
+
 `subject` and `question` are mutually exclusive in `open`; a typed question
 is made into a claim subject first. The same subject in a space returns the
 same deliberation id. `positions` has at most five entries. `govern` uses
@@ -227,6 +228,8 @@ re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
 checked C4 calls but does not inspect the event's `from` or `interface` fields;
 those fields carry no authority and cannot select data to read.
+For host-initiated timer calls, `caller:` in raise provenance records the
+deliberation capability identity, since the host is not a participant.
 **Accepted risk R1.1:** `scripts/c4_contracts.py` temporarily writes
 `../attitudes/.watane-dev.json` and restores it in `finally`; a killed local
 run can leave that sibling modified. CI runners are disposable.
@@ -284,6 +287,9 @@ it claims (F-APP-5).
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
+  **Known limit A1.1:** the shared kit shows a question's subject ID under its
+  title in the management list. It can be copied into the approved subject
+  field; it is not an issue or refusal.
 - **Demo seed.** The page opens a question only in the dedicated `demo` space and shows its C1 claim item ID. `ui-src/public/demo/cassette.json` and `judge.json` carry recorded proposer and judge answers for that space. The owner marks the space as demo and replays each file against the claim item in Attitudes, which stamps recorded provenance. The page then shows the live map, answer and cruxes; a confirmed stance can move the answer. The owner page accepts one role/item cassette per replay; own-page replay and a combined script wait on the human's Attitudes demo
   handoff decision (attitudes#31), under the deputy's interim demo ruling
   (F-PAG-6, F-SHW-1).

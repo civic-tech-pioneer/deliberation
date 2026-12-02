@@ -104,9 +104,32 @@ fn clear_judge_issue(data: &mut Value, space: &str, question: &str, node: &str) 
     );
 }
 
-fn record_judge_success(data: &mut Value, space: &str, question: &str, node: &str) {
-    data["questions"][space][question]["judges"][node]["state"] = json!("done");
-    clear_judge_issue(data, space, question, node);
+fn apply_judge_status(
+    data: &mut Value,
+    space: &str,
+    question: &str,
+    node: &str,
+    status: judge::JudgeStatus,
+) -> Option<u64> {
+    match status {
+        judge::JudgeStatus::Pending(id) => {
+            let prior = attempts(&data["questions"][space][question]["judges"][node]);
+            data["questions"][space][question]["judges"][node] =
+                json!({"state":"pending", "request":id, "attempts":prior});
+            clear_judge_issue(data, space, question, node);
+            Some(1_000)
+        }
+        judge::JudgeStatus::Recorded => {
+            data["questions"][space][question]["judges"][node]["state"] = json!("done");
+            clear_judge_issue(data, space, question, node);
+            None
+        }
+        judge::JudgeStatus::Unavailable(cause) => {
+            let wait = fail(&mut data["questions"][space][question]["judges"][node]);
+            judge_issue(data, space, question, node, &cause);
+            wait
+        }
+    }
 }
 
 fn judge_request(
@@ -261,7 +284,6 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                 None | Some("failed")
                     if can_retry(&data["questions"][space][question]["judges"][&node.id]) =>
                 {
-                    let prior = attempts(&data["questions"][space][question]["judges"][&node.id]);
                     let subject = snapshot
                         .subjects
                         .iter()
@@ -274,22 +296,14 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         subject,
                         &snapshot.subjects,
                     )?;
-                    match judge::start(&request) {
-                        judge::JudgeStatus::Pending(id) => {
-                            data["questions"][space][question]["judges"][&node.id] =
-                                json!({"state":"pending", "request":id, "attempts":prior});
-                            clear_judge_issue(&mut data, space, question, &node.id);
-                            schedule(1_000);
-                        }
-                        judge::JudgeStatus::Unavailable(cause) => {
-                            if let Some(wait) =
-                                fail(&mut data["questions"][space][question]["judges"][&node.id])
-                            {
-                                schedule(wait);
-                            }
-                            judge_issue(&mut data, space, question, &node.id, &cause);
-                        }
-                        judge::JudgeStatus::Recorded => {}
+                    if let Some(wait) = apply_judge_status(
+                        &mut data,
+                        space,
+                        question,
+                        &node.id,
+                        judge::start(&request),
+                    ) {
+                        schedule(wait);
                     }
                 }
                 Some("pending") => {
@@ -297,25 +311,20 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         .as_str()
                         .ok_or("corrupt_runner_store")?
                         .to_string();
-                    match judge::poll(
+                    if let Some(wait) = apply_judge_status(
+                        &mut data,
                         space,
+                        question,
                         &node.id,
-                        &governance.creator,
-                        crate::CAPABILITY_IDENTITY,
-                        &id,
+                        judge::poll(
+                            space,
+                            &node.id,
+                            &governance.creator,
+                            crate::CAPABILITY_IDENTITY,
+                            &id,
+                        ),
                     ) {
-                        judge::JudgeStatus::Pending(_) => schedule(1_000),
-                        judge::JudgeStatus::Recorded => {
-                            record_judge_success(&mut data, space, question, &node.id);
-                        }
-                        judge::JudgeStatus::Unavailable(cause) => {
-                            if let Some(wait) =
-                                fail(&mut data["questions"][space][question]["judges"][&node.id])
-                            {
-                                schedule(wait);
-                            }
-                            judge_issue(&mut data, space, question, &node.id, &cause);
-                        }
+                        schedule(wait);
                     }
                 }
                 _ => {}
@@ -455,7 +464,7 @@ mod tests {
         let mut data = json!({"questions":{"s":{"q":{"issues":[]}}}});
         judge_issue(&mut data, "s", "q", "one", "capped");
         judge_issue(&mut data, "s", "q", "two", "refused");
-        record_judge_success(&mut data, "s", "q", "two");
+        apply_judge_status(&mut data, "s", "q", "two", judge::JudgeStatus::Recorded);
         assert_eq!(
             data["questions"]["s"]["q"]["judges"]["two"]["state"],
             "done"
@@ -463,6 +472,57 @@ mod tests {
         assert_eq!(
             data["questions"]["s"]["q"]["issues"],
             json!(["judge not available [one]: capped"])
+        );
+    }
+
+    #[test]
+    fn ac2_recorded_keeps_other_nodes_capped_issue() {
+        let mut data = json!({"questions":{"s":{"q":{"issues":[],
+            "judges":{"two":{"state":"pending","request":"r","attempts":0}}}}}});
+        for _ in 0..MAX_ATTEMPTS {
+            apply_judge_status(
+                &mut data,
+                "s",
+                "q",
+                "one",
+                judge::JudgeStatus::Unavailable("judge not available: capped".into()),
+            );
+        }
+        apply_judge_status(&mut data, "s", "q", "two", judge::JudgeStatus::Recorded);
+        assert_eq!(
+            data["questions"]["s"]["q"]["judges"]["two"]["state"],
+            "done"
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["judge not available [one]: capped"])
+        );
+        apply_judge_status(
+            &mut data,
+            "s",
+            "q",
+            "two",
+            judge::JudgeStatus::Unavailable("judge not available: retry".into()),
+        );
+        assert!(
+            data["questions"]["s"]["q"]["issues"]
+                .as_array()
+                .is_some_and(|items| items.len() == 2)
+        );
+        apply_judge_status(
+            &mut data,
+            "s",
+            "q",
+            "two",
+            judge::JudgeStatus::Pending("next".into()),
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["judge not available [one]: capped"])
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["judges"]["two"]["request"],
+            "next"
         );
     }
 }

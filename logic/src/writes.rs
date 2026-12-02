@@ -25,7 +25,10 @@ fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> S
     };
     let mut provenance = format!("caller:{caller};operation:{source}");
     if let Some(result) = role_result {
-        provenance.push_str(&format!(";role-result:{}", result.replace(';', "%3B")));
+        provenance.push_str(&format!(
+            ";role-result:{}",
+            result.replace('%', "%25").replace(';', "%3B")
+        ));
     }
     provenance
 }
@@ -241,6 +244,10 @@ mod tests {
         assert_eq!(
             provenance_source("raise-claim", "host", Some("a:27;session:mock")),
             "caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:mock"
+        );
+        assert_ne!(
+            provenance_source("raise-claim", "host", Some("a;b")),
+            provenance_source("raise-claim", "host", Some("a%3Bb"))
         );
     }
 

@@ -1,5 +1,6 @@
 /** Dedicated-space recorded demo handoff, owned by design/TECHNICAL.md section 6. */
 import { createSignal, Show } from 'solid-js';
+import { readableError } from './readableError';
 
 const attitudesUrl = () => {
   const url = new URL(window.location.href);
@@ -32,11 +33,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       setItem(physical.ok as string); setError('');
     } catch (reason) {
       const message = String(reason);
-      setError(message.includes('not_granted')
-        ? 'Approve Deliberation for the demo space in Attitudes, then start again.'
-        : message.includes('JudgeError')
-          ? 'The judge could not complete the demo. Please try again later.'
-          : `The demo could not start: ${message.replace(/^Error: /, '').replaceAll('_', ' ').replaceAll('-', ' ')}.`);
+      setError(readableError(message));
     }
     finally { setBusy(false); }
   };
