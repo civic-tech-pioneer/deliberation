@@ -10,6 +10,13 @@ fn voice() -> String {
     format!("agent:{}", caller::identity())
 }
 
+fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() -> T) -> T {
+    match mode {
+        WriteMode::Own => own(),
+        WriteMode::Draft => draft(),
+    }
+}
+
 fn write(
     space: &str,
     node: &str,
@@ -20,20 +27,22 @@ fn write(
     source: &str,
 ) -> Result<String, String> {
     open::declare()?;
+    let physical = open::physical(space, node)?;
     let provenance = SourceProvenance {
         source: format!("{}:{source}", caller::identity()),
     };
     let voice = voice();
     let kind = format!("{}#{kind}", caller::identity());
-    match mode {
-        WriteMode::Own => api::state(space, node, &kind, &value, basis, &provenance, &voice),
-        WriteMode::Draft => api::draft(space, node, &kind, &value, basis, &provenance, &voice),
-    }
+    dispatch(
+        mode,
+        || api::state(space, &physical, &kind, &value, basis, &provenance, &voice),
+        || api::draft(space, &physical, &kind, &value, basis, &provenance, &voice),
+    )
 }
 
 fn checked_node(space: &str, node: &str) -> Result<(), String> {
     open::declare()?;
-    let record = api::get(node)?.ok_or("node_missing")?;
+    let record = api::get(&open::physical(space, node)?)?.ok_or("node_missing")?;
     if record.space != space
         || record.origin.capability != caller::identity()
         || !matches!(
@@ -48,7 +57,7 @@ fn checked_node(space: &str, node: &str) -> Result<(), String> {
 
 fn checked_question(space: &str, question: &str) -> Result<(), String> {
     open::declare()?;
-    let record = api::get(question)?.ok_or("question_missing")?;
+    let record = api::get(&open::physical(space, question)?)?.ok_or("question_missing")?;
     if record.space != space
         || record.origin.capability != caller::identity()
         || !record.kind.ends_with("#deliberation.question")
@@ -137,12 +146,18 @@ pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> R
         return Err("draft_retraction_unsupported".into());
     }
     let kind = format!("{}#{kind}", caller::identity());
-    api::retract(space, node, &kind, &voice())
+    api::retract(space, &open::physical(space, node)?, &kind, &voice())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ac1_draft_dispatch_never_writes_own_state() {
+        assert_eq!(dispatch(WriteMode::Draft, || "state", || "draft"), "draft");
+        assert_eq!(dispatch(WriteMode::Own, || "state", || "draft"), "state");
+    }
 
     #[test]
     fn ac1_writes_have_distinct_raise_and_stance_kinds() {
