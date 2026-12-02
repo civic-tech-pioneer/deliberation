@@ -17,6 +17,7 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-edge-card')).not.toBeNull());
+  expect(host.querySelector('.map-edge-card .map-connector')?.textContent).toContain('supports');
   expect(host.querySelector('.map-credence-fill')).not.toBeNull();
   expect(host.querySelector('.map-credence-fill')?.getAttribute('style')).toContain('width: 70%');
   expect(host.textContent).toContain('Crux');

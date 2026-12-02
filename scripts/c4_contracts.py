@@ -115,6 +115,8 @@ def main():
         ]})
         after = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
         assert [x['per-mille'] for x in after] == [850, 500], after
+        separate = page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})
+        assert [x['per-mille'] for x in separate] == [625, 500], separate
         person = page(port, 'deliberation', 'api.answer', {
             **shared, 'lens': {'voices': 'people', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
