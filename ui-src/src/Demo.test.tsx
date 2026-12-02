@@ -35,3 +35,12 @@ it('starts a seeded question only in a separate demo space', async () => {
   expect(calls.map(call => call.name)).toEqual(['api.open', 'api.map', 'api.demo-item']);
   expect(host.textContent).toContain('local/deliberation#deliberation.claim:1');
 });
+
+it('ac2_demo_refusal_is_a_sentence', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation'));
+  expect(host.querySelector('[role="alert"]')?.textContent).not.toContain('not_granted');
+});

@@ -8,7 +8,7 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
   const calls: string[] = [];
   window.watane = { call: vi.fn(async name => {
     calls.push(name);
-    if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: false, raised: true }, { id: 'e1', text: 'supports', kind: 'edge', polarity: 'support', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }] } };
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: false, raised: true }, { id: 'c1', text: 'Trees give shade', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }, { id: 'e1', text: 'support', kind: 'edge', polarity: 'support', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }, { id: 'e2', text: 'attack', kind: 'edge', polarity: 'attack', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }] } };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }] };
     if (name === 'api.cruxes') return { ok: [{ node: 'r1', voi: 0.4, sway: 0.2 }] };
     if (name === 'api.inspect') return { ok: { id: 'e1', base: 500, credence: 800, settled: true, semantics: 'dfquad-1', entries: [{ author: 'alice', voice: 'person:alice', kind: 'stance', 'per-mille': 800, basis: 'opinion', state: 'current', provenance: 'Alice' }], arguments: [] } };
@@ -17,13 +17,33 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-edge-card')).not.toBeNull());
-  expect(host.querySelector('.map-edge-card .map-connector')?.textContent).toContain('supports');
+  expect(host.querySelectorAll('.map-edge-card .map-connector')[0]?.textContent).toBe('Trees give shadesupportsPlant trees');
+  expect(host.querySelectorAll('.map-edge-card .map-connector')[1]?.textContent).toBe('Trees give shadeargues againstPlant trees');
   expect(host.querySelector('.map-credence-fill')).not.toBeNull();
   expect(host.querySelector('.map-credence-fill')?.getAttribute('style')).toContain('width: 70%');
   expect(host.textContent).toContain('Crux');
   (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
   expect(calls).toContain('api.inspect');
+});
+
+it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
+  const rawId = `deliberation.claim:${'a'.repeat(64)}`;
+  window.watane = { call: vi.fn(async name => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: rawId, text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
+    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: rawId, priority: 0, detail: `judge not available [${rawId}]: JudgeError` }] };
+    if (name === 'api.answer' || name === 'api.cruxes') return { ok: [] };
+    return { err: 'not_granted' };
+  }), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q1" />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('What needs attention'));
+  expect(host.textContent).toContain('Plant trees');
+  expect(host.textContent).toContain('The judge could not assess Plant trees.');
+  expect(host.textContent).not.toContain(rawId);
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Approve Deliberation in Attitudes'));
+  expect(host.textContent).not.toContain('not_granted');
 });
 
 it('ac2_bare_changed_event_reloads_map', async () => {
