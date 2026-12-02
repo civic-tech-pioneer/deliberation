@@ -1,0 +1,225 @@
+//! Creator governance and durable C7 job scheduling (TECHNICAL 1, 4, 5).
+
+use crate::exports::mods::deliberation::api::Budget;
+use crate::watane::host::{caller, state, timers};
+use serde_json::{Value, json};
+
+const STORE: &str = "deliberation-jobs-v1";
+const FIRST_TICK_MS: u64 = 1_000;
+
+fn load() -> Result<Value, String> {
+    match state::get(STORE) {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_jobs_store".into()),
+        None => Ok(json!({"next": 0, "questions": {}, "timers": {}})),
+    }
+}
+
+fn save(data: &Value) -> Result<(), String> {
+    let bytes = serde_json::to_vec(data).map_err(|_| "encode_jobs_store".to_string())?;
+    state::put(STORE, &bytes);
+    Ok(())
+}
+
+fn entry<'a>(data: &'a Value, space: &str, question: &str) -> Result<&'a Value, String> {
+    let row = &data["questions"][space][question];
+    if row.is_null() {
+        Err("unknown_question".into())
+    } else {
+        Ok(row)
+    }
+}
+
+fn creator_check(row: &Value, identity: &str) -> Result<(), String> {
+    if row["creator"].as_str() == Some(identity) {
+        Ok(())
+    } else {
+        Err("not_creator".into())
+    }
+}
+
+fn valid_transition(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        ("exploring", "paused" | "stopped" | "archived")
+            | ("paused", "exploring" | "stopped" | "archived")
+            | ("stopped", "archived")
+    )
+}
+
+fn validate_options(roles: Option<&[String]>, judges: Option<&[String]>) -> Result<(), String> {
+    if let Some(roles) = roles {
+        for role in roles {
+            if role != "proposer" {
+                return Err(format!("unsupported_role:{role}"));
+            }
+        }
+    }
+    if let Some(judges) = judges {
+        for judge in judges {
+            if judge != "jev" {
+                return Err(format!("unsupported_judge:{judge}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn timer_id(data: &mut Value) -> Result<String, String> {
+    let n = data["next"].as_u64().ok_or("corrupt_jobs_store")?;
+    data["next"] = json!(n.checked_add(1).ok_or("jobs_counter_exhausted")?);
+    Ok(format!("deliberation-job-{n}"))
+}
+
+fn schedule(data: &mut Value, space: &str, question: &str) -> Result<(), String> {
+    let id = timer_id(data)?;
+    timers::after(&id, FIRST_TICK_MS).map_err(|e| format!("timer_schedule:{e:?}"))?;
+    data["timers"][&id] = json!({"space": space, "question": question});
+    data["questions"][space][question]["timer"] = json!(id);
+    Ok(())
+}
+
+fn unschedule(data: &mut Value, space: &str, question: &str) {
+    if let Some(id) = data["questions"][space][question]["timer"]
+        .as_str()
+        .map(str::to_string)
+    {
+        timers::cancel(&id);
+        data["timers"]
+            .as_object_mut()
+            .map(|timers| timers.remove(&id));
+        data["questions"][space][question]["timer"] = Value::Null;
+    }
+}
+
+pub(crate) fn initialize(space: &str, question: &str, creator: &str) -> Result<(), String> {
+    let mut data = load()?;
+    if !data["questions"][space][question].is_null() {
+        return Ok(());
+    }
+    data["questions"][space][question] = json!({
+        "creator": creator, "state": "exploring", "budget": {"claims": 60, "rounds": 1},
+        "roles": ["proposer"], "judges": ["jev"], "muted": [], "timer": null
+    });
+    schedule(&mut data, space, question)?;
+    save(&data)
+}
+
+pub(crate) fn govern(
+    space: &str,
+    question: &str,
+    budget: Option<Budget>,
+    roles: Option<Vec<String>>,
+    judges: Option<Vec<String>>,
+    muted: Option<Vec<String>>,
+) -> Result<(), String> {
+    validate_options(roles.as_deref(), judges.as_deref())?;
+    if let Some(budget) = &budget {
+        if budget.claims == 0 || budget.rounds == 0 {
+            return Err("invalid_budget".into());
+        }
+    }
+    let mut data = load()?;
+    let row = entry(&data, space, question)?;
+    creator_check(row, &caller::identity())?;
+    if row["state"] == "archived" {
+        return Err("question_archived".into());
+    }
+    let row = &mut data["questions"][space][question];
+    if let Some(budget) = budget {
+        row["budget"] = json!({"claims": budget.claims, "rounds": budget.rounds});
+    }
+    if let Some(roles) = roles {
+        row["roles"] = json!(roles);
+    }
+    if let Some(judges) = judges {
+        row["judges"] = json!(judges);
+    }
+    if let Some(muted) = muted {
+        row["muted"] = json!(muted);
+    }
+    save(&data)
+}
+
+fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {
+    let mut data = load()?;
+    let row = entry(&data, space, question)?;
+    creator_check(row, &caller::identity())?;
+    let from = row["state"].as_str().ok_or("corrupt_jobs_store")?;
+    if !valid_transition(from, to) {
+        return Err(format!("invalid_transition:{from}:{to}"));
+    }
+    if to != "exploring" {
+        unschedule(&mut data, space, question);
+    }
+    data["questions"][space][question]["state"] = json!(to);
+    if to == "exploring" {
+        schedule(&mut data, space, question)?;
+    }
+    save(&data)
+}
+
+pub(crate) fn pause(space: &str, question: &str) -> Result<(), String> {
+    transition(space, question, "paused")
+}
+pub(crate) fn resume(space: &str, question: &str) -> Result<(), String> {
+    transition(space, question, "exploring")
+}
+pub(crate) fn stop(space: &str, question: &str) -> Result<(), String> {
+    transition(space, question, "stopped")
+}
+pub(crate) fn archive(space: &str, question: &str) -> Result<(), String> {
+    transition(space, question, "archived")
+}
+
+/// A durable firing releases its id. The caller decides which job to run next.
+pub(crate) fn fired(id: &str) -> Result<Option<(String, String)>, String> {
+    let mut data = load()?;
+    let item = &data["timers"][id];
+    let Some(space) = item["space"].as_str().map(str::to_string) else {
+        return Ok(None);
+    };
+    let Some(question) = item["question"].as_str().map(str::to_string) else {
+        return Ok(None);
+    };
+    data["timers"]
+        .as_object_mut()
+        .map(|timers| timers.remove(id));
+    let row = &mut data["questions"][&space][&question];
+    if row["timer"] != id || row["state"] != "exploring" {
+        save(&data)?;
+        return Ok(None);
+    }
+    row["timer"] = Value::Null;
+    save(&data)?;
+    Ok(Some((space, question)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac1_governance_and_timers() {
+        assert_eq!(
+            validate_options(Some(&["sorter".into()]), None),
+            Err("unsupported_role:sorter".into())
+        );
+        assert_eq!(
+            validate_options(None, Some(&["other".into()])),
+            Err("unsupported_judge:other".into())
+        );
+        assert!(validate_options(Some(&["proposer".into()]), Some(&["jev".into()])).is_ok());
+        assert_eq!(
+            creator_check(&json!({"creator":"a"}), "b"),
+            Err("not_creator".into())
+        );
+        let data = json!({"questions":{"s":{"q":{"state":"paused"}}}});
+        assert_eq!(entry(&data, "s", "missing"), Err("unknown_question".into()));
+        assert!(valid_transition("exploring", "paused"));
+        assert!(valid_transition("paused", "exploring"));
+        assert!(valid_transition("exploring", "stopped"));
+        assert!(valid_transition("stopped", "archived"));
+        assert!(!valid_transition("stopped", "exploring"));
+        assert!(!valid_transition("archived", "paused"));
+    }
+}
