@@ -11,7 +11,7 @@ it('ac1_demo hands replay to Attitudes and opens a live question without writing
   const onOpen = vi.fn();
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="demo" onOpen={onOpen} />, host);
-  const link = host.querySelector('a') as HTMLAnchorElement;
+  const link = Array.from(host.querySelectorAll('a')).find(anchor => anchor.textContent?.includes('Attitudes')) as HTMLAnchorElement;
   expect(link.textContent).toMatch(/Attitudes.*replay/i);
   expect(link.href).toContain('attitudes.');
   expect(host.textContent).toContain('demo/cassette.json');
@@ -19,17 +19,19 @@ it('ac1_demo hands replay to Attitudes and opens a live question without writing
   const input = host.querySelector('input[aria-label="Demo question ID"]') as HTMLInputElement;
   input.value = 'q1'; input.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'View live demo') as HTMLButtonElement).click();
-  expect(onOpen).toHaveBeenCalledWith('demo', 'q1');
+  expect(onOpen).toHaveBeenCalledWith('demo-demo', 'q1');
   expect(calls).toEqual([]);
 });
 
 it('starts a seeded question only in a separate demo space', async () => {
   const calls: { name: string; args: unknown }[] = [];
-  window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); return { ok: 'q-demo' }; }), on: vi.fn() };
+  window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); if (name === 'api.map') return { ok: { nodes: [{ id: 'claim:root' }] } }; if (name === 'api.demo-item') return { ok: 'local/deliberation#deliberation.claim:1' }; return { ok: 'q-demo' }; }), on: vi.fn() };
   const onOpen = vi.fn();
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={onOpen} />, host);
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('own-demo', 'q-demo'));
-  expect(calls).toEqual([{ name: 'api.open', args: { space: 'own-demo', subject: null, question: 'Should our street plant shade trees?', positions: [] } }]);
+  expect(calls[0]).toEqual({ name: 'api.open', args: { space: 'own-demo', subject: null, question: 'Should our street plant shade trees?', positions: [] } });
+  expect(calls.map(call => call.name)).toEqual(['api.open', 'api.map', 'api.demo-item']);
+  expect(host.textContent).toContain('local/deliberation#deliberation.claim:1');
 });
