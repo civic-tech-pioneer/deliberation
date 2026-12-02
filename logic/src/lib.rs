@@ -2,27 +2,34 @@
 #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
 wit_bindgen::generate!({ path: "../wit", world: "deliberation", generate_all });
 
-#[cfg(test)]
+pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
+
+mod answer;
+pub mod attitudes_agg;
 mod credence;
+mod crux;
 mod identity;
+mod jobs;
+mod judge;
 mod open;
+mod proposer;
+mod read;
+mod runner;
 mod writes;
 
+use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
     BasisKind, Budget, Crux, DeliberationRecord, Guest, Lens, MapView, NodeDetail, Polarity,
     RootCredence, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
+use mods::deliberation::changes;
 
 struct Mod;
 
-fn pending<T>() -> Result<T, String> {
-    Err("deliberation is not implemented yet".to_string())
-}
-
 impl Guest for Mod {
-    fn list(_: String) -> Result<Vec<DeliberationRecord>, String> {
-        pending()
+    fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
+        read::list(&space)
     }
     fn open(
         space: String,
@@ -30,50 +37,68 @@ impl Guest for Mod {
         question: Option<String>,
         positions: Vec<String>,
     ) -> Result<String, String> {
-        open::open(&space, subject.as_deref(), question.as_deref(), &positions)
-            .map(|opened| opened.question_id)
+        let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions)?;
+        if opened.created {
+            jobs::initialize(
+                &space,
+                &opened.question_id,
+                &watane::host::caller::identity(),
+            )?;
+            changes::changed(&space, &opened.question_id);
+        }
+        Ok(opened.question_id)
     }
     fn govern(
-        _: String,
-        _: String,
-        _: Option<Budget>,
-        _: Option<Vec<String>>,
-        _: Option<Vec<String>>,
-        _: Option<Vec<String>>,
+        space: String,
+        question: String,
+        budget: Option<Budget>,
+        roles: Option<Vec<String>>,
+        judges: Option<Vec<String>>,
+        muted: Option<Vec<String>>,
     ) -> Result<(), String> {
-        pending()
+        jobs::govern(&space, &question, budget, roles, judges, muted)?;
+        changes::changed(&space, &question);
+        Ok(())
     }
-    fn pause(_: String, _: String) -> Result<(), String> {
-        pending()
+    fn pause(space: String, question: String) -> Result<(), String> {
+        jobs::pause(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(())
     }
-    fn resume(_: String, _: String) -> Result<(), String> {
-        pending()
+    fn resume(space: String, question: String) -> Result<(), String> {
+        jobs::resume(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(())
     }
-    fn stop(_: String, _: String) -> Result<(), String> {
-        pending()
+    fn stop(space: String, question: String) -> Result<(), String> {
+        jobs::stop(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(())
     }
-    fn archive(_: String, _: String) -> Result<(), String> {
-        pending()
+    fn archive(space: String, question: String) -> Result<(), String> {
+        jobs::archive(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(())
     }
-    fn map(_: String, _: String, _: Lens) -> Result<MapView, String> {
-        pending()
+    fn map(space: String, question: String, lens: Lens) -> Result<MapView, String> {
+        read::map(&space, &question, &lens)
     }
     fn answer(
-        _: String,
-        _: String,
-        _: Lens,
-        _: Option<String>,
+        space: String,
+        question: String,
+        lens: Lens,
+        semantics: Option<String>,
     ) -> Result<Vec<RootCredence>, String> {
-        pending()
+        read::answer(&space, &question, &lens, semantics.as_deref())
     }
-    fn cruxes(_: String, _: String, _: Lens) -> Result<Vec<Crux>, String> {
-        pending()
+    fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
+        read::cruxes(&space, &question, &lens)
     }
-    fn worklist(_: String, _: String, _: Lens) -> Result<Vec<WorkItem>, String> {
-        pending()
+    fn worklist(space: String, question: String, lens: Lens) -> Result<Vec<WorkItem>, String> {
+        read::worklist(&space, &question, &lens)
     }
-    fn inspect(_: String, _: String, _: Lens) -> Result<NodeDetail, String> {
-        pending()
+    fn inspect(space: String, node: String, lens: Lens) -> Result<NodeDetail, String> {
+        read::inspect(&space, &node, &lens)
     }
     fn raise_claim(
         space: String,
@@ -83,7 +108,10 @@ impl Guest for Mod {
         polarity: Option<Polarity>,
         mode: WriteMode,
     ) -> Result<String, String> {
-        writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)
+        let id = writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)?;
+        jobs::reschedule(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(id)
     }
     fn raise_edge(
         space: String,
@@ -93,7 +121,10 @@ impl Guest for Mod {
         target: String,
         mode: WriteMode,
     ) -> Result<String, String> {
-        writes::raise_edge(&space, &question, polarity, &source, &target, mode)
+        let id = writes::raise_edge(&space, &question, polarity, &source, &target, mode)?;
+        jobs::reschedule(&space, &question)?;
+        changes::changed(&space, &question);
+        Ok(id)
     }
     fn stance(
         space: String,
@@ -102,18 +133,48 @@ impl Guest for Mod {
         basis: BasisKind,
         mode: WriteMode,
     ) -> Result<String, String> {
-        writes::stance(&space, &node, per_mille, basis, mode)
+        let id = writes::stance(&space, &node, per_mille, basis, mode)?;
+        for row in open::snapshot(&space)?.questions {
+            changes::changed(&space, &row.question_id);
+        }
+        Ok(id)
     }
     fn retract(space: String, node: String, kind: String, mode: WriteMode) -> Result<(), String> {
-        writes::retract(&space, &node, &kind, mode)
+        writes::retract(&space, &node, &kind, mode)?;
+        for row in open::snapshot(&space)?.questions {
+            changes::changed(&space, &row.question_id);
+        }
+        Ok(())
     }
     fn claim_id(text: String) -> String {
-        identity::claim_key(&text)
+        format!("deliberation.claim:{}", identity::claim_key(&text))
     }
 }
 
 impl TimerGuest for Mod {
-    fn fired(_: String) {}
+    fn fired(id: String) {
+        if let Ok(Some((space, question))) = jobs::fired(&id) {
+            if runner::tick(&space, &question).is_err() {
+                let _ = jobs::reschedule(&space, &question);
+            }
+            changes::changed(&space, &question);
+        }
+    }
+}
+
+impl AttitudesChangedGuest for Mod {
+    fn changed() {
+        if let Ok(spaces) = open::spaces() {
+            for space in spaces {
+                if let Ok(snapshot) = open::snapshot(&space) {
+                    for row in snapshot.questions {
+                        let _ = jobs::reschedule(&space, &row.question_id);
+                        changes::changed(&space, &row.question_id);
+                    }
+                }
+            }
+        }
+    }
 }
 
 export!(Mod);
@@ -126,6 +187,9 @@ mod tests {
         let _ = super::mods::agent::sessions::profiles;
         let _ = super::mods::system_one::judge::poll;
         let _ = super::watane::host::timers::cancel;
-        assert!(super::pending::<()>().is_err());
+        assert_eq!(
+            super::identity::claim_key(" A. "),
+            super::identity::claim_key("a")
+        );
     }
 }

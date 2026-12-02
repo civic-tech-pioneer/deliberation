@@ -7,6 +7,54 @@ use serde_json::{Value, json};
 const STORE: &str = "deliberation-jobs-v1";
 const FIRST_TICK_MS: u64 = 1_000;
 
+pub(crate) struct View {
+    pub(crate) creator: String,
+    pub(crate) state: String,
+    pub(crate) budget: Budget,
+    pub(crate) roles: Vec<String>,
+    pub(crate) judges: Vec<String>,
+    pub(crate) muted: Vec<String>,
+}
+
+pub(crate) fn view(space: &str, question: &str) -> Result<View, String> {
+    let data = load()?;
+    let row = entry(&data, space, question)?;
+    let strings = |field: &str| -> Result<Vec<String>, String> {
+        row[field]
+            .as_array()
+            .ok_or_else(|| "corrupt_jobs_store".to_string())?
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| "corrupt_jobs_store".to_string())
+            })
+            .collect()
+    };
+    Ok(View {
+        creator: row["creator"]
+            .as_str()
+            .ok_or("corrupt_jobs_store")?
+            .to_string(),
+        state: row["state"]
+            .as_str()
+            .ok_or("corrupt_jobs_store")?
+            .to_string(),
+        budget: Budget {
+            claims: row["budget"]["claims"]
+                .as_u64()
+                .ok_or("corrupt_jobs_store")? as u32,
+            rounds: row["budget"]["rounds"]
+                .as_u64()
+                .ok_or("corrupt_jobs_store")? as u32,
+        },
+        roles: strings("roles")?,
+        judges: strings("judges")?,
+        muted: strings("muted")?,
+    })
+}
+
 fn load() -> Result<Value, String> {
     match state::get(STORE) {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_jobs_store".into()),
@@ -137,7 +185,22 @@ pub(crate) fn govern(
     if let Some(muted) = muted {
         row["muted"] = json!(muted);
     }
+    if data["questions"][space][question]["state"] == "exploring"
+        && data["questions"][space][question]["timer"].is_null()
+    {
+        schedule(&mut data, space, question)?;
+    }
     save(&data)
+}
+
+pub(crate) fn reschedule(space: &str, question: &str) -> Result<(), String> {
+    let mut data = load()?;
+    let row = entry(&data, space, question)?;
+    if row["state"] == "exploring" && row["timer"].is_null() {
+        schedule(&mut data, space, question)?;
+        save(&data)?;
+    }
+    Ok(())
 }
 
 fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {

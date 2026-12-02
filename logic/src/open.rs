@@ -1,13 +1,13 @@
 //! Idempotent opening of a deliberation over C1 subjects (TECHNICAL 1, 5).
 use crate::identity;
 use crate::mods::attitudes::api;
-use crate::watane::host::{caller, state};
+use crate::watane::host::state;
 use serde_json::{Value, json};
 
 const STORE: &str = "deliberation-identity-v1";
 
 pub(crate) fn declare() -> Result<(), String> {
-    let owner = caller::identity();
+    let owner = crate::CAPABILITY_IDENTITY;
     let kinds: Vec<String> = [
         "deliberation.claim",
         "deliberation.edge",
@@ -21,7 +21,44 @@ pub(crate) fn declare() -> Result<(), String> {
     .iter()
     .map(|name| format!("{owner}#{name}"))
     .collect();
-    api::declare(&kinds, &kinds)
+    let mut reads = kinds.clone();
+    let mut data = load()?;
+    if let Some(external) = data["external_kinds"].as_array() {
+        reads.extend(
+            external
+                .iter()
+                .filter_map(|kind| kind.as_str().map(str::to_string)),
+        );
+    }
+    reads.sort();
+    if data["declaration"] == json!(reads) {
+        return Ok(());
+    }
+    api::declare(&reads, &kinds)?;
+    data["declaration"] = json!(reads);
+    save(&data)
+}
+
+fn register_external_kind(id: &str) -> Result<(), String> {
+    let (kind, _) = id.rsplit_once(':').ok_or("invalid_subject_id")?;
+    if !kind.contains('#') {
+        return Err("invalid_subject_id".into());
+    }
+    let mut data = load()?;
+    if !data["external_kinds"].is_array() {
+        data["external_kinds"] = json!([]);
+    }
+    if !data["external_kinds"]
+        .as_array()
+        .is_some_and(|kinds| kinds.iter().any(|value| value.as_str() == Some(kind)))
+    {
+        data["external_kinds"]
+            .as_array_mut()
+            .ok_or("corrupt_identity_store")?
+            .push(json!(kind));
+        save(&data)?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +104,13 @@ fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_identity_store".to_string())?;
     state::put(STORE, &bytes);
     Ok(())
+}
+
+pub(crate) fn spaces() -> Result<Vec<String>, String> {
+    Ok(load()?["questions"]
+        .as_object()
+        .map(|spaces| spaces.keys().cloned().collect())
+        .unwrap_or_default())
 }
 
 fn lookup(data: &Value, space: &str, public_id: &str) -> Option<String> {
@@ -155,6 +199,10 @@ pub(crate) fn snapshot(space: &str) -> Result<Snapshot, String> {
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "C1 subject fields plus edge metadata form one identity write"
+)]
 fn subject(
     data: &mut Value,
     space: &str,
@@ -171,7 +219,7 @@ fn subject(
     if lookup(data, space, &public_id).is_some() {
         return Ok(public_id);
     }
-    let owned_kind = format!("{}#{kind}", caller::identity());
+    let owned_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     let physical_id = api::subject(space, &owned_kind, title, body, &refs)?;
     data["subjects"][space][&public_id] = json!({"id": physical_id, "kind": kind, "title": title, "source": source, "target": target, "polarity": polarity});
     Ok(public_id)
@@ -239,6 +287,9 @@ pub(crate) fn open(
     if positions.len() > 5 {
         return Err("too_many_positions".into());
     }
+    if let Some(id) = external_subject {
+        register_external_kind(id)?;
+    }
     declare()?;
     let (subject_id, title) = match (external_subject, question) {
         (Some(id), None) => {
@@ -277,7 +328,17 @@ pub(crate) fn open(
     }
     let mut root_ids = Vec::new();
     if positions.is_empty() {
-        root_ids.push(subject_id.clone());
+        if external_subject.is_some() {
+            let root_text = if title.trim().is_empty() {
+                &subject_id
+            } else {
+                &title
+            };
+            root_ids.push(claim(space, root_text)?);
+            data = load()?;
+        } else {
+            root_ids.push(subject_id.clone());
+        }
     } else {
         for position in positions {
             let id = claim(space, position)?;

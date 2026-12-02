@@ -15,15 +15,19 @@ They read only `deliberation.*` kinds (F-AGG-4).
 
 | Subject type | Key | `refs` | Body |
 |---|---|---|---|
-| `deliberation.question` | BLAKE3 of the question subject id | [question subject] | — |
-| `deliberation.claim` | BLAKE3 of the canonical text | — | — |
-| `deliberation.edge` | BLAKE3 of `polarity ‖ source ‖ target` | [source, target] | `support` or `attack` |
+| `deliberation.question` | SHA-256 of the question subject id | [question subject] | — |
+| `deliberation.claim` | SHA-256 of the canonical text | — | — |
+| `deliberation.edge` | SHA-256 of `polarity ‖ source ‖ target` | [source, target] | `support` or `attack` |
 
 A typed question is first made a claim, the question subject. **Canonical
 text** (`demo/dialogue` `ClaimKeys.kt`, the one seam that derives identity):
-Unicode NFC, trim, collapse whitespace, drop one trailing `.` or `!`,
-lowercase; a trailing `?` stays. The title is the first maker's text. A
-subject whose key does not hash its fields is left out. Paraphrases fork (Q1).
+trim, collapse whitespace, drop one trailing `.`, lowercase; a trailing `?`
+stays. The title is the first maker's text. Public ids are the SHA-256 hash
+of these canonical fields (implemented in this crate); C1's sequential
+subject id is kept as a private physical reference. A subject whose public
+key does not hash its fields is left out. Paraphrases fork (Q1). **Known
+limit S269.1:** Unicode NFC is not applied until Watane's crate allowlist
+offers normalization; canonically equivalent Unicode spellings may fork.
 
 | Kind | Subject | Value | Basis |
 |---|---|---|---|
@@ -33,14 +37,15 @@ subject whose key does not hash its fields is left out. Paraphrases fork (Q1).
 | `deliberation.impression` | node | per-mille, model, `outside-knowledge` (counts 500) | `assessment` |
 | `deliberation.suggest` | node | `to` (a member, step 5), optional per-mille, transcript lines | — |
 
-**Voices.** Judges state impressions in `agent:judge/<profile>`; the
-default is `agent:judge/jev`. Proposers raise in `agent:proposer/<profile>`,
-the sorter in `agent:sorter/<profile>`. An outside agent using the toolset
-states in the voice the participant granted it: `agent:judge/<name>` when
-it judges, else `agent:guest/<name>`. The extractor drafts `raise` and
-`stance` in the participant's name, and raises in its own voice for
-speakers mapped to nobody.
-
+**Voices.** C1 stamps a direct capability call as
+`agent:<full capability identity>`. In S269 the C8 Jev verdict is an
+assessment in this voice; provenance names `judge:jev`, the C8 request id and
+the participant. The page labels it "judge (Jev) for <participant>" from
+provenance. **Known limit S269.2:** there is one judge voice per capability
+until C1 supports checked role completion from a non-session result. A C5
+proposer runs through C1's declared role pattern; C1 stamps that session's
+role voice when it completes. Outside callers state only in their checked
+capability voice or draft in the participant's name.
 Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state
@@ -71,7 +76,7 @@ same wasm f64 digits on every home (F-AGG-1). `deliberation.answer-1` gives
 each root's credence in per-mille, rounded half to even, with lens,
 semantics and settled; callers read it through `answer` (F-CRD-8).
 
-**Judge against arguments** (F-CRD-6): for each running judge J and root r,
+**Judge against arguments** (F-CRD-6): for the S269 Jev judge J and root r,
 the root's credence under the reader's lens with J's impressions taken out
 of every base, against J's impression of r; opposite sides of one half are
 flagged.
@@ -182,8 +187,12 @@ semantics and settled. `crux` gives VoI and sway as finite floats, top three
 ordered by descending VoI then node id. `work-item` in this slice names
 crux, stance and impression needs.
 
-`write-mode` is `own` or `draft`. A draft waits for the participant's C1
-confirmation; callers cannot name an arbitrary author or role voice. The
+`write-mode` is `own` or `draft`. In S269 a person's page stance is a
+`draft` for the participant to confirm. The page shows its pending state and a
+link to the attitudes page, where the participant confirms it; only then
+does it count and move the answer and cruxes. This is the human-approved
+interim from rating S248 and ranking S249. Callers cannot name an arbitrary
+author or role voice. The
 caller is in C1 provenance. A role's identity and voice are supplied by C1's
 role mechanism. An edge is a subject whose source or target may be another
 edge. `raise-claim` either has both target and polarity or neither. Raising
@@ -196,9 +205,18 @@ notifies readers to re-read checked calls. Watane's `Call { interface, provider 
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
 C7 timers run proposer and judge jobs while the app runs with the page closed.
-C1's role pattern runs tool-less C5 proposer sessions, and stores their output
-in the proposer's own voice. Judge verdicts are stored as assessment
-attitudes in the judge's role voice, labelled "judge (Jev) for <participant>".
+C1's role pattern runs tool-less C5 proposer sessions and stores their
+checked output in the proposer role voice. The resulting claim and edge
+subjects are raised by deliberation in its capability voice; provenance
+links the role result. This is a known C1 limitation for new subjects. C8 verdicts are stored as assessments in
+deliberation's capability voice with judge, request id and participant in
+provenance, and the page derives the judge label from that provenance.
+**Known limit S269.3:** `open` accepts a typed question, or an external
+subject only when its kind has a participant-approved C1 read grant for
+deliberation. The page accepts subject IDs only through C1's checked read of approved
+kinds; its known-subject list contains previously opened subjects. **Known limit S269.4:** the page's
+personal stance is drafted and confirmed on attitudes' page until C1 can
+check the originating participant through an interaction signature.
 
 The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
 semantics catalog calls; their later addition is compatible. Needs: N1 C1

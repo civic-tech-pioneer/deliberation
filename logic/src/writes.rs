@@ -1,13 +1,12 @@
 //! C4 map writes through C1 in the capability caller voice (TECHNICAL 1, 5).
 use crate::mods::attitudes::api::{self, SourceProvenance};
-use crate::watane::host::caller;
 use crate::{BasisKind, Polarity, WriteMode, open};
 
 const RAISE: &str = "deliberation.raise";
 const STANCE: &str = "deliberation.stance";
 
 fn voice() -> String {
-    format!("agent:{}", caller::identity())
+    format!("agent:{}", crate::CAPABILITY_IDENTITY)
 }
 
 fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() -> T) -> T {
@@ -29,10 +28,10 @@ fn write(
     open::declare()?;
     let physical = open::physical(space, node)?;
     let provenance = SourceProvenance {
-        source: format!("{}:{source}", caller::identity()),
+        source: format!("{}:{source}", crate::CAPABILITY_IDENTITY),
     };
     let voice = voice();
-    let kind = format!("{}#{kind}", caller::identity());
+    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     dispatch(
         mode,
         || api::state(space, &physical, &kind, &value, basis, &provenance, &voice),
@@ -44,7 +43,7 @@ fn checked_node(space: &str, node: &str) -> Result<(), String> {
     open::declare()?;
     let record = api::get(&open::physical(space, node)?)?.ok_or("node_missing")?;
     if record.space != space
-        || record.origin.capability != caller::identity()
+        || record.origin.capability != crate::CAPABILITY_IDENTITY
         || !matches!(
             record.kind.rsplit_once('#').map(|(_, kind)| kind),
             Some("deliberation.claim" | "deliberation.edge")
@@ -59,7 +58,7 @@ fn checked_question(space: &str, question: &str) -> Result<(), String> {
     open::declare()?;
     let record = api::get(&open::physical(space, question)?)?.ok_or("question_missing")?;
     if record.space != space
-        || record.origin.capability != caller::identity()
+        || record.origin.capability != crate::CAPABILITY_IDENTITY
         || !record.kind.ends_with("#deliberation.question")
     {
         return Err("question_wrong_space_or_kind".into());
@@ -145,7 +144,7 @@ pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> R
     if matches!(mode, WriteMode::Draft) {
         return Err("draft_retraction_unsupported".into());
     }
-    let kind = format!("{}#{kind}", caller::identity());
+    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     api::retract(space, &open::physical(space, node)?, &kind, &voice())
 }
 

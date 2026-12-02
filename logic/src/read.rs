@@ -1,0 +1,440 @@
+//! Checked C4 map, answer, crux and inspection reads (TECHNICAL 2, 3, 5).
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::answer::{self, BasisSelection, VoiceSelection};
+use crate::attitudes_agg::{self, Attitude as AggregateAttitude};
+use crate::credence::{self, Argument as SolvedArgument};
+use crate::exports::mods::deliberation::api::{
+    Argument, AttitudeEntry, Bases, Crux, DeliberationRecord, Lens, MapNode, MapView, NodeDetail,
+    Polarity, RootCredence, Voices, WorkItem,
+};
+use crate::mods::attitudes::api::{self, Attitude};
+use crate::{crux, jobs, open};
+
+fn owned_kind(name: &str) -> String {
+    format!("{}#{name}", crate::CAPABILITY_IDENTITY)
+}
+
+fn selection(lens: &Lens) -> attitudes_agg::Lens {
+    let voices = match lens.voices {
+        Voices::People => attitudes_agg::Selection::People,
+        Voices::Agents => attitudes_agg::Selection::Agents,
+        Voices::Both => attitudes_agg::Selection::Both,
+    };
+    let basis = match lens.basis {
+        Bases::Opinion => attitudes_agg::Basis::Opinion,
+        Bases::Assessment => attitudes_agg::Basis::Assessment,
+        Bases::Both => attitudes_agg::Basis::Both,
+    };
+    attitudes_agg::Lens {
+        voices,
+        basis,
+        weights: BTreeMap::new(),
+        dropped_authors: lens.dropped.iter().cloned().collect(),
+    }
+}
+
+fn decode(value: &[u8]) -> Option<u16> {
+    let bytes: [u8; 2] = value.try_into().ok()?;
+    let number = u16::from_le_bytes(bytes);
+    (number <= 1000).then_some(number)
+}
+
+fn attitude_lens(attitude: &Attitude, kind: &str, lens: &Lens) -> bool {
+    if lens.dropped.contains(&attitude.voice) {
+        return false;
+    }
+    let mapped = AggregateAttitude {
+        id: attitude.id.clone(),
+        author: attitude.author.clone(),
+        voice: attitude.voice.clone(),
+        basis: attitude.basis.clone(),
+        subject: attitude.subject.clone(),
+        subject_type: kind.to_string(),
+        kind: attitude.kind.clone(),
+        value: attitude.value.clone(),
+    };
+    selection(lens).weight(&mapped).is_some()
+}
+
+struct Computed {
+    question: String,
+    roots: Vec<String>,
+    subjects: BTreeMap<String, open::SubjectEntry>,
+    current: Vec<Attitude>,
+    drafts: Vec<Attitude>,
+    raised: BTreeSet<String>,
+    active: BTreeSet<String>,
+    arguments: Vec<SolvedArgument>,
+    report: answer::Report,
+}
+
+fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
+    open::declare()?;
+    let mut effective_lens = lens.clone();
+    effective_lens
+        .dropped
+        .extend(jobs::view(space, question)?.muted);
+    let snapshot = open::snapshot(space)?;
+    let row = snapshot
+        .questions
+        .iter()
+        .find(|row| row.question_id == question)
+        .ok_or("question_missing")?;
+    let subjects: BTreeMap<_, _> = snapshot
+        .subjects
+        .into_iter()
+        .map(|row| (row.public_id.clone(), row))
+        .collect();
+    let physical_ids = subjects
+        .values()
+        .map(|row| row.physical_id.clone())
+        .collect::<Vec<_>>();
+    let kinds = [
+        "deliberation.raise",
+        "deliberation.stance",
+        "deliberation.impression",
+    ]
+    .iter()
+    .map(|kind| owned_kind(kind))
+    .collect::<Vec<_>>();
+    let current = api::current(space, &kinds, Some(&physical_ids))?;
+    let drafts = api::drafts(space)?;
+    let raised_physical = current
+        .iter()
+        .filter(|a| a.kind == kinds[0])
+        .map(|a| a.subject.as_str())
+        .collect::<BTreeSet<_>>();
+    let raised = subjects
+        .values()
+        .filter(|s| raised_physical.contains(s.physical_id.as_str()))
+        .map(|s| s.public_id.clone())
+        .collect::<BTreeSet<_>>();
+    let mut active = row.root_ids.iter().cloned().collect::<BTreeSet<_>>();
+    loop {
+        let before = active.len();
+        for edge in subjects
+            .values()
+            .filter(|s| s.kind == "deliberation.edge" && raised.contains(&s.public_id))
+        {
+            if edge
+                .target
+                .as_ref()
+                .is_some_and(|target| active.contains(target))
+            {
+                active.insert(edge.public_id.clone());
+                if let Some(source) = &edge.source
+                    && (raised.contains(source) || row.root_ids.contains(source))
+                {
+                    active.insert(source.clone());
+                }
+            }
+        }
+        if active.len() == before {
+            break;
+        }
+    }
+    let mut arguments = Vec::new();
+    for id in &active {
+        if let Some(edge) = subjects.get(id).filter(|s| s.kind == "deliberation.edge")
+            && let (Some(source), Some(target), Some(polarity)) =
+                (&edge.source, &edge.target, &edge.polarity)
+            && active.contains(source)
+            && active.contains(target)
+        {
+            arguments.push(SolvedArgument {
+                id: id.clone(),
+                source: source.clone(),
+                target: target.clone(),
+                supports: polarity == "support",
+            });
+        }
+    }
+    let stances = current
+        .iter()
+        .filter(|a| a.kind == kinds[1] || a.kind == kinds[2])
+        .filter_map(|a| {
+            let node = open::public_for(space, &a.subject).ok().flatten()?;
+            if !active.contains(&node) || !attitude_lens(a, &node, &effective_lens) {
+                return None;
+            }
+            Some(answer::Stance {
+                node,
+                author: a.author.clone(),
+                voice: a.voice.clone(),
+                basis: if a.basis == "assessment" {
+                    BasisSelection::Assessment
+                } else {
+                    BasisSelection::Opinion
+                },
+                per_mille: decode(&a.value)?,
+                impression: a.kind == kinds[2],
+            })
+        })
+        .collect::<Vec<_>>();
+    let judge_voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+    let answer_lens = answer::Lens {
+        voices: match effective_lens.voices {
+            Voices::People => VoiceSelection::People,
+            Voices::Agents => VoiceSelection::Agents,
+            Voices::Both => VoiceSelection::Both,
+        },
+        basis: match effective_lens.basis {
+            Bases::Opinion => BasisSelection::Opinion,
+            Bases::Assessment => BasisSelection::Assessment,
+            Bases::Both => BasisSelection::Both,
+        },
+        dropped_authors: effective_lens.dropped.iter().cloned().collect(),
+        dropped_voices: effective_lens.dropped.iter().cloned().collect(),
+        ..answer::Lens::default()
+    };
+    let report = answer::compute(
+        &active,
+        &row.root_ids.iter().cloned().collect(),
+        &arguments,
+        &stances,
+        &answer_lens,
+        Some(&judge_voice),
+    );
+    Ok(Computed {
+        question: question.to_string(),
+        roots: row.root_ids.clone(),
+        subjects,
+        current,
+        drafts,
+        raised,
+        active,
+        arguments,
+        report,
+    })
+}
+
+pub(crate) fn list(space: &str) -> Result<Vec<DeliberationRecord>, String> {
+    let snapshot = open::snapshot(space)?;
+    snapshot
+        .questions
+        .iter()
+        .map(|q| {
+            let job = jobs::view(space, &q.question_id)?;
+            Ok(DeliberationRecord {
+                id: q.question_id.clone(),
+                subject: q.subject_id.clone(),
+                title: q.title.clone(),
+                roots: q.root_ids.clone(),
+                creator: job.creator,
+                state: job.state,
+                budget: job.budget,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn map(space: &str, question: &str, lens: &Lens) -> Result<MapView, String> {
+    let data = computed(space, question, lens)?;
+    let mut nodes = Vec::new();
+    for id in &data.active {
+        let subject = data.subjects.get(id);
+        let text = if let Some(s) = subject {
+            s.title.clone()
+        } else {
+            api::get(&open::physical(space, id)?)?
+                .ok_or("subject_missing")?
+                .title
+        };
+        let kind = if subject.is_some_and(|s| s.kind == "deliberation.edge") {
+            "edge"
+        } else {
+            "claim"
+        };
+        let credence = data.report.nodes.get(id).ok_or("node_missing")?;
+        nodes.push(MapNode {
+            id: id.clone(),
+            text,
+            kind: kind.into(),
+            polarity: subject.and_then(|s| s.polarity.as_deref()).map(|p| {
+                if p == "support" {
+                    Polarity::Support
+                } else {
+                    Polarity::Attack
+                }
+            }),
+            source: subject.and_then(|s| s.source.clone()),
+            target: subject.and_then(|s| s.target.clone()),
+            credence: credence::per_mille(credence.value),
+            settled: credence.settled,
+            raised: data.raised.contains(id),
+        });
+    }
+    Ok(MapView {
+        question: data.question,
+        nodes,
+    })
+}
+
+pub(crate) fn answer(
+    space: &str,
+    question: &str,
+    lens: &Lens,
+    semantics: Option<&str>,
+) -> Result<Vec<RootCredence>, String> {
+    if semantics.is_some_and(|s| s != "dfquad-1") {
+        return Err("unsupported_semantics".into());
+    }
+    let data = computed(space, question, lens)?;
+    Ok(data
+        .report
+        .roots
+        .into_iter()
+        .map(|root| RootCredence {
+            root: root.root,
+            per_mille: root.per_mille,
+            semantics: "dfquad-1".into(),
+            settled: root.settled,
+            judge_disagrees: root.judge_disagrees,
+        })
+        .collect())
+}
+
+pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Crux>, String> {
+    let data = computed(space, question, lens)?;
+    let bases = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.base))
+        .collect();
+    Ok(crux::top_three(&bases, &data.arguments, &data.roots)
+        .into_iter()
+        .map(|c| Crux {
+            node: c.node,
+            voi: c.voi,
+            sway: c.sway,
+        })
+        .collect())
+}
+
+pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<WorkItem>, String> {
+    let data = computed(space, question, lens)?;
+    let bases = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.base))
+        .collect();
+    let mut items = crux::top_three(&bases, &data.arguments, &data.roots)
+        .into_iter()
+        .map(|c| WorkItem {
+            kind: "crux".into(),
+            node: c.node,
+            priority: c.voi,
+            detail: format!("sway {:+.3}", c.sway),
+        })
+        .collect::<Vec<_>>();
+    for id in &data.active {
+        let physical = open::physical(space, id)?;
+        if !data
+            .current
+            .iter()
+            .any(|a| a.subject == physical && a.kind == owned_kind("deliberation.stance"))
+        {
+            items.push(WorkItem {
+                kind: "stance".into(),
+                node: id.clone(),
+                priority: 0.0,
+                detail: "No current stance".into(),
+            });
+        }
+        if !data
+            .current
+            .iter()
+            .any(|a| a.subject == physical && a.kind == owned_kind("deliberation.impression"))
+        {
+            items.push(WorkItem {
+                kind: "impression".into(),
+                node: id.clone(),
+                priority: 1.0,
+                detail: "Judge not available".into(),
+            });
+        }
+    }
+    for draft in &data.drafts {
+        if let Some(node) = open::public_for(space, &draft.subject)?
+            && data.active.contains(&node)
+        {
+            items.push(WorkItem {
+                kind: "confirm".into(),
+                node,
+                priority: 1.0,
+                detail: "Confirm this draft on the attitudes page".into(),
+            });
+        }
+    }
+    for issue in crate::runner::issues(space, question)? {
+        items.push(WorkItem {
+            kind: "failure".into(),
+            node: question.into(),
+            priority: 0.0,
+            detail: issue,
+        });
+    }
+    Ok(items)
+}
+
+pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
+    let snapshot = open::snapshot(space)?;
+    let data = snapshot
+        .questions
+        .iter()
+        .filter_map(|row| computed(space, &row.question_id, lens).ok())
+        .find(|map| map.active.contains(node))
+        .ok_or("node_not_in_map")?;
+    let physical = open::physical(space, node)?;
+    let entries = data
+        .current
+        .iter()
+        .chain(data.drafts.iter())
+        .filter(|a| {
+            a.subject == physical
+                && (a.kind == owned_kind("deliberation.stance")
+                    || a.kind == owned_kind("deliberation.impression"))
+        })
+        .map(|a| AttitudeEntry {
+            author: a.author.clone(),
+            voice: a.voice.clone(),
+            kind: a.kind.clone(),
+            per_mille: decode(&a.value).unwrap_or(500),
+            basis: a.basis.clone(),
+            state: a.state.clone(),
+            provenance: format!("{}:{}:{}", a.prov.capability, a.prov.space, a.prov.source),
+        })
+        .collect();
+    let arguments = data
+        .arguments
+        .iter()
+        .filter(|a| a.target == node)
+        .filter_map(|a| {
+            let edge = data.report.nodes.get(&a.id)?;
+            let source = data.report.nodes.get(&a.source)?;
+            Some(Argument {
+                edge: a.id.clone(),
+                source: a.source.clone(),
+                polarity: if a.supports {
+                    Polarity::Support
+                } else {
+                    Polarity::Attack
+                },
+                weight: edge.value * source.value,
+            })
+        })
+        .collect();
+    let c = data.report.nodes.get(node).ok_or("node_missing")?;
+    Ok(NodeDetail {
+        id: node.into(),
+        base: credence::per_mille(c.base),
+        credence: credence::per_mille(c.value),
+        settled: c.settled,
+        semantics: "dfquad-1".into(),
+        entries,
+        arguments,
+    })
+}
