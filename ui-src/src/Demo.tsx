@@ -30,7 +30,14 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       const physical = await window.watane.call('api.demo-item', { space, node: root });
       if ('err' in physical) throw new Error(physical.err);
       setItem(physical.ok as string); setError('');
-    } catch (reason) { setError(String(reason).includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then start again.' : String(reason)); }
+    } catch (reason) {
+      const message = String(reason);
+      setError(message.includes('not_granted')
+        ? 'Approve Deliberation for the demo space in Attitudes, then start again.'
+        : message.includes('JudgeError')
+          ? 'The judge could not complete the demo. Please try again later.'
+          : `The demo could not start: ${message.replace(/^Error: /, '').replaceAll('_', ' ').replaceAll('-', ' ')}.`);
+    }
     finally { setBusy(false); }
   };
   const [question, setQuestion] = createSignal('');
