@@ -104,6 +104,11 @@ fn clear_judge_issue(data: &mut Value, space: &str, question: &str, node: &str) 
     );
 }
 
+fn record_judge_success(data: &mut Value, space: &str, question: &str, node: &str) {
+    data["questions"][space][question]["judges"][node]["state"] = json!("done");
+    clear_judge_issue(data, space, question, node);
+}
+
 fn judge_request(
     space: &str,
     question: &str,
@@ -301,9 +306,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     ) {
                         judge::JudgeStatus::Pending(_) => schedule(1_000),
                         judge::JudgeStatus::Recorded => {
-                            data["questions"][space][question]["judges"][&node.id]["state"] =
-                                json!("done");
-                            clear_judge_issue(&mut data, space, question, &node.id);
+                            record_judge_success(&mut data, space, question, &node.id);
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
                             if let Some(wait) =
@@ -452,7 +455,11 @@ mod tests {
         let mut data = json!({"questions":{"s":{"q":{"issues":[]}}}});
         judge_issue(&mut data, "s", "q", "one", "capped");
         judge_issue(&mut data, "s", "q", "two", "refused");
-        clear_judge_issue(&mut data, "s", "q", "two");
+        record_judge_success(&mut data, "s", "q", "two");
+        assert_eq!(
+            data["questions"]["s"]["q"]["judges"]["two"]["state"],
+            "done"
+        );
         assert_eq!(
             data["questions"]["s"]["q"]["issues"],
             json!(["judge not available [one]: capped"])

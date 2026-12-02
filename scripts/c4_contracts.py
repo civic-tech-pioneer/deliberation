@@ -168,12 +168,10 @@ def main():
                 break
             time.sleep(1)
         assert any(x['kind'] == 'edge' for x in demo_map['nodes']), demo_map
-        demo_claim = next(x for x in demo_map['nodes'] if x['kind'] == 'claim' and x['id'] != demo_root)
-        demo_claim_detail = page(port, 'deliberation', 'api.inspect', {
-            'space': demo_space, 'node': demo_claim['id'], 'lens': lens,
-        })
-        assert any('role-result:' in entry['provenance'] and entry['kind'] == 'raise'
-                   for entry in demo_claim_detail['entries']), demo_claim_detail
+        proposal = json.loads((ROOT / 'ui-src/public/demo/cassette.json').read_text())['answer']
+        proposal_text = json.loads(bytes(proposal).decode())['text'] if isinstance(proposal, list) else proposal['text']
+        assert any(node['kind'] == 'claim' and node['text'] == proposal_text
+                   for node in demo_map['nodes']), demo_map
         detail = page(port, 'deliberation', 'api.inspect', {'space': demo_space, 'node': demo_root, 'lens': lens})
         assert any('recorded' in entry['provenance'] and entry['basis'] == 'assessment' for entry in detail['entries']), detail
         demo_answer = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})
