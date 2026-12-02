@@ -31,6 +31,31 @@ pub(crate) struct Opened {
     pub(crate) created: bool,
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct SubjectEntry {
+    pub(crate) public_id: String,
+    pub(crate) physical_id: String,
+    pub(crate) kind: String,
+    pub(crate) title: String,
+    pub(crate) source: Option<String>,
+    pub(crate) target: Option<String>,
+    pub(crate) polarity: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct QuestionEntry {
+    pub(crate) question_id: String,
+    pub(crate) subject_id: String,
+    pub(crate) title: String,
+    pub(crate) root_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Snapshot {
+    pub(crate) subjects: Vec<SubjectEntry>,
+    pub(crate) questions: Vec<QuestionEntry>,
+}
+
 fn load() -> Result<Value, String> {
     match state::get(STORE) {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_identity_store".into()),
@@ -44,10 +69,90 @@ fn save(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn lookup(data: &Value, space: &str, kind: &str, key: &str) -> Option<String> {
-    data["subjects"][space][kind][key]
+fn lookup(data: &Value, space: &str, public_id: &str) -> Option<String> {
+    data["subjects"][space][public_id]["id"]
         .as_str()
+        .or_else(|| data["subjects"][space][public_id].as_str())
         .map(str::to_string)
+}
+
+/// Resolve a deterministic public node ID to C1's physical subject ID.
+/// Foreign subject IDs pass through unchanged.
+pub(crate) fn physical(space: &str, public_id: &str) -> Result<String, String> {
+    let data = load()?;
+    if public_id.starts_with("deliberation.") {
+        lookup(&data, space, public_id).ok_or_else(|| "subject_missing".into())
+    } else {
+        Ok(public_id.to_string())
+    }
+}
+
+pub(crate) fn public_for(space: &str, physical_id: &str) -> Result<Option<String>, String> {
+    let data = load()?;
+    let Some(entries) = data["subjects"][space].as_object() else {
+        return Ok(None);
+    };
+    Ok(entries
+        .keys()
+        .find(|id| lookup(&data, space, id).as_deref() == Some(physical_id))
+        .cloned())
+}
+
+pub(crate) fn snapshot(space: &str) -> Result<Snapshot, String> {
+    let data = load()?;
+    let mut subjects = Vec::new();
+    if let Some(entries) = data["subjects"][space].as_object() {
+        for (public_id, entry) in entries {
+            let physical_id = lookup(&data, space, public_id).ok_or("corrupt_identity_store")?;
+            subjects.push(SubjectEntry {
+                public_id: public_id.clone(),
+                physical_id,
+                kind: entry["kind"]
+                    .as_str()
+                    .unwrap_or_else(|| public_id.split(':').next().unwrap_or(""))
+                    .to_string(),
+                title: entry["title"].as_str().unwrap_or("").to_string(),
+                source: entry["source"].as_str().map(str::to_string),
+                target: entry["target"].as_str().map(str::to_string),
+                polarity: entry["polarity"].as_str().map(str::to_string),
+            });
+        }
+    }
+    let mut questions = Vec::new();
+    if let Some(entries) = data["questions"][space].as_object() {
+        for entry in entries.values() {
+            let question_id = entry["id"]
+                .as_str()
+                .ok_or("corrupt_identity_store")?
+                .to_string();
+            let root_ids = entry["roots"]
+                .as_array()
+                .ok_or("corrupt_identity_store")?
+                .iter()
+                .map(|r| {
+                    r.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "corrupt_identity_store".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            questions.push(QuestionEntry {
+                question_id,
+                subject_id: entry["subject"]
+                    .as_str()
+                    .ok_or("corrupt_identity_store")?
+                    .to_string(),
+                title: entry["title"]
+                    .as_str()
+                    .ok_or("corrupt_identity_store")?
+                    .to_string(),
+                root_ids,
+            });
+        }
+    }
+    Ok(Snapshot {
+        subjects,
+        questions,
+    })
 }
 
 fn subject(
@@ -58,14 +163,18 @@ fn subject(
     title: &str,
     body: &str,
     refs: Vec<String>,
+    source: Option<&str>,
+    target: Option<&str>,
+    polarity: Option<&str>,
 ) -> Result<String, String> {
-    if let Some(id) = lookup(data, space, kind, key) {
-        return Ok(id);
+    let public_id = format!("{kind}:{key}");
+    if lookup(data, space, &public_id).is_some() {
+        return Ok(public_id);
     }
     let owned_kind = format!("{}#{kind}", caller::identity());
-    let id = api::subject(space, &owned_kind, title, body, &refs)?;
-    data["subjects"][space][kind][key] = json!(id);
-    Ok(id)
+    let physical_id = api::subject(space, &owned_kind, title, body, &refs)?;
+    data["subjects"][space][&public_id] = json!({"id": physical_id, "kind": kind, "title": title, "source": source, "target": target, "polarity": polarity});
+    Ok(public_id)
 }
 
 pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
@@ -82,6 +191,9 @@ pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
         text,
         "",
         vec![],
+        None,
+        None,
+        None,
     )?;
     save(&data)?;
     Ok(id)
@@ -106,7 +218,10 @@ pub(crate) fn edge(
         &key,
         polarity,
         polarity,
-        vec![source.into(), target.into()],
+        vec![physical(space, source)?, physical(space, target)?],
+        Some(source),
+        Some(target),
+        Some(polarity),
     )?;
     save(&data)?;
     Ok(id)
@@ -125,15 +240,15 @@ pub(crate) fn open(
         return Err("too_many_positions".into());
     }
     declare()?;
-    let subject_id = match (external_subject, question) {
+    let (subject_id, title) = match (external_subject, question) {
         (Some(id), None) => {
-            let record = api::get(id)?.ok_or("subject_missing")?;
+            let record = api::get(&physical(space, id)?)?.ok_or("subject_missing")?;
             if record.space != space {
                 return Err("subject_wrong_space".into());
             }
-            id.to_string()
+            (id.to_string(), record.title)
         }
-        (None, Some(text)) => claim(space, text)?,
+        (None, Some(text)) => (claim(space, text)?, text.to_string()),
         _ => return Err("provide_exactly_one_subject_or_question".into()),
     };
     let mut data = load()?;
@@ -177,9 +292,13 @@ pub(crate) fn open(
         &key,
         "Question",
         "",
-        vec![subject_id],
+        vec![physical(space, &subject_id)?],
+        None,
+        None,
+        None,
     )?;
-    data["questions"][space][&key] = json!({"id": question_id, "roots": root_ids});
+    data["questions"][space][&key] =
+        json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids});
     save(&data)?;
     Ok(Opened {
         question_id,
@@ -194,11 +313,11 @@ mod tests {
 
     #[test]
     fn ac1_identity_and_open_lookup_is_scoped_to_space() {
-        let data = json!({"subjects": {"one": {"deliberation.claim": {"key": "claim:1"}}}});
+        let data = json!({"subjects": {"one": {"deliberation.claim:key": {"id": "claim:1"}}}});
         assert_eq!(
-            lookup(&data, "one", "deliberation.claim", "key"),
+            lookup(&data, "one", "deliberation.claim:key"),
             Some("claim:1".into())
         );
-        assert_eq!(lookup(&data, "two", "deliberation.claim", "key"), None);
+        assert_eq!(lookup(&data, "two", "deliberation.claim:key"), None);
     }
 }
