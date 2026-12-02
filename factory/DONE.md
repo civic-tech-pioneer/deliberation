@@ -38,3 +38,14 @@ Outcomes: each issue's own check; for #9 on the real programs: two questions in 
 Constraints: no change to C4 records or signatures (`deliberation.wit` as S269 merged it); a position's key changes (positions only), which needs no migration (no space holds real data yet; say so in TECHNICAL).
 Touches: deliberation `logic/`, `ui-src/`, `check.sh`, `.github/workflows/` for #5, `design/`. No other deliberation slice is in flight.
 Merged 2026-12-02 PR #15. Positions belong to their question; deliberation upkeep after S269 done. Builder codex, reviewer claude; r0 1/0 (F0.ci), r1 0/9 approve (user-sim REJECTED on P1.1 raw node ids, regraded polish by the deputy -> #16). Polish #16-#22; accepted R1.1-R1.3 (#20, #22). Factory: sibling checkouts in factory-ci (watane-mods#22). ~1.5 h in flight.
+
+### S286: deliberation upkeep after S269 and S277 (polish #6-#8, #16-#22)
+
+Sketched 2026-12-02 12:35 UTC by Deputy Rock. Upkeep lane. Builder codex, reviewer claude. Exempt from the size rule (upkeep). spec-check: not rerun (docs-only records into design/TECHNICAL.md and AGENTS.md).
+Issues: #22 (record accepted R1.1, R1.2 in TECHNICAL), #21 (c4_contracts.py gaps; position_claim duplicates claim), #20 (claim-id(text) can no longer give a position id), #19 (AGENTS.md/check.sh fast loop needs sibling checkouts; stale comments; as far as it goes without the factory change watane-mods#22), #18 (map tests: edge wording assertion that always passes; readableError untested), #17 (pin the #10 fix directly), #16 ("What needs attention" shows raw node ids), #8 (page texts: Rust debug JudgeError, bare not_granted, edges as support/at), #7 (provenance: timer-tick raises record caller:host; role-result value), #6 (demo tests assert one error only; proposer::recorded).
+Outcomes (user-sim, on the real programs with attitudes, system-one and agentic-harness mock from main):
+1. The deliberation page never shows a raw node id, a Rust debug error or a bare code: each refusal and issue reads as a sentence (#16, #8).
+2. Each other issue is checked by a test that fails without its fix, or by the doc it records; the PR body lists `Fixes #n` per issue closed and says what of #19 waits on watane-mods#22.
+Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `design/`, `AGENTS.md`, `check.sh`. Interfaces: none created or changed.
+Constraints: no edits outside deliberation.
+Merged 2026-12-02 PR #24 (rebase e4840261). The page names claims and refusals in sentences, no raw node ids or Rust debug errors; upkeep #6-#8, #16-#18, #20-#22 closed, #19 part (waits on watane-mods#22). Builder codex, reviewer claude; r1 5/8, r2 1/6 (stalled by rule on F2.1, ruled a one-line fix, no cut), r3 0/2 approve, user-sim ACCEPTED. Accepted A1.1 (kit shows the subject id). Polish #35-#39. ~2.9 h in flight.
