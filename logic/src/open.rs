@@ -243,6 +243,10 @@ fn subject(
 
 pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
     declare()?;
+    keyed_claim(space, &identity::claim_key(text), text)
+}
+
+fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, String> {
     if identity::canonical_text(text).is_empty() {
         return Err("empty_claim".into());
     }
@@ -251,7 +255,7 @@ pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
         &mut data,
         space,
         "deliberation.claim",
-        &identity::claim_key(text),
+        key,
         text,
         "",
         vec![],
@@ -264,24 +268,7 @@ pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
 }
 
 fn position_claim(space: &str, question_key: &str, text: &str) -> Result<String, String> {
-    if identity::canonical_text(text).is_empty() {
-        return Err("empty_claim".into());
-    }
-    let mut data = load()?;
-    let id = subject(
-        &mut data,
-        space,
-        "deliberation.claim",
-        &identity::position_key(question_key, text),
-        text,
-        "",
-        vec![],
-        None,
-        None,
-        None,
-    )?;
-    save(&data)?;
-    Ok(id)
+    keyed_claim(space, &identity::position_key(question_key, text), text)
 }
 
 pub(crate) fn edge(
