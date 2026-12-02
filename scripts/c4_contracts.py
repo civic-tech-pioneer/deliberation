@@ -48,6 +48,8 @@ def main():
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 1 and records[0]['id'] == first
         roots = records[0]['roots']
+        replay_item = page(port, 'deliberation', 'api.demo-item', {'space': SPACE, 'node': roots[0]})
+        assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
         shared = {'space': SPACE, 'question': first, 'lens': lens}
         initial = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
