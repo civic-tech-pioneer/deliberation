@@ -1,0 +1,84 @@
+/** Deliberation management page, owned by design/TECHNICAL.md section 6. */
+import { createSignal, For, onMount, Show } from 'solid-js';
+import { LensSwitch, type Lens, Subject } from './kit';
+
+type Result<T> = { ok: T } | { err: string };
+type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; space?: string; question?: string }) => void) => void };
+declare global { interface Window { watane: Watane } }
+type Budget = { claims: number; rounds: number };
+type Record = { id: string; subject: string; title: string; roots: string[]; creator: string; state: string; budget: Budget };
+type Answer = { root: string; 'per-mille': number; settled: boolean };
+const call = async <T,>(name: string, args: unknown): Promise<T> => {
+  const result = await window.watane.call(`api.${name}`, args);
+  if ('err' in result) throw new Error(result.err);
+  return result.ok as T;
+};
+
+export default function App() {
+  const [space, setSpace] = createSignal('default');
+  const [loaded, setLoaded] = createSignal('');
+  const [rows, setRows] = createSignal<Record[]>([]);
+  const [answers, setAnswers] = createSignal<{ [id: string]: Answer[] }>({});
+  const [selected, setSelected] = createSignal('');
+  const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
+  const [question, setQuestion] = createSignal('');
+  const [subject, setSubject] = createSignal('');
+  const [positions, setPositions] = createSignal('');
+  const [claims, setClaims] = createSignal(20);
+  const [rounds, setRounds] = createSignal(2);
+  const [roles, setRoles] = createSignal('');
+  const [judges, setJudges] = createSignal('Jev');
+  const [muted, setMuted] = createSignal('');
+  const [error, setError] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [loading, setLoading] = createSignal(false);
+  const active = () => rows().find(row => row.id === selected());
+  const lensArg = () => ({ ...lens(), dropped: [] as string[] });
+  const split = (value: string) => value.split(/\r?\n|,/).map(part => part.trim()).filter(Boolean);
+  const refresh = async () => {
+    const target = space().trim();
+    if (!target) { setError('Enter a space.'); return; }
+    setLoading(true);
+    try {
+      const listed = await call<Record[]>('list', { space: target });
+      if (target !== space().trim()) return;
+      setRows(listed);
+      setSelected(id => listed.some(row => row.id === id) ? id : '');
+      setLoaded(target);
+      const values = await Promise.all(listed.map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const));
+      if (target === space().trim()) setAnswers(Object.fromEntries(values));
+      setError('');
+    } catch (reason) { setError(String(reason)); }
+    finally { setLoading(false); }
+  };
+  const act = async (name: string, args: object) => {
+    setBusy(true);
+    try { await call(name, { space: loaded(), ...args }); await refresh(); }
+    catch (reason) { setError(String(reason)); }
+    finally { setBusy(false); }
+  };
+  const open = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const typed = question().trim(); const picked = subject().trim();
+    if ((!typed && !picked) || (typed && picked)) { setError('Enter a question or subject ID.'); return; }
+    if (split(positions()).length > 5) { setError('Use at most five positions.'); return; }
+    setBusy(true);
+    try {
+      const id = await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
+      await call('govern', { space: loaded(), question: id, budget: { claims: claims(), rounds: rounds() }, roles: null, judges: null, muted: null });
+      setQuestion(''); setSubject(''); setPositions(''); await refresh(); setSelected(id);
+    } catch (reason) { setError(String(reason)); }
+    finally { setBusy(false); }
+  };
+  onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' && event.space === loaded()) void refresh(); }); });
+  return <main>
+    <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
+    <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => setSpace(event.currentTarget.value)} /><button onClick={() => void refresh()}>Show deliberations</button></section>
+    <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
+    <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
+    <LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
+    <section aria-labelledby="list-title"><h2 id="list-title">Questions in this space</h2><Show when={rows().length === 0 && !loading()}><p class="empty">No deliberations here yet.</p></Show><ul><For each={rows()}>{row => <li><article><h3>{row.title}</h3><p><Subject id={row.subject} title={row.title} /></p><p>State: {row.state} · Creator: {row.creator}</p><p>Answer: {answers()[row.id]?.length ? answers()[row.id].map(answer => `${Math.round(answer['per-mille'] / 10)}%`).join(' · ') : 'Pending'}</p><button class="secondary" onClick={() => { setSelected(row.id); setClaims(row.budget.claims); setRounds(row.budget.rounds); }}>Inspect and govern</button></article></li>}</For></ul></section>
+    <section aria-labelledby="open-title"><h2 id="open-title">Open a deliberation</h2><form onSubmit={event => void open(event)}><p>Enter a typed question or a subject ID.</p><label for="question">Question</label><input id="question" value={question()} onInput={event => setQuestion(event.currentTarget.value)} /><label for="subject">Subject ID</label><input id="subject" value={subject()} onInput={event => setSubject(event.currentTarget.value)} /><label for="positions">Positions (one per line, up to five)</label><textarea id="positions" value={positions()} onInput={event => setPositions(event.currentTarget.value)} /><fieldset><legend>Budget</legend><label for="claims">Claims</label><input id="claims" type="number" min="0" value={claims()} onInput={event => setClaims(Number(event.currentTarget.value))} /><label for="rounds">Rounds</label><input id="rounds" type="number" min="0" value={rounds()} onInput={event => setRounds(Number(event.currentTarget.value))} /></fieldset><button disabled={busy() || loaded() !== space().trim()} type="submit">Open question</button></form></section>
+    <Show when={active()}>{row => <section aria-labelledby="govern-title"><h2 id="govern-title">Govern {row().title}</h2><p>State: {row().state} · Budget: {row().budget.claims} claims, {row().budget.rounds} rounds</p><fieldset><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="0" value={claims()} onInput={event => setClaims(Number(event.currentTarget.value))} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="0" value={rounds()} onInput={event => setRounds(Number(event.currentTarget.value))} /></fieldset><label for="roles">Roles (one per line)</label><textarea id="roles" value={roles()} onInput={event => setRoles(event.currentTarget.value)} /><label for="judges">Judges (one per line)</label><textarea id="judges" value={judges()} onInput={event => setJudges(event.currentTarget.value)} /><label for="muted">Muted voices (one per line)</label><textarea id="muted" value={muted()} onInput={event => setMuted(event.currentTarget.value)} /><div class="actions"><button disabled={busy()} onClick={() => void act('govern', { question: row().id, budget: { claims: claims(), rounds: rounds() }, roles: split(roles()), judges: split(judges()), muted: split(muted()) })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div></section>}</Show>
+  </main>;
+}
