@@ -41,6 +41,8 @@ Constraints: no real Jev key and no real agent plan in CI or the cloud: the C8 f
 
 ## Deputy decisions
 
+- 2026-12-02 S269 C4 (`deliberation.wit`, public, Door C): the narrow interface (A) for step 1; `govern` takes `roles`, `judges`, `muted` lists so later steps add without a version bump; inspect shows current entries only (history: attitudes#29); `impression`, `take`, `import` join in their steps.
+
 ## Human answers
 
 ## Waiting on the human
