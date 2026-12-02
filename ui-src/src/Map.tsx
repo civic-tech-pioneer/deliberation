@@ -21,6 +21,11 @@ const api = async <T,>(name: string, args: object): Promise<T> => {
   return result.ok as T;
 };
 const percent = (value: number) => `${(value / 10).toFixed(1)}%`;
+const readableError = (reason: unknown) => {
+  const message = String(reason);
+  if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
+  return message.replace(/^Error: /, '').replaceAll('_', ' ').replaceAll('-', ' ');
+};
 const judgeLabel = (entry: Entry) => {
   if (entry.voice.includes('/demo-judge-') && entry.provenance.includes('recorded')) return 'recorded judge (Jev)';
   if (!entry.provenance.includes('judge:jev')) return entry.author;
@@ -69,16 +74,16 @@ export default function Map(props: { space: string; question: string }) {
       if (current !== request) return;
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux);
       setFailures(worklist.filter(item => item.kind === 'failure')); setError('');
-    } catch (reason) { if (current === request) setError(String(reason)); }
+    } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   const inspect = async (id: string) => {
     try { setDetail(await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() })); setError(''); }
-    catch (reason) { setError(String(reason)); }
+    catch (reason) { setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
     setBusy(true);
     try { await api(name, { space: props.space, ...args }); if (name === 'stance') setDrafted(true); await refresh(); if (detail()) await inspect(detail()!.id); setError(''); }
-    catch (reason) { setError(String(reason)); }
+    catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
   const present = (id: string) => nodes.find(node => node.id === id)?.text ?? id;
@@ -89,12 +94,12 @@ export default function Map(props: { space: string; question: string }) {
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
-    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{item.detail}</li>}</For></ul></section></Show>
+    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{readableError(item.detail)}</li>}</For></ul></section></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><For each={roots()}>{root => <article><strong>{present(root.root)}</strong><span class="map-answer-value">{percent(root['per-mille'])}</span><small>{root.settled ? 'Settled' : 'Still changing'} · {root.semantics}</small><Show when={root['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</For></section>
     <div class="map-grid"><section aria-label="Claims"><h3>Claims</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class="map-node-card"><div class="map-card-heading"><strong>{node.text}</strong><Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></div><small>{node.id} · {node.settled ? 'Settled' : 'Still changing'}</small><div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div><strong>{percent(node.credence)}</strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button></article>}</For></section>
-    <section aria-label="Arguments"><h3>Arguments</h3><For each={nodes.filter(node => node.kind === 'edge')}>{edge => <article class={`map-edge-card map-${edge.polarity ?? 'support'}`}><small>{edge.polarity === 'attack' ? 'Against' : 'For'} · {edge.settled ? 'Settled' : 'Still changing'}</small><div class="map-connector"><span>{present(edge.source ?? '')}</span><strong>{edge.text}</strong><span>{present(edge.target ?? '')}</span></div><Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show><div class="map-credence-track" role="meter" aria-label={`${edge.text} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div><strong>{percent(edge.credence)}</strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button></article>}</For></section></div>
+    <section aria-label="Arguments"><h3>Arguments</h3><For each={nodes.filter(node => node.kind === 'edge')}>{edge => <article class={`map-edge-card map-${edge.polarity ?? 'support'}`}><small>{edge.polarity === 'attack' ? 'Against' : 'For'} · {edge.settled ? 'Settled' : 'Still changing'}</small><div class="map-connector"><span>{present(edge.source ?? '')}</span><strong>{edge.polarity === 'attack' ? 'argues against' : 'supports'}</strong><span>{present(edge.target ?? '')}</span></div><Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show><div class="map-credence-track" role="meter" aria-label={`${edge.text} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div><strong>{percent(edge.credence)}</strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button></article>}</For></section></div>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes()}>{crux => <li><button class="map-link" onClick={() => void inspect(crux.node)}>{present(crux.node)}</button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
     <Show when={detail()}>{value => <section class="map-detail" aria-label="Node detail"><h3>Inside {present(value().id)}</h3><p>Base {percent(value().base)} · Credence {percent(value().credence)} · {value().settled ? 'Settled' : 'Still changing'} · {value().semantics}</p><p>Current entries only. Earlier attitudes are not available here.</p><AttitudeTable rows={value().entries.map(entry => ({ subject: value().id, author: judgeLabel(entry), voice: entry.voice, basis: entry.basis, state: entry.state, provenance: entry.provenance, history: 'Current only' }))} /><h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{argument.polarity}: {present(argument.source)} via {present(argument.edge)} · weight {argument.weight.toFixed(2)}</li>}</For></ul></section>}</Show>
     <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) return; void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={nodes}>{node => <option value={node.id}>{node.text}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>
