@@ -240,6 +240,11 @@ check the originating participant through an interaction signature.
 reads before C1 verifies the subject. C1 still requires a separate participant
 approval, so declaration alone grants no read.
 
+**Known limit R2.2:** if C1 role declaration fails after `open` creates its
+question subject, that question can remain without governance; a later open
+returns the existing id. The owner must resolve the declaration failure
+before retrying through a fresh question.
+
 `demo-item` exposes a C4-owned claim's physical C1 ID so the owner can
 select it for recorded replay in a demo space; the owner still marks and
 replays there. A recorded proposer result is materialized into a raised
