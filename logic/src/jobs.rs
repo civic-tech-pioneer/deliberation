@@ -113,10 +113,10 @@ pub(crate) fn govern(
     muted: Option<Vec<String>>,
 ) -> Result<(), String> {
     validate_options(roles.as_deref(), judges.as_deref())?;
-    if let Some(budget) = &budget {
-        if budget.claims == 0 || budget.rounds == 0 {
-            return Err("invalid_budget".into());
-        }
+    if let Some(budget) = &budget
+        && (budget.claims == 0 || budget.rounds == 0)
+    {
+        return Err("invalid_budget".into());
     }
     let mut data = load()?;
     let row = entry(&data, space, question)?;
@@ -208,7 +208,10 @@ mod tests {
             validate_options(None, Some(&["other".into()])),
             Err("unsupported_judge:other".into())
         );
-        assert!(validate_options(Some(&["proposer".into()]), Some(&["jev".into()])).is_ok());
+        assert_eq!(
+            validate_options(Some(&["proposer".into()]), Some(&["jev".into()])),
+            Ok(())
+        );
         assert_eq!(
             creator_check(&json!({"creator":"a"}), "b"),
             Err("not_creator".into())
