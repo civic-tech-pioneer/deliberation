@@ -15,6 +15,10 @@ def require_one(rows, predicate, description):
     return matches[0]
 
 
+def deliberation_access(rows):
+    return require_one(rows, lambda item: item['identity'] == 'local/deliberation', 'deliberation identity')
+
+
 def page(port, host, name, args):
     url = f'http://localhost:{port}/call'
     request = urllib.request.Request(url, json.dumps({'fn': name, 'args': args}).encode(), headers={
@@ -67,7 +71,7 @@ def main():
         except AssertionError as error:
             assert 'not_granted' in str(error), error
         access = page(port, 'attitudes', 'owner.access', {'space': SPACE})
-        row = require_one(access, lambda item: item['identity'] == 'local/deliberation', 'deliberation identity')
+        row = deliberation_access(access)
         page(port, 'attitudes', 'owner.approve', {
             'space': SPACE, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],

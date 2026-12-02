@@ -72,7 +72,11 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
     if (name === 'api.cruxes') return { ok: [{ node: 'e1', voi: 0.13, sway: 0.17 }] };
     if (name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation/demo-judge-claim/jev', kind: 'impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' }], arguments: [] } };
+    if (name === 'api.inspect') return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [
+      { author: 'self', voice: 'agent:local/deliberation/demo-judge-claim/jev', kind: 'impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' },
+      { author: 'self', voice: 'agent:local/deliberation/judge-claim/jev', kind: 'impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'judge:jev;participant:page' },
+      { author: 'self', voice: 'capability:local/deliberation', kind: 'claim', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'caller:local/deliberation;operation:raise-claim' },
+    ], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -84,4 +88,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
   expect(host.querySelector('.map-detail h3')?.textContent).toBe('Inside Trees give shade supports Plant trees');
   expect(host.querySelector('.map-detail')?.textContent).toContain('recorded judge (Jev)');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
 });

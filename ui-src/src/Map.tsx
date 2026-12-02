@@ -31,7 +31,7 @@ const judgeLabel = (entry: Entry) => {
 const provenanceLabel = (entry: Entry) => {
   if (entry.provenance.includes('recorded')) return 'Recorded demo replay';
   if (entry.provenance.includes('judge:jev')) return 'Jev judged for a participant';
-  if (entry.provenance.includes('caller:host')) return 'Deliberation background task';
+  if (entry.provenance.includes('caller:local/deliberation;')) return 'Deliberation background task';
   return entry.provenance;
 };
 const attitudesUrl = () => {

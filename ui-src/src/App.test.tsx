@@ -96,3 +96,18 @@ it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
   expect(host.querySelector('[role=alert]')?.textContent).toBe('Choose a valid claim and round budget.');
   expect(call.mock.calls.some(args => args[0] === 'api.govern')).toBe(false);
 });
+
+it('ac2_rejects_out_of_range_open_budget_before_rpc', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Should we plant trees?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const claims = host.querySelector('#claims') as HTMLInputElement;
+  claims.value = '100000000000'; claims.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  expect(host.querySelector('[role=alert]')?.textContent).toBe('Choose a valid claim and round budget.');
+  expect(call.mock.calls.some(args => args[0] === 'api.open')).toBe(false);
+});

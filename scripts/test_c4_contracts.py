@@ -1,7 +1,7 @@
 """Focused C4 lookup checks, owned by design/TECHNICAL.md section 5."""
 import unittest
 
-from c4_contracts import require_one
+from c4_contracts import deliberation_access, require_one
 
 
 class ContractLookups(unittest.TestCase):
@@ -12,5 +12,7 @@ class ContractLookups(unittest.TestCase):
 
     def test_ac2_identity_is_exact(self):
         rows = [{'identity': 'remote/deliberation'}, {'identity': 'local/deliberation'}]
-        row = require_one(rows, lambda item: item['identity'] == 'local/deliberation', 'identity')
+        row = deliberation_access(rows)
         self.assertEqual(row['identity'], 'local/deliberation')
+        with self.assertRaisesRegex(AssertionError, 'deliberation identity'):
+            deliberation_access([{'identity': 'remote/deliberation'}])
