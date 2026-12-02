@@ -1,7 +1,7 @@
 #!/bin/sh
 # check.sh: this repository's whole gate, runnable by anyone from a clone with plain cargo, npm and
-# watane-dev; the factory's gate calls it too (factory/config.toml). It checks what exists and skips
-# the rest, so it passes on a repository that has only its specs.
+# watane-dev and sibling attitudes, agentic-harness and system-one checkouts;
+# the factory's gate calls it too (factory/config.toml).
 set -eu
 cd "$(dirname "$0")"
 step() { echo "== $*"; "$@"; }
