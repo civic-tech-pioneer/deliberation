@@ -68,3 +68,31 @@ it('regress_S286_main_page_refusals_read_as_sentences', async () => {
     dispose(); host.remove();
   }
 });
+
+it('ac4_commas_stay_inside_positions', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Should we keep it closed?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const positions = host.querySelector('#positions') as HTMLTextAreaElement;
+  positions.value = 'No, keep it closed\nYes'; positions.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open', expect.objectContaining({ positions: ['No, keep it closed', 'Yes'] })));
+});
+
+it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: name === 'api.list' ? [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: null });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Trees?'));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
+  const claims = host.querySelector('#govern-claims') as HTMLInputElement;
+  claims.value = '4294967296'; claims.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  expect(host.querySelector('[role=alert]')?.textContent).toBe('Choose a valid claim and round budget.');
+  expect(call.mock.calls.some(args => args[0] === 'api.govern')).toBe(false);
+});

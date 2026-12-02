@@ -43,4 +43,13 @@ it('ac2_demo_refusal_is_a_sentence', async () => {
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation'));
   expect(host.querySelector('[role="alert"]')?.textContent).not.toContain('not_granted');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('for the demo space');
+});
+
+it('ac3_demo_failure_retains_start_context', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'invalid_subject_id' })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('The demo could not start: Enter a valid approved subject ID.'));
 });

@@ -37,7 +37,8 @@ export default function App() {
   const [loading, setLoading] = createSignal(false);
   const active = () => rows().find(row => row.id === selected());
   const lensArg = () => ({ ...lens(), dropped: [] as string[] });
-  const split = (value: string) => value.split(/\r?\n|,/).map(part => part.trim()).filter(Boolean);
+  const split = (value: string) => value.split(/\r?\n/).map(part => part.trim()).filter(Boolean);
+  const validBudget = () => [claims(), rounds()].every(value => Number.isInteger(value) && value >= 1 && value <= 0xffffffff);
   const refresh = async (target = space().trim(), pick = '') => {
     if (!target) { setError('Enter a space.'); return; }
     setLoading(true);
@@ -54,6 +55,7 @@ export default function App() {
     finally { setLoading(false); }
   };
   const act = async (name: string, args: object) => {
+    if (name === 'govern' && !validBudget()) { setError('Choose a valid claim and round budget.'); return; }
     setBusy(true);
     try { await call(name, { space: loaded(), ...args }); await refresh(); }
     catch (reason) { setError(readableError(reason)); }
@@ -64,6 +66,7 @@ export default function App() {
     const typed = question().trim(); const picked = subject().trim();
     if ((!typed && !picked) || (typed && picked)) { setError('Enter a question or subject ID.'); return; }
     if (split(positions()).length > 5) { setError('Use at most five positions.'); return; }
+    if (!validBudget()) { setError('Choose a valid claim and round budget.'); return; }
     setBusy(true);
     try {
       const id = await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
