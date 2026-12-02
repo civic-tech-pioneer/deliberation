@@ -44,13 +44,14 @@ the participant. The page labels it "judge (Jev) for <participant>" from
 provenance. **Known limit S269.2:** there is one judge voice per capability
 until C1 supports checked role completion from a non-session result. A C5
 proposer runs through C1's declared role pattern; C1 stamps that session's
-role voice when it completes. Outside callers state only in their checked
-capability voice or draft in the participant's name. **Known limit S269.5:**
-C1 validates the immediate provider identity on `state`, so a caller going through
-deliberation cannot use its own physical C1 voice in this slice. Deliberation
-names that caller in `prov` for `own` writes, but those entries still share
-`agent:local/deliberation` with the judge. Judge disagreement excludes only
-`impression` entries, preserving caller stances in the comparison.
+role voice when it completes. A page stance is drafted for confirmation on
+Attitudes. **Known limit S269.5:** C1 validates the immediate provider identity
+on `state`, so an outside caller going through deliberation cannot use its own
+physical C1 voice in this slice. Deliberation names that caller in `prov` for
+`own` writes, but those entries still share `agent:local/deliberation` with
+the judge. Two outside callers' current stances on the same node can overwrite
+each other. Judge disagreement excludes only `impression` entries, preserving
+caller stances in the comparison.
 Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state
@@ -126,7 +127,10 @@ through the toolset, claiming them as a role does (F-WRK-3).
 - **Proposer** (EXP-02): S269 passes the root item to a tool-less C5
   session. **Known limit S269.7:** its prompt lacks the full question and
   path; a later exploration step adds those. A link prompt must forbid
-  disputing its source.
+  disputing its source. **Known limit R2.3:** position claims such as Yes and
+  No are shared across questions in one space. A new question can inherit
+  another question's position map and answer. Whether to scope positions to
+  their question is an open design question for the deputy.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
   request and judges saturation per side. *Add* raises claim and edge in
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
@@ -214,7 +218,9 @@ page and other callers use this same interface. `changed(space, question)`
 notifies readers to re-read checked calls. Watane's `Call { interface, provider }` grant controls C8 and
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
-C7 timers run proposer and judge jobs while the app runs with the page closed.
+C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all.
+**Known limit R2.6:** retries can occur sooner than their per-row backoff
+when another job schedules an earlier tick.
 C1's role pattern runs tool-less C5 proposer sessions and stores their
 checked output in the proposer role voice. The resulting claim and edge
 subjects are raised by deliberation in its capability voice; provenance
@@ -259,8 +265,12 @@ it claims (F-APP-5).
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
-- **Demo seed.** The page opens a question only in the dedicated `demo` space and shows its C1 claim item ID. `ui-src/public/demo/cassette.json` and `judge.json` carry recorded proposer and judge answers for that space. The owner marks the space as demo and replays each file against the claim item in Attitudes, which stamps recorded provenance. The page then shows the live map, answer and cruxes; a confirmed stance can move the answer. The owner page accepts one role/item cassette per replay; own-page replay and a combined script wait for D13 (F-PAG-6, F-SHW-1).
-- **Live.** The page listens to `changed(space, question)` and recomputes.
+- **Demo seed.** The page opens a question only in the dedicated `demo` space and shows its C1 claim item ID. `ui-src/public/demo/cassette.json` and `judge.json` carry recorded proposer and judge answers for that space. The owner marks the space as demo and replays each file against the claim item in Attitudes, which stamps recorded provenance. The page then shows the live map, answer and cruxes; a confirmed stance can move the answer. The owner page accepts one role/item cassette per replay; own-page replay and a combined script wait on the human's Attitudes demo
+  handoff decision (attitudes#31), under the deputy's interim demo ruling
+  (F-PAG-6, F-SHW-1).
+- **Live.** The page re-reads on Watane's `event`/`changed` with matching
+  `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
+  may emit `changed` even when no entry was written, causing extra re-reads.
 
 ## 7. Open questions
 

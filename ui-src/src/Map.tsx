@@ -5,7 +5,7 @@ import { AttitudeTable, LensSwitch, type Lens } from './kit';
 import './Map.css';
 
 type Result<T> = { ok: T } | { err: string };
-type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; space?: string; question?: string }) => void) => void };
+type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { space?: string; question?: string } }) => void) => void };
 type Polarity = 'support' | 'attack';
 type Node = { id: string; text: string; kind: string; polarity: Polarity | null; source: string | null; target: string | null; credence: number; settled: boolean; raised: boolean };
 type MapView = { question: string; nodes: Node[] };
@@ -84,7 +84,7 @@ export default function Map(props: { space: string; question: string }) {
   const present = (id: string) => nodes.find(node => node.id === id)?.text ?? id;
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
-  onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' && event.space === props.space && event.question === props.question) void refresh(); }); });
+  onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
   onCleanup(() => { request++; });
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
