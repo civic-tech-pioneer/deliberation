@@ -39,6 +39,7 @@ impl Guest for Mod {
     ) -> Result<String, String> {
         let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions)?;
         if opened.created {
+            proposer::declare("proposer")?;
             jobs::initialize(
                 &space,
                 &opened.question_id,

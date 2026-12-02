@@ -1,6 +1,6 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
 use crate::exports::mods::deliberation::api::{Bases, Lens, Voices};
-use crate::mods::system_one::judge::Request;
+use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
 use crate::{identity, jobs, judge, open, proposer, read};
 use serde_json::{Value, json};
@@ -49,69 +49,107 @@ fn issue(data: &mut Value, space: &str, question: &str, message: impl Into<Strin
     }
 }
 
-/// One timer firing performs bounded calls and schedules another only for pending work.
+fn retry_delay(attempts: u32) -> u64 {
+    2_000_u64
+        .saturating_mul(1_u64 << attempts.min(5))
+        .min(60_000)
+}
+
+fn retryable(status: &str) -> bool {
+    status == "failed"
+}
+
+fn attempts(row: &Value) -> u32 {
+    row["attempts"]
+        .as_u64()
+        .unwrap_or(0)
+        .min(u64::from(u32::MAX)) as u32
+}
+
+fn fail(row: &mut Value) -> u64 {
+    let next = attempts(row).saturating_add(1);
+    *row = json!({"state":"failed", "attempts": next});
+    retry_delay(next.saturating_sub(1))
+}
+
+fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
+    if let Some(items) = data["questions"][space][question]["issues"].as_array_mut() {
+        items.retain(|item| item.as_str().is_none_or(|value| !value.starts_with(prefix)));
+    }
+}
+
+fn judge_request(
+    space: &str,
+    question: &str,
+    context: &str,
+    node: &open::SubjectEntry,
+    subjects: &[open::SubjectEntry],
+) -> Result<Request, String> {
+    let id = format!(
+        "d-{}",
+        identity::claim_key(&format!("{space}:{question}:{}", node.public_id))
+    );
+    if node.kind == "deliberation.edge" {
+        let source = subjects
+            .iter()
+            .find(|row| Some(&row.public_id) == node.source.as_ref())
+            .ok_or("edge_source_missing")?;
+        let target = subjects
+            .iter()
+            .find(|row| Some(&row.public_id) == node.target.as_ref())
+            .ok_or("edge_target_missing")?;
+        return Ok(Request {
+            id,
+            claim: format!("{} -> {} strength", source.title, target.title),
+            basis: vec![BasisItem {
+                id: source.public_id.clone(),
+                text: source.title.clone(),
+                bearing: Bearing::For,
+                answered_by_asker: false,
+            }],
+            context: Some(context.to_string()),
+        });
+    }
+    Ok(Request {
+        id,
+        claim: node.title.clone(),
+        basis: vec![],
+        context: Some(context.to_string()),
+    })
+}
+
+/// One timer firing performs bounded calls and schedules another for pending or retryable work.
 pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let governance = jobs::view(space, question)?;
     if governance.state != "exploring" {
         return Ok(());
     }
     let map = read::map(space, question, &both())?;
+    let snapshot = open::snapshot(space)?;
+    let question_row = snapshot
+        .questions
+        .iter()
+        .find(|row| row.question_id == question)
+        .ok_or("question_missing")?;
+    let root = question_row.root_ids.first().ok_or("root_missing")?.clone();
     let mut data = load()?;
-    let mut pending = false;
+    let mut delay: Option<u64> = None;
+    let mut schedule = |ms: u64| delay = Some(delay.map_or(ms, |before| before.min(ms)));
     if governance.roles.iter().any(|role| role == "proposer") {
-        let snapshot = open::snapshot(space)?;
-        let root = snapshot
-            .questions
-            .iter()
-            .find(|row| row.question_id == question)
-            .and_then(|row| row.root_ids.first())
-            .cloned()
-            .ok_or("root_missing")?;
         let status = data["questions"][space][question]["proposer"]["state"]
             .as_str()
             .map(str::to_string);
         match status.as_deref() {
-            None => match proposer::start(space, question, &root, "proposer") {
-                Ok(session) => {
-                    data["questions"][space][question]["proposer"] =
-                        json!({"state":"pending", "target":root, "session":session});
-                    pending = true;
-                }
-                Err(cause) => {
-                    data["questions"][space][question]["proposer"] = json!({"state":"failed"});
-                    issue(
-                        &mut data,
-                        space,
-                        question,
-                        format!("proposer skipped: {cause}"),
-                    );
-                }
-            },
-            Some("pending") => {
-                let target = data["questions"][space][question]["proposer"]["target"]
-                    .as_str()
-                    .ok_or("corrupt_runner_store")?
-                    .to_string();
-                match proposer::finish(space, question, &target) {
-                    Ok(Some(_)) => {
-                        data["questions"][space][question]["proposer"]["state"] = json!("done")
-                    }
-                    Ok(None) => {
-                        if let Some(cause) = proposer::failure(space, question, &target)? {
-                            data["questions"][space][question]["proposer"]["state"] =
-                                json!("failed");
-                            issue(
-                                &mut data,
-                                space,
-                                question,
-                                format!("proposer skipped: {cause}"),
-                            );
-                        } else {
-                            pending = true;
-                        }
+            None | Some("failed") => {
+                let prior = attempts(&data["questions"][space][question]["proposer"]);
+                match proposer::start(space, question, &root, "proposer") {
+                    Ok(session) => {
+                        data["questions"][space][question]["proposer"] = json!({"state":"pending", "target":root, "session":session, "attempts":prior});
+                        clear_issue(&mut data, space, question, "proposer skipped:");
+                        schedule(1_000);
                     }
                     Err(cause) => {
-                        data["questions"][space][question]["proposer"]["state"] = json!("failed");
+                        schedule(fail(&mut data["questions"][space][question]["proposer"]));
                         issue(
                             &mut data,
                             space,
@@ -121,6 +159,41 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     }
                 }
             }
+            Some("pending") => {
+                let target = data["questions"][space][question]["proposer"]["target"]
+                    .as_str()
+                    .ok_or("corrupt_runner_store")?
+                    .to_string();
+                match proposer::finish(space, question, &target) {
+                    Ok(Some(_)) => {
+                        data["questions"][space][question]["proposer"]["state"] = json!("done");
+                        clear_issue(&mut data, space, question, "proposer skipped:");
+                    }
+                    Ok(None) => {
+                        if let Some(cause) = proposer::failure(space, question, &target)? {
+                            schedule(fail(&mut data["questions"][space][question]["proposer"]));
+                            issue(
+                                &mut data,
+                                space,
+                                question,
+                                format!("proposer skipped: {cause}"),
+                            );
+                        } else {
+                            schedule(1_000);
+                        }
+                    }
+                    Err(cause) => {
+                        schedule(fail(&mut data["questions"][space][question]["proposer"]));
+                        issue(
+                            &mut data,
+                            space,
+                            question,
+                            format!("proposer skipped: {cause}"),
+                        );
+                    }
+                }
+            }
+            Some(other) if retryable(other) => schedule(1_000),
             _ => {}
         }
     }
@@ -130,25 +203,31 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                 .as_str()
                 .map(str::to_string);
             match status.as_deref() {
-                None => {
-                    let request = Request {
-                        id: format!(
-                            "d-{}",
-                            identity::claim_key(&format!("{space}:{question}:{}", node.id))
-                        ),
-                        claim: node.text.clone(),
-                        basis: vec![],
-                        context: Some(governance.creator.clone()),
-                    };
+                None | Some("failed") => {
+                    let prior = attempts(&data["questions"][space][question]["judges"][&node.id]);
+                    let subject = snapshot
+                        .subjects
+                        .iter()
+                        .find(|row| row.public_id == node.id)
+                        .ok_or("node_missing")?;
+                    let request = judge_request(
+                        space,
+                        question,
+                        &question_row.title,
+                        subject,
+                        &snapshot.subjects,
+                    )?;
                     match judge::start(&request) {
                         judge::JudgeStatus::Pending(id) => {
                             data["questions"][space][question]["judges"][&node.id] =
-                                json!({"state":"pending", "request":id});
-                            pending = true;
+                                json!({"state":"pending", "request":id, "attempts":prior});
+                            clear_issue(&mut data, space, question, "judge not available:");
+                            schedule(1_000);
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
-                            data["questions"][space][question]["judges"][&node.id] =
-                                json!({"state":"failed"});
+                            schedule(fail(
+                                &mut data["questions"][space][question]["judges"][&node.id],
+                            ));
                             issue(&mut data, space, question, cause);
                         }
                         judge::JudgeStatus::Recorded => {}
@@ -166,14 +245,16 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         crate::CAPABILITY_IDENTITY,
                         &id,
                     ) {
-                        judge::JudgeStatus::Pending(_) => pending = true,
+                        judge::JudgeStatus::Pending(_) => schedule(1_000),
                         judge::JudgeStatus::Recorded => {
                             data["questions"][space][question]["judges"][&node.id]["state"] =
-                                json!("done")
+                                json!("done");
+                            clear_issue(&mut data, space, question, "judge not available:");
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
-                            data["questions"][space][question]["judges"][&node.id]["state"] =
-                                json!("failed");
+                            schedule(fail(
+                                &mut data["questions"][space][question]["judges"][&node.id],
+                            ));
                             issue(&mut data, space, question, cause);
                         }
                     }
@@ -183,8 +264,8 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
         }
     }
     save(&data)?;
-    if pending {
-        jobs::reschedule(space, question)?;
+    if let Some(ms) = delay {
+        jobs::reschedule_after(space, question, ms)?;
     }
     Ok(())
 }
@@ -206,20 +287,31 @@ mod tests {
     fn regress_s269_judge_asks_edge_strength_with_question_context() {
         let question = "Should the pool stay open?";
         let edge = crate::open::SubjectEntry {
-            public_id: "edge".into(), physical_id: "physical-edge".into(),
-            kind: "deliberation.edge".into(), title: "attack".into(),
-            source: Some("source".into()), target: Some("target".into()),
+            public_id: "edge".into(),
+            physical_id: "physical-edge".into(),
+            kind: "deliberation.edge".into(),
+            title: "attack".into(),
+            source: Some("source".into()),
+            target: Some("target".into()),
             polarity: Some("attack".into()),
         };
         let source = crate::open::SubjectEntry {
-            public_id: "source".into(), physical_id: "physical-source".into(),
-            kind: "deliberation.claim".into(), title: "The pool is costly".into(),
-            source: None, target: None, polarity: None,
+            public_id: "source".into(),
+            physical_id: "physical-source".into(),
+            kind: "deliberation.claim".into(),
+            title: "The pool is costly".into(),
+            source: None,
+            target: None,
+            polarity: None,
         };
         let target = crate::open::SubjectEntry {
-            public_id: "target".into(), physical_id: "physical-target".into(),
-            kind: "deliberation.claim".into(), title: "Keep the pool open".into(),
-            source: None, target: None, polarity: None,
+            public_id: "target".into(),
+            physical_id: "physical-target".into(),
+            kind: "deliberation.claim".into(),
+            title: "Keep the pool open".into(),
+            source: None,
+            target: None,
+            polarity: None,
         };
         let request = judge_request("s", "q", question, &edge, &[source, target]).unwrap();
         assert!(request.claim.contains("The pool is costly"));
@@ -228,7 +320,10 @@ mod tests {
         assert_eq!(request.context.as_deref(), Some(question));
         assert_eq!(request.basis.len(), 1);
         assert_eq!(request.basis[0].text, "The pool is costly");
-        assert!(matches!(request.basis[0].bearing, crate::mods::system_one::judge::Bearing::For));
+        assert!(matches!(
+            request.basis[0].bearing,
+            crate::mods::system_one::judge::Bearing::For
+        ));
         assert!(!request.basis[0].answered_by_asker);
         assert!(!format!("{request:?}").contains("participant"));
     }
