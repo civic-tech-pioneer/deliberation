@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "call": "api.open",
+      "args": {
+        "space": "s",
+        "subject": null,
+        "question": null,
+        "positions": []
+      },
+      "returns": { "err": "provide_exactly_one_subject_or_question" }
+    }
+  ]
+}

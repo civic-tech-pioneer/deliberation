@@ -4,6 +4,11 @@ world system-one {
   import watane:host/state@0.1.0;
   import watane:host/caller@0.1.0;
   import watane:host/timers@0.1.0;
+  import watane:host/streams@0.1.0;
+  import watane:host/https-stream@0.1.0;
   export watane:host/timer-sink@0.1.0;
+  // The mod consumes each Jev stream it starts (TECHNICAL 2).
+  export watane:host/stream-sink@0.1.0;
   export judge;
+  export activity;
 }

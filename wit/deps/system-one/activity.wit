@@ -1,0 +1,23 @@
+package mods:system-one@0.1.0;
+
+/// What the page shows of the requests, without their content (TECHNICAL 2, "The page").
+/// Only the caller `page` may read it.
+interface activity {
+  record caller-activity {
+    /// The caller identity, as `watane:host/caller.identity` gives it.
+    caller: string,
+    /// Requests it started in the last 24 hours.
+    recent: u32,
+    /// Its requests that are not cancelled and not yet released or expired.
+    open: u32,
+    /// Its last start, in ms since the Unix epoch.
+    last-at: u64,
+  }
+  record overview {
+    callers: list<caller-activity>,
+    /// The cause of the last request that failed: no-account, a status of the judge, ...
+    last-problem: option<string>,
+  }
+  enum activity-error { not-page }
+  read: func() -> result<overview, activity-error>;
+}
