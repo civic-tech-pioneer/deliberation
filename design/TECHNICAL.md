@@ -55,6 +55,8 @@ Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state
 `done` is not stored: it is exploring with the stop rule met (F-EXP-7).
+**Known limit S269.6:** setup and budget are stored in deliberation private
+state, not as C1 `deliberation.setup` entries.
 
 ## 2. Credence
 
@@ -121,8 +123,10 @@ Roles are `../agentic-harness` profiles with no tools and no folders
 never a wait. An outside agent may take `impression` or `stance` items
 through the toolset, claiming them as a role does (F-WRK-3).
 
-- **Proposer** (EXP-02): the prompt holds the root, the node, its path, both
-  sides, the canonical form; a link's prompt forbids disputing its source.
+- **Proposer** (EXP-02): S269 passes the root item to a tool-less C5
+  session. **Known limit S269.7:** its prompt lacks the full question and
+  path; a later exploration step adds those. A link prompt must forbid
+  disputing its source.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
   request and judges saturation per side. *Add* raises claim and edge in
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
@@ -133,8 +137,8 @@ through the toolset, claiming them as a role does (F-WRK-3).
 - **Judge** (CRED-01, CRED-02; default profile Jev, TypeSafe System One)
   gives impressions as assessments, with the participant's consent: a
   claim alone with the question, an edge as if its source were true. Each
-  judge profile runs in its own voice; answers are cached per (judge,
-  node, model).
+  live Jev verdict uses deliberation’s capability voice with checked
+  provenance; answers are cached per (judge, node, model).
 - **Extractor** (`demo/dialogue` stages 1 to 8): JSONL or "Name: text";
   transcript id = BLAKE3 of canonical CBOR; segments split on sentence ends.
   Rules: "X because Y" is support Y → X; "I disagree that X" a stance near
@@ -217,14 +221,23 @@ subjects are raised by deliberation in its capability voice; provenance
 links the role result. This is a known C1 limitation for new subjects. C8 verdicts are stored as assessments in
 deliberation's capability voice with judge, request id and participant in
 provenance, and the page derives the judge label from that provenance.
+**Known limit S269.8:** the capability identity is currently pinned to
+`local/deliberation`; a published identity needs a checked source for its
+namespace before it can own C1 kinds.
 **Known limit S269.3:** `open` accepts a typed question, or an external
 subject only when its kind has a participant-approved C1 read grant for
 deliberation. The page accepts subject IDs only through C1's checked read of approved
 kinds; its known-subject list contains previously opened subjects. **Known limit S269.4:** the page's
 personal stance is drafted and confirmed on attitudes' page until C1 can
 check the originating participant through an interaction signature.
+**Known limit S269.9:** a C4 caller can add an external kind to the declared
+reads before C1 verifies the subject. C1 still requires a separate participant
+approval, so declaration alone grants no read.
 
-`demo-item` exposes a C4-owned claim's physical C1 ID so the owner can select it for recorded replay in a demo space; the owner still marks and replays there.
+`demo-item` exposes a C4-owned claim's physical C1 ID so the owner can
+select it for recorded replay in a demo space; the owner still marks and
+replays there. A recorded proposer result is materialized into a raised
+claim and edge by C4 on the next timer tick.
 
 The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
 semantics catalog calls; their later addition is compatible. Needs: N1 C1
