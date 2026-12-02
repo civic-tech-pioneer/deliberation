@@ -189,12 +189,10 @@ role mechanism. An edge is a subject whose source or target may be another
 edge. `raise-claim` either has both target and polarity or neither. Raising
 never gives a stance. A stance is 0–1000; an impression is an assessment.
 
-The world imports C1 API and changes, C5 sessions, C7 timers and timer sink,
+The world imports C1 API, C5 sessions, C7 timers and timer sink,
 C8 judge, and host state and caller; it exports `api` and timer sink. The
 page and other callers use this same interface. `changed(space, question)`
-notifies readers to re-read checked calls; if the host event carries no
-arguments, the page re-reads its selected space and question after that
-notification. Watane's `Call { interface, provider }` grant controls C8 and
+notifies readers to re-read checked calls. Watane's `Call { interface, provider }` grant controls C8 and
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
 C7 timers run proposer and judge jobs while the app runs with the page closed.
