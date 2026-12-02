@@ -118,9 +118,9 @@ fn timer_id(data: &mut Value) -> Result<String, String> {
     Ok(format!("deliberation-job-{n}"))
 }
 
-fn schedule(data: &mut Value, space: &str, question: &str) -> Result<(), String> {
+fn schedule(data: &mut Value, space: &str, question: &str, delay_ms: u64) -> Result<(), String> {
     let id = timer_id(data)?;
-    timers::after(&id, FIRST_TICK_MS).map_err(|e| format!("timer_schedule:{e:?}"))?;
+    timers::after(&id, delay_ms).map_err(|e| format!("timer_schedule:{e:?}"))?;
     data["timers"][&id] = json!({"space": space, "question": question});
     data["questions"][space][question]["timer"] = json!(id);
     Ok(())
@@ -148,7 +148,7 @@ pub(crate) fn initialize(space: &str, question: &str, creator: &str) -> Result<(
         "creator": creator, "state": "exploring", "budget": {"claims": 60, "rounds": 1},
         "roles": ["proposer"], "judges": ["jev"], "muted": [], "timer": null
     });
-    schedule(&mut data, space, question)?;
+    schedule(&mut data, space, question, FIRST_TICK_MS)?;
     save(&data)
 }
 
@@ -188,19 +188,23 @@ pub(crate) fn govern(
     if data["questions"][space][question]["state"] == "exploring"
         && data["questions"][space][question]["timer"].is_null()
     {
-        schedule(&mut data, space, question)?;
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
     save(&data)
 }
 
-pub(crate) fn reschedule(space: &str, question: &str) -> Result<(), String> {
+pub(crate) fn reschedule_after(space: &str, question: &str, delay_ms: u64) -> Result<(), String> {
     let mut data = load()?;
     let row = entry(&data, space, question)?;
     if row["state"] == "exploring" && row["timer"].is_null() {
-        schedule(&mut data, space, question)?;
+        schedule(&mut data, space, question, delay_ms)?;
         save(&data)?;
     }
     Ok(())
+}
+
+pub(crate) fn reschedule(space: &str, question: &str) -> Result<(), String> {
+    reschedule_after(space, question, FIRST_TICK_MS)
 }
 
 fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {
@@ -216,7 +220,7 @@ fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {
     }
     data["questions"][space][question]["state"] = json!(to);
     if to == "exploring" {
-        schedule(&mut data, space, question)?;
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
     save(&data)
 }
