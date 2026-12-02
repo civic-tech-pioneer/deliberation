@@ -86,11 +86,12 @@ fn judge_issue(data: &mut Value, space: &str, question: &str, node: &str, cause:
         question,
         &format!("judge not available [{node}]:"),
     );
+    let detail = cause.strip_prefix("judge not available: ").unwrap_or(cause);
     issue(
         data,
         space,
         question,
-        format!("judge not available [{node}]: {cause}"),
+        format!("judge not available [{node}]: {detail}"),
     );
 }
 
