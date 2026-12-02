@@ -2,7 +2,7 @@
 
 pub(crate) fn canonical_text(text: &str) -> String {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let stripped = collapsed.strip_suffix(['.', '!']).unwrap_or(&collapsed);
+    let stripped = collapsed.strip_suffix('.').unwrap_or(&collapsed);
     stripped.to_lowercase()
 }
 
@@ -99,7 +99,7 @@ mod tests {
     }
     #[test]
     fn ac1_same_normalized_text_has_stable_claim_key() {
-        assert_eq!(claim_key("  Café  is good. "), claim_key("café is good!"));
+        assert_eq!(claim_key("  Café  is good. "), claim_key("café is good"));
         assert_ne!(claim_key("Is it good?"), claim_key("Is it good."));
         assert_ne!(claim_key("a!"), claim_key("a"));
     }
