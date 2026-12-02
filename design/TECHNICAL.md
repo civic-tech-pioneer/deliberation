@@ -171,6 +171,7 @@ raise-edge: func(space: string, question: string, polarity: polarity, source: st
 stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
 retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
 claim-id: func(text: string) -> string;
+demo-item: func(space: string, node: string) -> result<string, string>;
 ```
 
 `subject` and `question` are mutually exclusive in `open`; a typed question
@@ -222,6 +223,8 @@ deliberation. The page accepts subject IDs only through C1's checked read of app
 kinds; its known-subject list contains previously opened subjects. **Known limit S269.4:** the page's
 personal stance is drafted and confirmed on attitudes' page until C1 can
 check the originating participant through an interaction signature.
+
+`demo-item` exposes a C4-owned claim's physical C1 ID so the owner can select it for recorded replay in a demo space; the owner still marks and replays there.
 
 The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
 semantics catalog calls; their later addition is compatible. Needs: N1 C1

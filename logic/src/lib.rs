@@ -148,6 +148,9 @@ impl Guest for Mod {
         }
         Ok(())
     }
+    fn demo_item(space: String, node: String) -> Result<String, String> {
+        open::demo_item(&space, &node)
+    }
     fn claim_id(text: String) -> String {
         format!("deliberation.claim:{}", identity::claim_key(&text))
     }

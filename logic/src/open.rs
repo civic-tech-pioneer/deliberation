@@ -131,6 +131,22 @@ pub(crate) fn physical(space: &str, public_id: &str) -> Result<String, String> {
     }
 }
 
+/// A physical C1 item ID for owner replay of a C4-created claim in a demo space.
+pub(crate) fn demo_item(space: &str, node: &str) -> Result<String, String> {
+    declare()?;
+    if !node.starts_with("deliberation.claim:") {
+        return Err("demo_item_requires_claim".into());
+    }
+    let id = physical(space, node)?;
+    let record = api::get(&id)?.ok_or("subject_missing")?;
+    if record.space != space
+        || record.kind != format!("{}#deliberation.claim", crate::CAPABILITY_IDENTITY)
+    {
+        return Err("demo_item_wrong_space_or_kind".into());
+    }
+    Ok(id)
+}
+
 pub(crate) fn public_for(space: &str, physical_id: &str) -> Result<Option<String>, String> {
     let data = load()?;
     let Some(entries) = data["subjects"][space].as_object() else {

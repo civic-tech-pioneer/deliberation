@@ -35,6 +35,7 @@ interface api {
   stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
   retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
   claim-id: func(text: string) -> string;
+  demo-item: func(space: string, node: string) -> result<string, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.
