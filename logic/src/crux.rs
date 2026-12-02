@@ -1,0 +1,165 @@
+//! Value of information and crux ranking (TECHNICAL 3).
+
+use std::collections::BTreeMap;
+
+use crate::credence::{Argument, Credence, solve};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Crux {
+    pub node: String,
+    pub voi: f64,
+    pub sway: f64,
+}
+
+/// Solve with a node fixed exactly at false or true on every Jacobi pass.
+fn pinned(
+    bases: &BTreeMap<String, f64>,
+    arguments: &[Argument],
+    node: &str,
+    pin: f64,
+) -> BTreeMap<String, f64> {
+    let mut edges = arguments.to_vec();
+    edges.sort_by(|a, b| a.id.cmp(&b.id));
+    let bases: BTreeMap<_, _> = bases
+        .iter()
+        .map(|(id, b)| {
+            (
+                id.clone(),
+                if b.is_finite() {
+                    b.clamp(0.01, 0.99)
+                } else {
+                    0.5
+                },
+            )
+        })
+        .collect();
+    let mut values = bases.clone();
+    values.insert(node.to_owned(), pin);
+    for _ in 0..1000 {
+        let mut products: BTreeMap<&str, (f64, f64)> =
+            bases.keys().map(|id| (id.as_str(), (1.0, 1.0))).collect();
+        for edge in &edges {
+            let (Some(link), Some(source), Some(product)) = (
+                values.get(&edge.id),
+                values.get(&edge.source),
+                products.get_mut(edge.target.as_str()),
+            ) else {
+                continue;
+            };
+            let energy = link * source;
+            if edge.supports {
+                product.1 *= 1.0 - energy;
+            } else {
+                product.0 *= 1.0 - energy;
+            }
+        }
+        let next: BTreeMap<_, _> = bases
+            .iter()
+            .map(|(id, &base)| {
+                if id == node {
+                    return (id.clone(), pin);
+                }
+                let (attack, support) = products[id.as_str()];
+                let delta = attack - support;
+                let value = if delta >= 0.0 {
+                    base + (1.0 - base) * delta
+                } else {
+                    base + base * delta
+                };
+                (id.clone(), value.clamp(0.0, 1.0))
+            })
+            .collect();
+        let settled = next
+            .iter()
+            .all(|(id, value)| (value - values[id]).abs() < 1e-9);
+        values = next;
+        if settled {
+            break;
+        }
+    }
+    values
+}
+
+/// Rank every node by total root VoI; equal scores use node ID order.
+pub fn top_three(
+    bases: &BTreeMap<String, f64>,
+    arguments: &[Argument],
+    roots: &[String],
+) -> Vec<Crux> {
+    let current: BTreeMap<String, Credence> = solve(bases, arguments);
+    let mut ranked = Vec::new();
+    for (node, credence) in &current {
+        let false_map = pinned(bases, arguments, node, 0.0);
+        let true_map = pinned(bases, arguments, node, 1.0);
+        let mut voi = 0.0;
+        let mut chosen = (f64::NEG_INFINITY, String::new(), 0.0);
+        for root in roots {
+            let (Some(original), Some(&false_value), Some(&true_value)) =
+                (current.get(root), false_map.get(root), true_map.get(root))
+            else {
+                continue;
+            };
+            let contribution = 2.0
+                * (credence.value * (true_value - original.value).abs()
+                    + (1.0 - credence.value) * (false_value - original.value).abs());
+            voi += contribution;
+            if contribution > chosen.0 || (contribution == chosen.0 && root < &chosen.1) {
+                chosen = (contribution, root.clone(), true_value - false_value);
+            }
+        }
+        ranked.push(Crux {
+            node: node.clone(),
+            voi,
+            sway: chosen.2,
+        });
+    }
+    ranked.sort_by(|a, b| b.voi.total_cmp(&a.voi).then_with(|| a.node.cmp(&b.node)));
+    ranked.truncate(3);
+    ranked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac1_cruxes() {
+        let bases = BTreeMap::from([
+            ("root".into(), 0.5),
+            ("a".into(), 0.5),
+            ("b".into(), 0.5),
+            ("a-link".into(), 0.5),
+            ("b-link".into(), 0.5),
+        ]);
+        let args = vec![
+            Argument {
+                id: "a-link".into(),
+                source: "a".into(),
+                target: "root".into(),
+                supports: true,
+            },
+            Argument {
+                id: "b-link".into(),
+                source: "b".into(),
+                target: "root".into(),
+                supports: true,
+            },
+        ];
+        let roots = vec!["root".into()];
+        let false_map = pinned(&bases, &args, "a", 0.0);
+        let true_map = pinned(&bases, &args, "a", 1.0);
+        assert!(false_map["root"] < true_map["root"]);
+        assert_eq!(false_map["a"], 0.0);
+        assert_eq!(true_map["a"], 1.0);
+        let ranked = top_three(&bases, &args, &roots);
+        assert_eq!(ranked.len(), 3);
+        assert_eq!(ranked[0].node, "root");
+        assert_eq!(ranked[1].node, "a");
+        assert_eq!(ranked[2].node, "a-link");
+        assert!(ranked[1].voi > 0.0 && ranked[1].sway > 0.0);
+        assert_eq!(
+            ranked,
+            top_three(&bases, &args.into_iter().rev().collect::<Vec<_>>(), &roots)
+        );
+    }
+}
