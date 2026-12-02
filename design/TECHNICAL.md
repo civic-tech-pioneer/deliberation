@@ -17,6 +17,7 @@ They read only `deliberation.*` kinds (F-AGG-4).
 |---|---|---|---|
 | `deliberation.question` | SHA-256 of the question subject id | [question subject] | — |
 | `deliberation.claim` | SHA-256 of the canonical text | — | — |
+| position (`deliberation.claim`) | SHA-256 of the question key, separator and canonical text | — | — |
 | `deliberation.edge` | SHA-256 of `polarity ‖ source ‖ target` | [source, target] | `support` or `attack` |
 
 A typed question is first made a claim, the question subject. **Canonical
@@ -127,10 +128,9 @@ through the toolset, claiming them as a role does (F-WRK-3).
 - **Proposer** (EXP-02): S269 passes the root item to a tool-less C5
   session. **Known limit S269.7:** its prompt lacks the full question and
   path; a later exploration step adds those. A link prompt must forbid
-  disputing its source. **Known limit R2.3:** position claims such as Yes and
-  No are shared across questions in one space. A new question can inherit
-  another question's position map and answer. Whether to scope positions to
-  their question is an open design question for the deputy.
+  disputing its source. Positions are root claims keyed by their question;
+  other claims retain their shared text key. The position key change needs no
+  migration because no space holds real data yet.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
   request and judges saturation per side. *Add* raises claim and edge in
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
@@ -219,6 +219,11 @@ notifies readers to re-read checked calls. Watane's `Call { interface, provider 
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
 C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all.
+**Known limit S277.13:** a node capped after repeated judge failures is not
+re-asked automatically when a C8 grant arrives later; the creator must reopen
+the work under a future retry control. A `changed` handler re-reads through
+checked C4 calls but does not inspect the event's `from` or `interface` fields;
+those fields carry no authority and cannot select data to read.
 **Known limit R2.6:** retries can occur sooner than their per-row backoff
 when another job schedules an earlier tick.
 C1's role pattern runs tool-less C5 proposer sessions and stores their

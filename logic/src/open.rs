@@ -263,6 +263,27 @@ pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
     Ok(id)
 }
 
+fn position_claim(space: &str, question_key: &str, text: &str) -> Result<String, String> {
+    if identity::canonical_text(text).is_empty() {
+        return Err("empty_claim".into());
+    }
+    let mut data = load()?;
+    let id = subject(
+        &mut data,
+        space,
+        "deliberation.claim",
+        &identity::position_key(question_key, text),
+        text,
+        "",
+        vec![],
+        None,
+        None,
+        None,
+    )?;
+    save(&data)?;
+    Ok(id)
+}
+
 pub(crate) fn edge(
     space: &str,
     polarity: &str,
@@ -357,7 +378,7 @@ pub(crate) fn open(
         }
     } else {
         for position in positions {
-            let id = claim(space, position)?;
+            let id = position_claim(space, &key, position)?;
             root_ids.push(id);
         }
         data = load()?;

@@ -35,7 +35,14 @@ def page_error(port, host, name, args):
 
 def main():
     started = False
+    provider_file = ROOT / '.watane-dev.json'
+    prior_providers = provider_file.read_bytes() if provider_file.exists() else None
     try:
+        provider_file.write_text(json.dumps({'local_providers': {
+            'attitudes': '../attitudes',
+            'agent': '../agentic-harness/mock',
+            'system-one': '../system-one/fake',
+        }}))
         run = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(ROOT)], capture_output=True, text=True, check=True)
         preview = json.loads(run.stdout.splitlines()[-1])
         assert preview['ok'], preview
@@ -75,10 +82,22 @@ def main():
             'space': SPACE, 'question': 'missing',
         }) == 'unknown_question'
         assert [x['per-mille'] for x in initial] == [500, 500], initial
+        second = page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'})
+        assert second != first
+        second_roots = next(x['roots'] for x in page(port, 'deliberation', 'api.list', {'space': SPACE}) if x['id'] == second)
+        assert not set(roots) & set(second_roots), (roots, second_roots)
+        second_shared = {'space': SPACE, 'question': second, 'lens': lens}
+        assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})] == [500, 500]
         claim = page(port, 'deliberation', 'api.raise-claim', {
             'space': SPACE, 'question': first, 'text': 'Trees lower summer heat',
             'target': roots[0], 'polarity': 'support', 'mode': 'own',
         })
+        shared_claim = page(port, 'deliberation', 'api.raise-claim', {
+            'space': SPACE, 'question': second, 'text': 'Trees lower summer heat',
+            'target': second_roots[0], 'polarity': 'support', 'mode': 'own',
+        })
+        assert claim == shared_claim
+        assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})] == [625, 500]
         mapped = page(port, 'deliberation', 'api.map', shared)
         assert len(mapped['nodes']) == 4, mapped
         edge = next(x for x in mapped['nodes'] if x['kind'] == 'edge')
@@ -183,6 +202,10 @@ def main():
     finally:
         if started:
             subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(ROOT)], check=True, stdout=subprocess.DEVNULL)
+        if prior_providers is None:
+            provider_file.unlink(missing_ok=True)
+        else:
+            provider_file.write_bytes(prior_providers)
 
 
 if __name__ == '__main__':

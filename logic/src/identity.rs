@@ -75,6 +75,9 @@ fn sha256(input: &[u8]) -> String {
 pub(crate) fn claim_key(text: &str) -> String {
     sha256(canonical_text(text).as_bytes())
 }
+pub(crate) fn position_key(question: &str, text: &str) -> String {
+    sha256(format!("{question}\0{}", canonical_text(text)).as_bytes())
+}
 pub(crate) fn question_key(subject: &str) -> String {
     sha256(subject.as_bytes())
 }
@@ -107,6 +110,12 @@ mod tests {
     fn ac1_same_subject_has_stable_question_key() {
         assert_eq!(question_key("external:42"), question_key("external:42"));
         assert_ne!(question_key("external:42"), question_key("external:43"));
+    }
+    #[test]
+    fn ac1_position_keys_are_question_scoped_but_claims_are_shared() {
+        assert_ne!(position_key("q1", "Yes"), position_key("q2", "Yes"));
+        assert_eq!(position_key("q1", "Yes"), position_key("q1", " yes. "));
+        assert_eq!(claim_key("Yes"), claim_key(" yes. "));
     }
     #[test]
     fn ac1_edges_key_on_order_and_polarity() {
