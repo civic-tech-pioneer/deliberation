@@ -40,6 +40,7 @@ impl Guest for Mod {
         let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions)?;
         if opened.created {
             proposer::declare("proposer")?;
+            proposer::declare_demo_judge()?;
             jobs::initialize(
                 &space,
                 &opened.question_id,
