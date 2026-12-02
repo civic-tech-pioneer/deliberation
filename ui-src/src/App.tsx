@@ -5,7 +5,7 @@ import Map from './Map';
 import Demo from './Demo';
 
 type Result<T> = { ok: T } | { err: string };
-type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; space?: string; question?: string }) => void) => void };
+type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { space?: string; question?: string } }) => void) => void };
 declare global { interface Window { watane: Watane } }
 type Budget = { claims: number; rounds: number };
 type Record = { id: string; subject: string; title: string; roots: string[]; creator: string; state: string; budget: Budget };
@@ -71,7 +71,7 @@ export default function App() {
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   };
-  onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' && event.space === loaded()) void refresh(); }); });
+  onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => setSpace(event.currentTarget.value)} /><button onClick={() => void refresh()}>Show deliberations</button></section>

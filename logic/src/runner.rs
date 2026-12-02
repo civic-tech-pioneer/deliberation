@@ -6,6 +6,7 @@ use crate::{identity, jobs, judge, open, proposer, read};
 use serde_json::{Value, json};
 
 const STORE: &str = "deliberation-runner-v1";
+const MAX_ATTEMPTS: u32 = 3;
 fn load() -> Result<Value, String> {
     match state::get(STORE) {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_runner_store".into()),
@@ -55,10 +56,6 @@ fn retry_delay(attempts: u32) -> u64 {
         .min(60_000)
 }
 
-fn retryable(status: &str) -> bool {
-    status == "failed"
-}
-
 fn attempts(row: &Value) -> u32 {
     row["attempts"]
         .as_u64()
@@ -66,10 +63,14 @@ fn attempts(row: &Value) -> u32 {
         .min(u64::from(u32::MAX)) as u32
 }
 
-fn fail(row: &mut Value) -> u64 {
-    let next = attempts(row).saturating_add(1);
+fn can_retry(row: &Value) -> bool {
+    attempts(row) < MAX_ATTEMPTS
+}
+
+fn fail(row: &mut Value) -> Option<u64> {
+    let next = attempts(row).saturating_add(1).min(MAX_ATTEMPTS);
     *row = json!({"state":"failed", "attempts": next});
-    retry_delay(next.saturating_sub(1))
+    (next < MAX_ATTEMPTS).then(|| retry_delay(next.saturating_sub(1)))
 }
 
 fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
@@ -98,9 +99,17 @@ fn judge_request(
             .iter()
             .find(|row| Some(&row.public_id) == node.target.as_ref())
             .ok_or("edge_target_missing")?;
+        let relation = match node.polarity.as_deref() {
+            Some("support") => "for",
+            Some("attack") => "against",
+            _ => return Err("invalid_edge_polarity".into()),
+        };
         return Ok(Request {
             id,
-            claim: format!("{} -> {} strength", source.title, target.title),
+            claim: format!(
+                "If \"{}\" is true, it is a strong reason {relation} \"{}\".",
+                source.title, target.title
+            ),
             basis: vec![BasisItem {
                 id: source.public_id.clone(),
                 text: source.title.clone(),
@@ -145,7 +154,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             .as_str()
             .map(str::to_string);
         match status.as_deref() {
-            None | Some("failed") => {
+            None | Some("failed") if can_retry(&data["questions"][space][question]["proposer"]) => {
                 let prior = attempts(&data["questions"][space][question]["proposer"]);
                 match proposer::start(space, question, &root, "proposer") {
                     Ok(session) => {
@@ -154,7 +163,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         schedule(1_000);
                     }
                     Err(cause) => {
-                        schedule(fail(&mut data["questions"][space][question]["proposer"]));
+                        if let Some(wait) =
+                            fail(&mut data["questions"][space][question]["proposer"])
+                        {
+                            schedule(wait);
+                        }
                         issue(
                             &mut data,
                             space,
@@ -176,7 +189,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     }
                     Ok(None) => {
                         if let Some(cause) = proposer::failure(space, question, &target)? {
-                            schedule(fail(&mut data["questions"][space][question]["proposer"]));
+                            if let Some(wait) =
+                                fail(&mut data["questions"][space][question]["proposer"])
+                            {
+                                schedule(wait);
+                            }
                             issue(
                                 &mut data,
                                 space,
@@ -188,7 +205,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         }
                     }
                     Err(cause) => {
-                        schedule(fail(&mut data["questions"][space][question]["proposer"]));
+                        if let Some(wait) =
+                            fail(&mut data["questions"][space][question]["proposer"])
+                        {
+                            schedule(wait);
+                        }
                         issue(
                             &mut data,
                             space,
@@ -198,7 +219,6 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     }
                 }
             }
-            Some(other) if retryable(other) => schedule(1_000),
             _ => {}
         }
     }
@@ -208,7 +228,9 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                 .as_str()
                 .map(str::to_string);
             match status.as_deref() {
-                None | Some("failed") => {
+                None | Some("failed")
+                    if can_retry(&data["questions"][space][question]["judges"][&node.id]) =>
+                {
                     let prior = attempts(&data["questions"][space][question]["judges"][&node.id]);
                     let subject = snapshot
                         .subjects
@@ -230,9 +252,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                             schedule(1_000);
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
-                            schedule(fail(
-                                &mut data["questions"][space][question]["judges"][&node.id],
-                            ));
+                            if let Some(wait) =
+                                fail(&mut data["questions"][space][question]["judges"][&node.id])
+                            {
+                                schedule(wait);
+                            }
                             issue(&mut data, space, question, cause);
                         }
                         judge::JudgeStatus::Recorded => {}
@@ -257,9 +281,11 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                             clear_issue(&mut data, space, question, "judge not available:");
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
-                            schedule(fail(
-                                &mut data["questions"][space][question]["judges"][&node.id],
-                            ));
+                            if let Some(wait) =
+                                fail(&mut data["questions"][space][question]["judges"][&node.id])
+                            {
+                                schedule(wait);
+                            }
                             issue(&mut data, space, question, cause);
                         }
                     }
@@ -291,19 +317,44 @@ mod tests {
 
     #[test]
     fn regress_s269_judge_edge_request_names_its_polarity() {
-        let entry = |id: &str, kind: &str, title: &str, polarity: Option<&str>| crate::open::SubjectEntry {
-            public_id: id.into(), physical_id: format!("physical-{id}"), kind: kind.into(), title: title.into(),
-            source: (kind == "deliberation.edge").then(|| "source".into()),
-            target: (kind == "deliberation.edge").then(|| "target".into()),
-            polarity: polarity.map(Into::into),
-        };
-        let ends = [entry("source", "deliberation.claim", "The pool is costly", None),
-                    entry("target", "deliberation.claim", "Keep the pool open", None)];
+        let entry =
+            |id: &str, kind: &str, title: &str, polarity: Option<&str>| crate::open::SubjectEntry {
+                public_id: id.into(),
+                physical_id: format!("physical-{id}"),
+                kind: kind.into(),
+                title: title.into(),
+                source: (kind == "deliberation.edge").then(|| "source".into()),
+                target: (kind == "deliberation.edge").then(|| "target".into()),
+                polarity: polarity.map(Into::into),
+            };
+        let ends = [
+            entry("source", "deliberation.claim", "The pool is costly", None),
+            entry("target", "deliberation.claim", "Keep the pool open", None),
+        ];
         let question = "Should the pool stay open?";
-        let attack = judge_request("s", "q", question, &entry("edge", "deliberation.edge", "attack", Some("attack")), &ends).unwrap();
-        let support = judge_request("s", "q", question, &entry("edge", "deliberation.edge", "support", Some("support")), &ends).unwrap();
-        assert_ne!(format!("{:?} {:?} {:?}", attack.claim, attack.basis, attack.context),
-                   format!("{:?} {:?} {:?}", support.claim, support.basis, support.context));
+        let attack = judge_request(
+            "s",
+            "q",
+            question,
+            &entry("edge", "deliberation.edge", "attack", Some("attack")),
+            &ends,
+        )
+        .unwrap();
+        let support = judge_request(
+            "s",
+            "q",
+            question,
+            &entry("edge", "deliberation.edge", "support", Some("support")),
+            &ends,
+        )
+        .unwrap();
+        assert_ne!(
+            format!("{:?} {:?} {:?}", attack.claim, attack.basis, attack.context),
+            format!(
+                "{:?} {:?} {:?}",
+                support.claim, support.basis, support.context
+            )
+        );
     }
 
     #[test]
@@ -312,8 +363,8 @@ mod tests {
         assert_eq!(retry_delay(1), 4_000);
         assert_eq!(retry_delay(2), 8_000);
         assert!(retry_delay(20) <= 60_000);
-        assert!(retryable("failed"));
-        assert!(!retryable("done"));
+        assert!(can_retry(&json!({"state":"failed","attempts":2})));
+        assert!(!can_retry(&json!({"state":"failed","attempts":3})));
     }
 
     #[test]
