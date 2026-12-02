@@ -76,6 +76,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
       { author: 'self', voice: 'agent:local/deliberation/demo-judge-claim/jev', kind: 'impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' },
       { author: 'self', voice: 'agent:local/deliberation/judge-claim/jev', kind: 'impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'judge:jev;participant:page' },
       { author: 'self', voice: 'capability:local/deliberation', kind: 'claim', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'caller:local/deliberation;operation:raise-claim' },
+      { author: 'alice', voice: 'person:alice', kind: 'stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded' },
     ], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
@@ -91,6 +92,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
-  expect(host.querySelector('.map-detail')?.textContent).toContain('DeliberationCapability · capability:local/deliberation');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation · Capability');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · capability:local/deliberation');
 });
