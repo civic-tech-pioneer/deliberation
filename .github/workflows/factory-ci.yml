@@ -59,6 +59,28 @@ jobs:
       - if: needs.scope.outputs.code != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: deliberation
+          persist-credentials: false
+      - name: C1 source and UI kit contract
+        if: needs.scope.outputs.code != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/attitudes
+          path: attitudes
+          persist-credentials: false
+      - name: C5 scripted sessions provider
+        if: needs.scope.outputs.code != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/agentic-harness
+          path: agentic-harness
+          persist-credentials: false
+      - name: C8 scripted judge provider
+        if: needs.scope.outputs.code != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/system-one
+          path: system-one
           persist-credentials: false
       - name: watane-dev from watane's release (a mod's gate needs it)
         if: needs.scope.outputs.code != 'false' && hashFiles('wit/world.wit') != ''
@@ -73,4 +95,5 @@ jobs:
           rustup component add rustfmt --toolchain nightly
       - name: gate
         if: needs.scope.outputs.code != 'false'
+        working-directory: deliberation
         run: bash -c "$(sed -n 's/^gate *= *"\(.*\)".*/\1/p' factory/config.toml | head -1)"

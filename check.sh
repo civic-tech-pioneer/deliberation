@@ -7,10 +7,9 @@ cd "$(dirname "$0")"
 step() { echo "== $*"; "$@"; }
 [ -f .claude/factory/check-docs.sh ] && step sh .claude/factory/check-docs.sh
 # The C1 source and UI kit are copied contracts; check them when its checkout is beside us.
-if [ -f ../attitudes/scripts/copy-agg.py ]; then
-  step python3 ../attitudes/scripts/copy-agg.py aa6f6a256ffaffc4c151b80a01706a7fee025747 . --blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe --check
-  step python3 ../attitudes/scripts/copy-ui-kit.py ui-src --check
-fi
+test -f ../attitudes/scripts/copy-agg.py || { echo 'missing attitudes checkout' >&2; exit 1; }
+step python3 ../attitudes/scripts/copy-agg.py aa6f6a256ffaffc4c151b80a01706a7fee025747 . --blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe --check
+step python3 ../attitudes/scripts/copy-ui-kit.py ui-src --check
 if [ -f logic/Cargo.toml ]; then
   step cargo +nightly fmt --manifest-path logic/Cargo.toml --check  # nightly: rustfmt.toml options
   step cargo clippy --manifest-path logic/Cargo.toml --all-targets -- -D warnings
@@ -23,10 +22,10 @@ if [ -f wit/world.wit ]; then
   WATANE_HOME=$(mktemp -d); export WATANE_HOME; trap 'rm -rf "$WATANE_HOME"' EXIT  # never the real home
   step watane-dev doctor --json
   step watane-dev test --json
-  # Live C4 contracts need the local C1/C5/C8 provider fixtures as well as watane-dev.
-  if [ -f ../work/S269/attitudes/mod.toml ] && [ -f ../work/S269/agent-mock/mod.toml ] && [ -f ../work/S269/system-one/mod.toml ]; then
-    step python3 scripts/c4_contracts.py
-  fi
+  test -f ../agentic-harness/mock/mod.toml || { echo 'missing agent mock checkout' >&2; exit 1; }
+  test -f ../system-one/fake/mod.toml || { echo 'missing judge fake checkout' >&2; exit 1; }
+  step python3 scripts/ac1_cross_mod_contracts.py
+  step python3 scripts/c4_contracts.py
 fi
 if [ -f ui-src/package.json ]; then
   ( cd ui-src && step npm ci && step npm run typecheck && step npm test && step npm run build )

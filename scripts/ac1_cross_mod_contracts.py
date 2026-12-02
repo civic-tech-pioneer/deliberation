@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = ROOT.parent / "work/S269"
+FIXTURES = ROOT.parent
 DEV = Path(os.environ.get("WATANE_DEV_BIN", shutil.which("watane-dev") or "watane-dev"))
 
 
@@ -30,7 +30,7 @@ def ac1_cross_mod_contracts() -> None:
         agent = scratch / "agent-mock"
         judge = scratch / "system-one"
         ignored = shutil.ignore_patterns("target", "node_modules", ".git")
-        shutil.copytree(FIXTURES / "agent-mock", agent, ignore=ignored)
+        shutil.copytree(FIXTURES / "agentic-harness/mock", agent, ignore=ignored)
         shutil.copytree(FIXTURES / "system-one", judge, ignore=ignored)
         run(str(DEV), "test", "--json", cwd=agent)
         run(str(DEV), "test", "--json", "--dir", "fake", cwd=judge)
