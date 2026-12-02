@@ -1,0 +1,280 @@
+//! Root answers and judge disagreement under a reader lens (TECHNICAL 2).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::credence::{self, Argument, Credence};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoiceSelection {
+    People,
+    Agents,
+    Both,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BasisSelection {
+    Opinion,
+    Assessment,
+    Both,
+}
+
+#[derive(Clone, Debug)]
+pub struct Lens {
+    pub voices: VoiceSelection,
+    pub basis: BasisSelection,
+    pub weights: BTreeMap<String, u32>,
+    pub dropped_authors: BTreeSet<String>,
+    pub dropped_voices: BTreeSet<String>,
+}
+
+impl Default for Lens {
+    fn default() -> Self {
+        Self {
+            voices: VoiceSelection::Both,
+            basis: BasisSelection::Both,
+            weights: BTreeMap::new(),
+            dropped_authors: BTreeSet::new(),
+            dropped_voices: BTreeSet::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Stance {
+    pub node: String,
+    pub author: String,
+    pub voice: String,
+    pub basis: BasisSelection,
+    pub per_mille: u16,
+    pub impression: bool,
+}
+
+impl Lens {
+    fn weight(&self, stance: &Stance) -> Option<u32> {
+        if self.dropped_authors.contains(&stance.author)
+            || self.dropped_voices.contains(&stance.voice)
+        {
+            return None;
+        }
+        let agent = stance.voice.starts_with("agent:");
+        if matches!(
+            (self.voices, agent),
+            (VoiceSelection::People, true) | (VoiceSelection::Agents, false)
+        ) {
+            return None;
+        }
+        if !matches!(
+            (self.basis, stance.basis),
+            (BasisSelection::Both, _)
+                | (BasisSelection::Opinion, BasisSelection::Opinion)
+                | (BasisSelection::Assessment, BasisSelection::Assessment)
+        ) {
+            return None;
+        }
+        let weight = self
+            .weights
+            .get(&stance.voice)
+            .or_else(|| self.weights.get(&stance.author))
+            .copied()
+            .unwrap_or(1000);
+        (weight > 0).then_some(weight)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RootAnswer {
+    pub root: String,
+    pub per_mille: u16,
+    pub settled: bool,
+    pub judge_disagrees: bool,
+}
+
+/// A report contains the per-node values too, for the map and inspect views.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub nodes: BTreeMap<String, Credence>,
+    pub roots: Vec<RootAnswer>,
+}
+
+pub fn compute(
+    node_ids: &BTreeSet<String>,
+    roots: &BTreeSet<String>,
+    arguments: &[Argument],
+    stances: &[Stance],
+    lens: &Lens,
+    judge_voice: Option<&str>,
+) -> Report {
+    let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
+    for stance in stances {
+        if let Some(weight) = lens.weight(stance) {
+            grouped
+                .entry(&stance.node)
+                .or_default()
+                .push((stance.per_mille, weight));
+        }
+    }
+    let bases: BTreeMap<String, f64> = node_ids
+        .iter()
+        .map(|id| {
+            (
+                id.clone(),
+                credence::base(grouped.get(id.as_str()).map_or(&[], Vec::as_slice)),
+            )
+        })
+        .collect();
+    let nodes = credence::solve(&bases, arguments);
+    let without_judge = judge_voice.map(|voice| {
+        let mut no_judge = lens.clone();
+        no_judge.dropped_voices.insert(voice.to_owned());
+        let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
+        for stance in stances {
+            if let Some(weight) = no_judge.weight(stance) {
+                grouped
+                    .entry(&stance.node)
+                    .or_default()
+                    .push((stance.per_mille, weight));
+            }
+        }
+        let bases: BTreeMap<String, f64> = node_ids
+            .iter()
+            .map(|id| {
+                (
+                    id.clone(),
+                    credence::base(grouped.get(id.as_str()).map_or(&[], Vec::as_slice)),
+                )
+            })
+            .collect();
+        credence::solve(&bases, arguments)
+    });
+    let roots = roots
+        .iter()
+        .filter_map(|root| {
+            let node = nodes.get(root)?;
+            let judge_disagrees =
+                judge_voice
+                    .zip(without_judge.as_ref())
+                    .is_some_and(|(voice, other)| {
+                        let judge = stances.iter().find(|stance| {
+                            stance.node == *root
+                                && stance.voice == voice
+                                && stance.impression
+                                && lens.weight(stance).is_some()
+                        });
+                        judge.zip(other.get(root)).is_some_and(|(judge, other)| {
+                            (judge.per_mille > 500 && other.value < 0.5)
+                                || (judge.per_mille < 500 && other.value > 0.5)
+                        })
+                    });
+            Some(RootAnswer {
+                root: root.clone(),
+                per_mille: credence::per_mille(node.value),
+                settled: node.settled,
+                judge_disagrees,
+            })
+        })
+        .collect();
+    Report { nodes, roots }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stance(
+        node: &str,
+        voice: &str,
+        basis: BasisSelection,
+        value: u16,
+        impression: bool,
+    ) -> Stance {
+        Stance {
+            node: node.into(),
+            author: voice.into(),
+            voice: voice.into(),
+            basis,
+            per_mille: value,
+            impression,
+        }
+    }
+
+    #[test]
+    fn ac1_answer_lenses_basis_and_judge_signal() {
+        let ids = BTreeSet::from(["root".into(), "source".into(), "link".into()]);
+        let roots = BTreeSet::from(["root".into()]);
+        let edges = [Argument {
+            id: "link".into(),
+            source: "source".into(),
+            target: "root".into(),
+            supports: false,
+        }];
+        let stances = [
+            stance("root", "self", BasisSelection::Opinion, 800, false),
+            stance("root", "agent:judge", BasisSelection::Assessment, 900, true),
+            stance("source", "self", BasisSelection::Opinion, 1000, false),
+            stance("link", "self", BasisSelection::Opinion, 1000, false),
+        ];
+        let all = compute(
+            &ids,
+            &roots,
+            &edges,
+            &stances,
+            &Lens::default(),
+            Some("agent:judge"),
+        );
+        assert_eq!(all.roots[0].per_mille, 17); // .85 base, .99 × .99 attack
+        assert!(all.roots[0].judge_disagrees);
+        assert!(all.roots[0].settled);
+        let people = Lens {
+            voices: VoiceSelection::People,
+            ..Lens::default()
+        };
+        assert_eq!(
+            compute(&ids, &roots, &edges, &stances, &people, Some("agent:judge")).roots[0]
+                .per_mille,
+            16
+        );
+        let agents = Lens {
+            voices: VoiceSelection::Agents,
+            ..Lens::default()
+        };
+        assert_eq!(
+            compute(&ids, &roots, &edges, &stances, &agents, Some("agent:judge")).roots[0]
+                .per_mille,
+            675
+        );
+        let opinion = Lens {
+            basis: BasisSelection::Opinion,
+            ..Lens::default()
+        };
+        assert_eq!(
+            compute(
+                &ids,
+                &roots,
+                &edges,
+                &stances,
+                &opinion,
+                Some("agent:judge")
+            )
+            .roots[0]
+                .per_mille,
+            16
+        );
+        let assessment = Lens {
+            basis: BasisSelection::Assessment,
+            ..Lens::default()
+        };
+        assert_eq!(
+            compute(
+                &ids,
+                &roots,
+                &edges,
+                &stances,
+                &assessment,
+                Some("agent:judge")
+            )
+            .roots[0]
+                .per_mille,
+            675
+        );
+    }
+}
