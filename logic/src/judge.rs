@@ -2,6 +2,7 @@
 
 use crate::mods::attitudes::api::{self, SourceProvenance};
 use crate::mods::system_one::judge::{self, PollState, Request, Verdict};
+use crate::open;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgeStatus {
@@ -46,12 +47,16 @@ pub(crate) fn poll(
     match judge::poll(request_id) {
         Ok(PollState::Pending) => JudgeStatus::Pending(request_id.to_owned()),
         Ok(PollState::Ready(verdict)) => {
+            let physical = match open::physical(space, node) {
+                Ok(physical) => physical,
+                Err(cause) => return unavailable(format!("node:{cause}")),
+            };
             let provenance = provenance(request_id, participant);
             let kind = format!("{capability_identity}#deliberation.impression");
             let voice = format!("agent:{capability_identity}");
             match api::state(
                 space,
-                node,
+                &physical,
                 &kind,
                 &score(&verdict).to_le_bytes(),
                 "assessment",

@@ -1,6 +1,6 @@
 //! One C1 proposer role round backed by a C5 session (TECHNICAL 4, 5).
 use crate::mods::attitudes::api;
-use crate::watane::host::{caller, state};
+use crate::watane::host::state;
 use crate::{Polarity, WriteMode, open, writes};
 use serde_json::{Value, json};
 
@@ -23,11 +23,11 @@ fn save(data: &Value) -> Result<(), String> {
 }
 
 fn scoped(kind: &str) -> String {
-    format!("{}#{kind}", caller::identity())
+    format!("{}#{kind}", crate::CAPABILITY_IDENTITY)
 }
 
 fn role_for(space: &str, target: &str) -> Result<&'static str, String> {
-    let record = api::get(target)?.ok_or("target_missing")?;
+    let record = api::get(&open::physical(space, target)?)?.ok_or("target_missing")?;
     if record.space != space {
         return Err("target_wrong_space".into());
     }
@@ -67,7 +67,7 @@ pub(crate) fn start(
 ) -> Result<String, String> {
     let role = role_for(space, target)?;
     declare(profile)?;
-    let session = api::run_role(space, role, target, TTL_MS)?;
+    let session = api::run_role(space, role, &open::physical(space, target)?, TTL_MS)?;
     let mut data = load()?;
     data["rounds"][space][question][target] = json!({"role":role,"session":session});
     save(&data)?;
@@ -103,12 +103,9 @@ pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option
     let row = &data["rounds"][space][question][target];
     let role = row["role"].as_str().ok_or("round_missing")?.to_string();
     let result = (|| {
-        let attitude_id = api::complete_role(space, &role, target)?;
-        let current = api::current(
-            space,
-            &[scoped("deliberation.raise")],
-            Some(&[target.to_string()]),
-        )?;
+        let physical = open::physical(space, target)?;
+        let attitude_id = api::complete_role(space, &role, &physical)?;
+        let current = api::current(space, &[scoped("deliberation.raise")], Some(&[physical]))?;
         let entry = current
             .iter()
             .find(|entry| entry.id == attitude_id)

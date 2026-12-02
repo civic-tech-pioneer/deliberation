@@ -8,6 +8,7 @@ world deliberation {
   import mods:agent/sessions@0.1.0;
   import mods:system-one/judge@0.1.0;
   import changes;
+  export mods:attitudes/changes@0.1.0;
   export watane:host/timer-sink@0.1.0;
   export api;
 }
