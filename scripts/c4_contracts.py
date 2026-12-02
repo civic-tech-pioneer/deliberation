@@ -1,6 +1,7 @@
 """C4 contract checks against live C1, C7, C8 and the page RPC in Watane."""
 import json
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 
@@ -99,7 +100,47 @@ def main():
             **shared, 'lens': {'voices': 'people', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
         assert person == after, person
-        print('C4 live contracts: idempotent open, approval, DF-QuAD golden map, confirmed draft passed')
+        # Owner replay in the dedicated demo space must become a live argument and assessment.
+        demo_space = 'demo'
+        demo_args = {'space': demo_space, 'subject': None,
+                     'question': 'Should our street plant shade trees?', 'positions': []}
+        demo_row = page(port, 'attitudes', 'owner.access', {'space': demo_space})
+        page(port, 'attitudes', 'owner.approve', {
+            'space': demo_space, 'identity': row['identity'],
+            'reads': row['declared-reads'], 'writes': row['declared-writes'],
+        })
+        demo_question = page(port, 'deliberation', 'api.open', demo_args)
+        demo_record = next(x for x in page(port, 'deliberation', 'api.list', {'space': demo_space}) if x['id'] == demo_question)
+        demo_root = demo_record['roots'][0]
+        item = page(port, 'deliberation', 'api.demo-item', {'space': demo_space, 'node': demo_root})
+        page(port, 'attitudes', 'owner.demo-space', {'space': demo_space, 'enabled': True})
+        for file in ('cassette.json', 'judge.json'):
+            cassette = json.loads((ROOT / 'ui-src/public/demo' / file).read_text())
+            assert cassette['space'] == demo_space
+            page(port, 'attitudes', 'owner.replay', {
+                'space': demo_space, 'identity': cassette['identity'], 'name': cassette['role'],
+                'item': item, 'value': cassette['answer'],
+            })
+        demo_shared = {'space': demo_space, 'question': demo_question, 'lens': lens}
+        for _ in range(10):
+            demo_map = page(port, 'deliberation', 'api.map', demo_shared)
+            if any(x['kind'] == 'edge' for x in demo_map['nodes']):
+                break
+            time.sleep(1)
+        assert any(x['kind'] == 'edge' for x in demo_map['nodes']), demo_map
+        detail = page(port, 'deliberation', 'api.inspect', {'space': demo_space, 'node': demo_root, 'lens': lens})
+        assert any('recorded' in entry['provenance'] and entry['basis'] == 'assessment' for entry in detail['entries']), detail
+        demo_answer = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})
+        assert demo_answer[0]['per-mille'] > 500, demo_answer
+        draft = page(port, 'deliberation', 'api.stance', {
+            'space': demo_space, 'node': demo_root, 'per-mille': 200, 'basis': 'opinion', 'mode': 'draft',
+        })
+        page(port, 'attitudes', 'owner.confirm', {'space': demo_space, 'decisions': [
+            {'id': draft, 'action': 'confirm', 'value': None},
+        ]})
+        moved = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})
+        assert moved[0]['per-mille'] != demo_answer[0]['per-mille'], (demo_answer, moved)
+        print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:
             subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(ROOT)], check=True, stdout=subprocess.DEVNULL)
