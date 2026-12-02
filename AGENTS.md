@@ -55,7 +55,8 @@ Start the logic, the WIT world and the page when the first story needs them, not
 
 - **The gate is `./check.sh`.** Run it before every push; it is what CI and the factory run.
   **Accepted risk R1.3:** it requires sibling checkouts of `attitudes`, `agentic-harness` and
-  `system-one`; a repo-only worktree stops at `check.sh:10` without attitudes. This local
+  `system-one`; a repo-only worktree stops at the attitudes prerequisite in `check.sh`.
+  The agent mock and judge fake are needed for the cross-mod and live C4 checks. This local
   prerequisite remains until watane-mods#22 provisions siblings. The gate checks Markdown links,
   copied C1 aggregate and UI contracts, nightly rustfmt, clippy with watane's lint set and
   `-D warnings`, `cargo deny` when installed, `watane-dev doctor` and `test`, both cross-mod and

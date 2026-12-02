@@ -33,7 +33,9 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       setItem(physical.ok as string); setError('');
     } catch (reason) {
       const message = String(reason);
-      setError(readableError(message));
+      setError(message.includes('not_granted')
+        ? 'Approve Deliberation for the demo space in Attitudes, then try again.'
+        : `The demo could not start: ${readableError(message)}`);
     }
     finally { setBusy(false); }
   };

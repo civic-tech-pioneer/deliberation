@@ -9,6 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SPACE = 's269-c4-contract'
 
 
+def require_one(rows, predicate, description):
+    matches = [row for row in rows if predicate(row)]
+    assert len(matches) == 1, (description, matches, rows)
+    return matches[0]
+
+
+def deliberation_access(rows):
+    return require_one(rows, lambda item: item['identity'] == 'local/deliberation', 'deliberation identity')
+
+
 def page(port, host, name, args):
     url = f'http://localhost:{port}/call'
     request = urllib.request.Request(url, json.dumps({'fn': name, 'args': args}).encode(), headers={
@@ -61,7 +71,7 @@ def main():
         except AssertionError as error:
             assert 'not_granted' in str(error), error
         access = page(port, 'attitudes', 'owner.access', {'space': SPACE})
-        row = next(item for item in access if item['identity'].endswith('/deliberation'))
+        row = deliberation_access(access)
         page(port, 'attitudes', 'owner.approve', {
             'space': SPACE, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
@@ -94,7 +104,7 @@ def main():
         second = page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'})
         assert second != first
         assert page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'}) == second
-        second_roots = next(x['roots'] for x in page(port, 'deliberation', 'api.list', {'space': SPACE}) if x['id'] == second)
+        second_roots = require_one(page(port, 'deliberation', 'api.list', {'space': SPACE}), lambda x: x['id'] == second, 'second question')['roots']
         assert not set(roots) & set(second_roots), (roots, second_roots)
         second_shared = {'space': SPACE, 'question': second, 'lens': lens}
         second_map = page(port, 'deliberation', 'api.map', second_shared)
@@ -115,7 +125,7 @@ def main():
         }, second_raised
         mapped = page(port, 'deliberation', 'api.map', shared)
         assert len(mapped['nodes']) == 4, mapped
-        edge = next(x for x in mapped['nodes'] if x['kind'] == 'edge')
+        edge = require_one(mapped['nodes'], lambda x: x['kind'] == 'edge', 'raised edge')
         assert edge['source'] == claim and edge['target'] == roots[0] and edge['polarity'] == 'support'
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
         raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
@@ -152,7 +162,7 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         demo_question = page(port, 'deliberation', 'api.open', demo_args)
-        demo_record = next(x for x in page(port, 'deliberation', 'api.list', {'space': demo_space}) if x['id'] == demo_question)
+        demo_record = require_one(page(port, 'deliberation', 'api.list', {'space': demo_space}), lambda x: x['id'] == demo_question, 'demo question')
         demo_root = demo_record['roots'][0]
         item = page(port, 'deliberation', 'api.demo-item', {'space': demo_space, 'node': demo_root})
         page(port, 'attitudes', 'owner.demo-space', {'space': demo_space, 'enabled': True})
@@ -177,8 +187,7 @@ def main():
         raises = page(port, 'attitudes', 'api.current', {
             'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
         })
-        recorded_raise = next(entry for entry in raises
-                              if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'])
+        recorded_raise = require_one(raises, lambda entry: entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'], 'recorded proposal')
         for operation, prefix in (('raise-claim', 'claim'), ('raise-edge', 'edge')):
             assert any(entry['subject'].startswith(f'local/deliberation#deliberation.{prefix}:')
                        and entry['prov']['source'].startswith('caller:local/deliberation;')
@@ -202,15 +211,13 @@ def main():
         role_args = {'space': role_space, 'subject': None,
                      'question': 'Should the pool stay open?', 'positions': []}
         page_error(port, 'deliberation', 'api.open', role_args)
-        role_access = next(x for x in page(port, 'attitudes', 'owner.access', {'space': role_space})
-                           if x['identity'] == row['identity'])
+        role_access = require_one(page(port, 'attitudes', 'owner.access', {'space': role_space}), lambda x: x['identity'] == row['identity'], 'role access')
         page(port, 'attitudes', 'owner.approve', {
             'space': role_space, 'identity': row['identity'],
             'reads': role_access['declared-reads'], 'writes': role_access['declared-writes'],
         })
         role_question = page(port, 'deliberation', 'api.open', role_args)
-        role_record = next(x for x in page(port, 'deliberation', 'api.list', {'space': role_space})
-                           if x['id'] == role_question)
+        role_record = require_one(page(port, 'deliberation', 'api.list', {'space': role_space}), lambda x: x['id'] == role_question, 'role question')
         role_item = page(port, 'deliberation', 'api.demo-item', {
             'space': role_space, 'node': role_record['roots'][0],
         })

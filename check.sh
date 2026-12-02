@@ -1,6 +1,8 @@
 #!/bin/sh
-# check.sh: this repository's whole gate, runnable by anyone from a clone with plain cargo, npm and
-# watane-dev and sibling attitudes, agentic-harness and system-one checkouts;
+# check.sh: this repository's whole gate, runnable by anyone from a clone with cargo, nightly rustfmt,
+# Python 3, git, npm and
+# watane-dev and sibling attitudes, agentic-harness and system-one checkouts
+# (the latter two supply the mock agent and judge fake for cross-mod and live C4 checks);
 # the factory's gate calls it too (factory/config.toml).
 set -eu
 cd "$(dirname "$0")"
@@ -10,6 +12,7 @@ step() { echo "== $*"; "$@"; }
 test -f ../attitudes/scripts/copy-agg.py || { echo 'missing attitudes checkout' >&2; exit 1; }
 step python3 ../attitudes/scripts/copy-agg.py aa6f6a256ffaffc4c151b80a01706a7fee025747 . --blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe --check
 step python3 ../attitudes/scripts/copy-ui-kit.py ui-src --check
+step python3 -B -m unittest discover -s scripts -p 'test_*.py'
 if [ -f logic/Cargo.toml ]; then
   step cargo +nightly fmt --manifest-path logic/Cargo.toml --check  # nightly: rustfmt.toml options
   step cargo clippy --manifest-path logic/Cargo.toml --all-targets -- -D warnings

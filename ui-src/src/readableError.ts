@@ -3,7 +3,17 @@ export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
   if (message.includes('invalid_subject_id')) return 'Enter a valid approved subject ID.';
-  if (message.includes('invalid_budget')) return 'Choose a valid claim and round budget.';
+  if (message.includes('invalid_budget') || /out of range.*u32|u32.*out of range|invalid value.*u32|\$\.budget\b|expected u32/i.test(message)) return 'Choose a valid claim and round budget.';
+  if (message.includes('not_creator')) return 'Only the person who opened this question can change it. Ask them to make this change.';
+  if (message.includes('question_archived')) return 'This question is archived; open a new one to continue.';
+  if (message.includes('invalid_kind')) return 'Enter the ID of a subject this deliberation can open.';
+  if (message.includes('role_disabled')) return 'Enable this role in Attitudes, then try again.';
+  if (message.includes('unknown_question')) return 'Open a question from this space, then try again.';
+  if (message.includes('question_missing')) return 'Open a question from this space, then try again.';
+  if (message.includes('node_missing') || message.includes('target_missing') || message.includes('edge_source_missing') || message.includes('edge_target_missing')) return 'Select a claim from the current map, then try again.';
+  if (message.includes('subject_missing')) return 'Choose a subject from this space, then try again.';
+  if (message.includes('unsupported_semantics')) return 'Choose a supported answer method.';
+  if (message.includes('demo_item_requires_claim')) return 'Select a claim for the demo replay.';
   if (message.startsWith('unsupported_role:')) return `The role ${message.slice('unsupported_role:'.length)} is not available here. Choose a supported role.`;
   if (message.startsWith('unsupported_judge:')) return `The judge ${message.slice('unsupported_judge:'.length)} is not available here. Choose a supported judge.`;
   if (message.startsWith('invalid_transition:')) return 'This deliberation cannot make that state change now. Refresh and check its current state.';
