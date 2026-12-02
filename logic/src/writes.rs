@@ -32,13 +32,16 @@ fn write(
     value: Vec<u8>,
     basis: &str,
     mode: WriteMode,
-    source: &str,
-    role_result: Option<&str>,
+    provenance_details: (&str, Option<&str>),
 ) -> Result<String, String> {
     open::declare()?;
     let physical = open::physical(space, node)?;
     let provenance = SourceProvenance {
-        source: provenance_source(source, &caller::identity(), role_result),
+        source: provenance_source(
+            provenance_details.0,
+            &caller::identity(),
+            provenance_details.1,
+        ),
     };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
@@ -127,8 +130,7 @@ pub(crate) fn raise_claim_with_role_result(
         vec![],
         "opinion",
         mode,
-        "raise-claim",
-        role_result,
+        ("raise-claim", role_result),
     )?;
     if let (Some(target), Some(polarity)) = (target, polarity) {
         raise_edge_with_role_result(space, question, polarity, &claim, target, mode, role_result)?;
@@ -167,8 +169,7 @@ fn raise_edge_with_role_result(
         vec![],
         "opinion",
         mode,
-        "raise-edge",
-        role_result,
+        ("raise-edge", role_result),
     )?;
     Ok(edge)
 }
@@ -195,8 +196,7 @@ pub(crate) fn stance(
         per_mille.to_le_bytes().to_vec(),
         basis,
         mode,
-        "stance",
-        None,
+        ("stance", None),
     )
 }
 
