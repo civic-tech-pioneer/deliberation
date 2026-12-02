@@ -30,18 +30,18 @@ why, `TECHNICAL.md` how. The foundation's terms
 ### 2.1 Deliberations
 
 - **F-DEL-1** A participant, a calling mod or an agent opens a deliberation on a typed question or a subject, with up to five positions. Opening the same subject again in a space finds the same deliberation.
-- **F-DEL-2** Without positions, the question is the one root. With positions, each is a root.
+- **F-DEL-2** Without positions, the question is the one root. With positions, each is a root claim belonging to that question. The same position text under another question makes a different node.
 - **F-DEL-3** A deliberation has a budget: claims and rounds. A default fills it in.
 - **F-DEL-4** The participant can pause, resume and stop exploration. Stop cancels queued rounds; rounds in flight finish.
 - **F-DEL-5** The deliberation's creator chooses which roles and which judges run on it, and which voices are muted (F-APP-3).
 
 ### 2.2 The map
 
-- **F-MAP-1** An author raises a claim with its text. Two authors who raise the same text raise the same claim. Case, spacing and a final full stop do not count; a question mark does.
+- **F-MAP-1** An author raises a claim with its text. Two authors who raise the same text raise the same claim, except a position belongs to its question (F-DEL-2). Case, spacing and a final full stop do not count; a question mark does.
 - **F-MAP-2** An author raises an edge: a polarity, a source node and a target node, which may be an edge. The same three make the same edge.
 - **F-MAP-3** A node stays in the map while one raiser has not retracted it and it reaches a root through edges.
 - **F-MAP-4** Nobody edits another author's node. Other words are a new claim.
-- **F-MAP-5** A node may sit in several deliberations of a space; it is one subject with one set of stances.
+- **F-MAP-5** An ordinary claim or edge may sit in several deliberations of a space; it is one subject with one set of stances. A position is scoped to its question (F-DEL-2).
 
 ### 2.3 Stances and judges
 
