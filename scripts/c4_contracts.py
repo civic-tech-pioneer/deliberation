@@ -86,6 +86,9 @@ def main():
         assert page_error(port, 'deliberation', 'api.pause', {
             'space': SPACE, 'question': 'missing',
         }) == 'unknown_question'
+        assert page_error(port, 'deliberation', 'api.demo-item', {
+            'space': SPACE, 'node': first,
+        }) == 'demo_item_requires_claim'
         assert [x['per-mille'] for x in initial] == [500, 500], initial
         second = page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'})
         assert second != first
@@ -165,6 +168,12 @@ def main():
                 break
             time.sleep(1)
         assert any(x['kind'] == 'edge' for x in demo_map['nodes']), demo_map
+        demo_claim = next(x for x in demo_map['nodes'] if x['kind'] == 'claim' and x['id'] != demo_root)
+        demo_claim_detail = page(port, 'deliberation', 'api.inspect', {
+            'space': demo_space, 'node': demo_claim['id'], 'lens': lens,
+        })
+        assert any('role-result:' in entry['provenance'] and entry['kind'] == 'raise'
+                   for entry in demo_claim_detail['entries']), demo_claim_detail
         detail = page(port, 'deliberation', 'api.inspect', {'space': demo_space, 'node': demo_root, 'lens': lens})
         assert any('recorded' in entry['provenance'] and entry['basis'] == 'assessment' for entry in detail['entries']), detail
         demo_answer = page(port, 'deliberation', 'api.answer', {**demo_shared, 'semantics': None})

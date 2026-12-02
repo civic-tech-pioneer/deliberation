@@ -11,6 +11,16 @@
       "returns": {
         "err": "provide_exactly_one_subject_or_question"
       }
+    },
+    {
+      "call": "api.open",
+      "args": {
+        "space": "demo",
+        "subject": null,
+        "question": "A question?",
+        "positions": ["one", "two", "three", "four", "five", "six"]
+      },
+      "returns": { "err": "too_many_positions" }
     }
   ]
 }
