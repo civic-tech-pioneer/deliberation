@@ -1,40 +1,100 @@
-/* Shared capability visual tokens, owned by design/TECHNICAL.md section 6. */
-@font-face { font-family: Inter; src: url('./fonts/inter-400.woff2') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
-@font-face { font-family: Inter; src: url('./fonts/inter-500.woff2') format('woff2'); font-style: normal; font-weight: 500; font-display: swap; }
-@font-face { font-family: Inter; src: url('./fonts/inter-600.woff2') format('woff2'); font-style: normal; font-weight: 600; font-display: swap; }
-@font-face { font-family: 'Space Grotesk'; src: url('./fonts/space-grotesk-600.woff2') format('woff2'); font-style: normal; font-weight: 600; font-display: swap; }
+/* Shared capability visual tokens in Drift, the watane house style, owned by design/TECHNICAL.md section 6 ("Look: Drift").
+   Values from watane dev/template/ui/drift.css (cb28f194); the --kit-* names stay. Agent voice derives from Drift's
+   --grad-1, the split from --grad-2 and --aur-3. Keep every pair at WCAG 2.2 AA: ui-src/src/kit_contrast.test.ts checks it.
+   Never the watane app's consent look (solid surface, ink double ring, mono consent mark). */
+@font-face { font-family: Geist; src: url('./fonts/Geist.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('./fonts/SpaceMono-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('./fonts/SpaceMono-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
 :root {
-  --kit-ink: #17171A; --kit-muted: #5F5F66; --kit-paper: #F6F6F3; --kit-surface: #fff;
-  --kit-border: #E4E4DF; --kit-control-border: #D6D6D0; --kit-accent: #1D4ED8;
-  --kit-agent: #B4530A; --kit-agent-paper: #FBE7D3; --kit-split-paper: #EDE7FB;
-  --kit-split-ink: #4C1D95; --kit-font-text: Inter, system-ui, sans-serif;
-  --kit-font-heading: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --kit-paper: #F3F4F8; --kit-surface: #FFFFFF; --kit-surface-2: #ECEEF4;
+  --kit-ink: #121528; --kit-muted: #4C5268; --kit-border: #DCDFE8; --kit-control-border: #7A8096; --kit-line-strong: #7A8096;
+  --kit-accent: #3346F0; --kit-accent-ink: #FFFFFF; --kit-danger: #C42E28; --kit-hl: #FFE7A6; --kit-hl-ink: #121528;
+  --kit-agent: #A83F1C; --kit-agent-paper: #FFE4D6;
+  --kit-split-paper: #ECE8FF; --kit-split-ink: #4B3BC4;
+  --kit-grad-1: #FF8A5C; --kit-grad-2: #8C7CFF; --kit-grad-3: #22B892;
+  --kit-aur-1: #FFC2A1; --kit-aur-2: #A9EED6; --kit-aur-3: #CFC3FF;
+  --kit-sheen: rgb(255 255 255 / .85); --kit-ring: rgb(18 21 40 / .07); --kit-pri-sheen: rgb(255 255 255 / .22);
+  --kit-glow-a: 15%; --kit-glass-a: 72%; --kit-blur: 20px;
+  --kit-r-xs: 6px; --kit-r-sm: 8px; --kit-r: 12px; --kit-r-pill: 999px;
+  --kit-font-text: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --kit-font-heading: var(--kit-font-text);
+  --kit-font-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --kit-glow: 0 22px 44px -22px color-mix(in srgb, var(--kit-grad-2) var(--kit-glow-a), transparent),
+    -20px 14px 42px -26px color-mix(in srgb, var(--kit-grad-1) var(--kit-glow-a), transparent),
+    20px 14px 42px -26px color-mix(in srgb, var(--kit-grad-3) var(--kit-glow-a), transparent);
+  color-scheme: light;
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --kit-paper: #0B0D18; --kit-surface: #151829; --kit-surface-2: #1E2236;
+    --kit-ink: #ECEEF8; --kit-muted: #A9AFC7; --kit-border: #2A2F47; --kit-control-border: #6F7698; --kit-line-strong: #6F7698;
+    --kit-accent: #8E9CFF; --kit-accent-ink: #0B0D18; --kit-danger: #FF7F77; --kit-hl: #4A3A10; --kit-hl-ink: #FFE7A6;
+    --kit-agent: #FF9B7D; --kit-agent-paper: #3A1E24;
+    --kit-split-paper: #2C2563; --kit-split-ink: #CFC3FF;
+    --kit-grad-1: #FF9B7D; --kit-grad-2: #A79BFF; --kit-grad-3: #4FD8B6;
+    --kit-aur-1: #5C2C3A; --kit-aur-2: #12463B; --kit-aur-3: #2C2563;
+    --kit-sheen: rgb(255 255 255 / .07); --kit-ring: rgb(255 255 255 / .08);
+    color-scheme: dark;
+  }
+}
+
+/* Cards: glass with a lit top edge and a 15% glow; solid where transparency is reduced. */
+.kit-lens, .kit-worklist, .kit-inside, .kit-table-scroll {
+  color: var(--kit-ink); font-family: var(--kit-font-text); border: 1px solid transparent; border-radius: var(--kit-r); padding: 16px;
+  background: color-mix(in oklab, var(--kit-surface) var(--kit-glass-a), transparent);
+  -webkit-backdrop-filter: blur(var(--kit-blur)) saturate(1.4); backdrop-filter: blur(var(--kit-blur)) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--kit-sheen), 0 0 0 1px var(--kit-ring), var(--kit-glow);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .kit-lens, .kit-worklist, .kit-inside, .kit-table-scroll { background: var(--kit-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.kit-lens h2, .kit-worklist h2, .kit-inside h2 { font-family: var(--kit-font-heading); font-weight: 600; font-size: 17px; letter-spacing: -.03em; margin: 0 0 12px; }
+
+/* Voices: never colour alone. A person is round, an agent a dashed square. */
 .kit-voice { display: inline-flex; align-items: flex-start; gap: .55rem; min-width: 0; }
 .kit-voice > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .kit-voice small { color: var(--kit-muted); font-size: .8em; }
 .kit-voice-mark { display: inline-block; flex: none; width: 14px; height: 14px; margin-top: .2em; }
 .kit-voice-mark-person { border-radius: 50%; background: var(--kit-accent); }
-.kit-voice-mark-agent { border: 2px dashed var(--kit-agent); background: var(--kit-agent-paper); }
-.kit-subject small { color: var(--kit-muted); }
-.kit-lens { display: flex; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--kit-border); border-radius: 14px; padding: 20px; background: var(--kit-surface); }
-.kit-lens label { display: flex; flex-direction: column; gap: .3rem; }
-.kit-worklist, .kit-inside { background: var(--kit-surface); border: 1px solid var(--kit-border); border-radius: 14px; padding: 20px; }
-.kit-worklist li, .kit-inside li { margin-block: .75rem; }
+.kit-voice-mark-agent { border-radius: 0; border: 2px dashed var(--kit-agent); background: var(--kit-agent-paper); }
+.kit-subject small { color: var(--kit-muted); font-family: var(--kit-font-mono); font-size: 12px; }
+
+/* Lens: a field per choice, the label in Space Mono. */
+.kit-lens { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.kit-lens legend { float: left; width: 100%; padding: 0; font: 500 12px/1.3 var(--kit-font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--kit-muted); }
+.kit-lens label { display: flex; flex-direction: column; gap: 6px; font: 500 12px/1.3 var(--kit-font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--kit-muted); }
+.kit-lens select { min-height: 36px; font: 400 14px var(--kit-font-text); text-transform: none; letter-spacing: normal; border: 1px solid var(--kit-control-border); border-radius: var(--kit-r-sm); background: var(--kit-surface); color: var(--kit-ink); padding: 0 12px; }
+
+/* Worklist: neutral buttons, priority as a number. */
+.kit-worklist ul, .kit-inside ul { list-style: none; padding: 0; margin: 0; }
+.kit-worklist li, .kit-inside li { margin-block: 12px; }
 .kit-worklist p { margin: .2rem 0; }
+.kit-worklist small { font-family: var(--kit-font-mono); font-variant-numeric: tabular-nums; color: var(--kit-muted); font-size: 12px; }
+.kit-worklist button { font: 500 14px/1 var(--kit-font-text); min-height: 36px; padding: 0 14px; margin-left: 8px; border: 1px solid transparent; border-radius: var(--kit-r-sm); color: var(--kit-ink); background: var(--kit-surface); cursor: pointer;
+  box-shadow: 0 0 0 1px var(--kit-control-border), inset 0 1px 0 var(--kit-sheen); }
+.kit-inside li { font-family: var(--kit-font-mono); font-size: 13px; }
+
+/* Attitude table: Space Mono headings, hairline rows. */
 .kit-table-scroll { max-width: 100%; overflow-x: auto; }
 .kit-table-scroll table { width: 100%; border-collapse: collapse; }
-.kit-table-scroll th, .kit-table-scroll td { border-bottom: 1px solid var(--kit-border); padding: .75rem; text-align: left; }
-.kit-table-scroll th { color: var(--kit-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-.kit-provenance summary { cursor: pointer; color: var(--kit-accent); }
-.kit-provenance p { display: flex; align-items: flex-start; gap: .4rem; overflow-wrap: anywhere; }
-.kit-split { background: var(--kit-split-paper); color: var(--kit-split-ink); border-radius: 999px; padding: .25rem .55rem; }
-.kit-table-scroll { background: var(--kit-surface); border: 1px solid var(--kit-border); border-radius: 14px; padding: 20px; }
-.kit-worklist button { font: 500 14px var(--kit-font-text); min-height: 44px; border: 1px solid var(--kit-ink); border-radius: 10px; padding: .65rem 1rem; color: var(--kit-surface); background: var(--kit-ink); cursor: pointer; }
-.kit-lens select { min-height: 44px; font: 400 14px var(--kit-font-text); border: 1px solid var(--kit-control-border); border-radius: 10px; background: var(--kit-surface); color: var(--kit-ink); padding: .5rem; }
-.kit-lens, .kit-worklist, .kit-table-scroll, .kit-inside { color: var(--kit-ink); font-family: var(--kit-font-text); }
-.kit-lens h2, .kit-worklist h2, .kit-inside h2 { font-family: var(--kit-font-heading); font-weight: 600; }
-
+.kit-table-scroll caption { text-align: left; font: 500 12px/1.3 var(--kit-font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--kit-muted); padding-bottom: 8px; }
+.kit-table-scroll th, .kit-table-scroll td { border-bottom: 1px solid var(--kit-border); padding: 10px 12px; text-align: left; vertical-align: top; }
+.kit-table-scroll th { color: var(--kit-muted); font: 500 12px/1.3 var(--kit-font-mono); text-transform: uppercase; letter-spacing: .06em; }
 .kit-table-scroll td:nth-child(2) { min-width: 11rem; overflow-wrap: normal; }
 .kit-table-scroll td:nth-child(2) .kit-voice { overflow-wrap: normal; }
 .kit-table-scroll td:nth-child(2) .kit-voice strong, .kit-table-scroll td:nth-child(2) .kit-voice small { white-space: nowrap; }
+
+.kit-credits { font-size: 13px; color: var(--kit-muted); margin-top: 48px; }
+
+/* Provenance: a quiet disclosure. */
+.kit-provenance summary { cursor: pointer; color: var(--kit-accent); min-height: 32px; display: inline-flex; align-items: center; }
+.kit-provenance p { display: flex; align-items: flex-start; gap: .4rem; overflow-wrap: anywhere; font-family: var(--kit-font-mono); font-size: 13px; }
+.kit-split { background: var(--kit-split-paper); color: var(--kit-split-ink); border-radius: var(--kit-r-pill); padding: 4px 8px; font: 600 11px/1 var(--kit-font-mono); text-transform: uppercase; letter-spacing: .06em; }
+
+.kit-worklist button:focus-visible, .kit-lens select:focus-visible, .kit-provenance summary:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 2px; }
+@media (hover: hover) { .kit-worklist button:hover { background: var(--kit-surface-2); } }
+@media (forced-colors: active) {
+  .kit-lens, .kit-worklist, .kit-inside, .kit-table-scroll, .kit-worklist button { border-color: CanvasText; }
+  .kit-voice-mark-person { forced-color-adjust: none; background: CanvasText; }
+  .kit-voice-mark-agent { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
+}
