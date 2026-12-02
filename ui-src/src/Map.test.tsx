@@ -24,3 +24,18 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
   expect(calls).toContain('api.inspect');
 });
+
+it('ac2_bare_changed_event_reloads_map', async () => {
+  let handler: ((event: { type: string }) => void) | undefined;
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.answer' || name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn((callback: (event: { type: string }) => void) => { handler = callback; }) };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q1" />, host);
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map')).toHaveLength(1));
+  handler?.({ type: 'changed' });
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map')).toHaveLength(2));
+});

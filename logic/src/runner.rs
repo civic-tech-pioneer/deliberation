@@ -79,6 +79,30 @@ fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
     }
 }
 
+fn judge_issue(data: &mut Value, space: &str, question: &str, node: &str, cause: &str) {
+    clear_issue(
+        data,
+        space,
+        question,
+        &format!("judge not available [{node}]:"),
+    );
+    issue(
+        data,
+        space,
+        question,
+        format!("judge not available [{node}]: {cause}"),
+    );
+}
+
+fn clear_judge_issue(data: &mut Value, space: &str, question: &str, node: &str) {
+    clear_issue(
+        data,
+        space,
+        question,
+        &format!("judge not available [{node}]:"),
+    );
+}
+
 fn judge_request(
     space: &str,
     question: &str,
@@ -248,7 +272,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         judge::JudgeStatus::Pending(id) => {
                             data["questions"][space][question]["judges"][&node.id] =
                                 json!({"state":"pending", "request":id, "attempts":prior});
-                            clear_issue(&mut data, space, question, "judge not available:");
+                            clear_judge_issue(&mut data, space, question, &node.id);
                             schedule(1_000);
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
@@ -257,7 +281,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                             {
                                 schedule(wait);
                             }
-                            issue(&mut data, space, question, cause);
+                            judge_issue(&mut data, space, question, &node.id, &cause);
                         }
                         judge::JudgeStatus::Recorded => {}
                     }
@@ -278,7 +302,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         judge::JudgeStatus::Recorded => {
                             data["questions"][space][question]["judges"][&node.id]["state"] =
                                 json!("done");
-                            clear_issue(&mut data, space, question, "judge not available:");
+                            clear_judge_issue(&mut data, space, question, &node.id);
                         }
                         judge::JudgeStatus::Unavailable(cause) => {
                             if let Some(wait) =
@@ -286,7 +310,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                             {
                                 schedule(wait);
                             }
-                            issue(&mut data, space, question, cause);
+                            judge_issue(&mut data, space, question, &node.id, &cause);
                         }
                     }
                 }
@@ -400,7 +424,10 @@ mod tests {
         let request = judge_request("s", "q", question, &edge, &[source, target]).unwrap();
         assert!(request.claim.contains("The pool is costly"));
         assert!(request.claim.contains("Keep the pool open"));
-        assert_ne!(request.claim, "attack");
+        assert_eq!(
+            request.claim,
+            "If \"The pool is costly\" is true, it is a strong reason against \"Keep the pool open\"."
+        );
         assert_eq!(request.context.as_deref(), Some(question));
         assert_eq!(request.basis.len(), 1);
         assert_eq!(request.basis[0].text, "The pool is costly");
@@ -417,5 +444,17 @@ mod tests {
         let key = identity::claim_key("s:q:n");
         assert_eq!(format!("d-{key}").len(), 66);
         assert_eq!(both().dropped, Vec::<String>::new());
+    }
+
+    #[test]
+    fn ac1_judge_success_only_clears_its_node_issue() {
+        let mut data = json!({"questions":{"s":{"q":{"issues":[]}}}});
+        judge_issue(&mut data, "s", "q", "one", "capped");
+        judge_issue(&mut data, "s", "q", "two", "refused");
+        clear_judge_issue(&mut data, "s", "q", "two");
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["judge not available [one]: capped"])
+        );
     }
 }
