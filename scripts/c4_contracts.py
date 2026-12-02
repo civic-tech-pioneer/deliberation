@@ -20,6 +20,18 @@ def page(port, host, name, args):
     return result['ok']
 
 
+def page_error(port, host, name, args):
+    url = f'http://localhost:{port}/call'
+    request = urllib.request.Request(url, json.dumps({'fn': name, 'args': args}).encode(), headers={
+        'Host': f'{host}.localhost:{port}',
+        'Origin': f'http://{host}.localhost:{port}',
+        'Content-Type': 'application/json',
+    })
+    result = json.load(urllib.request.urlopen(request))['value']
+    assert 'err' in result, (name, result)
+    return result['err']
+
+
 def main():
     started = False
     try:
@@ -53,6 +65,14 @@ def main():
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
         shared = {'space': SPACE, 'question': first, 'lens': lens}
         initial = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
+        assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'wlo'}) == 'unsupported_semantics'
+        assert page_error(port, 'deliberation', 'api.govern', {
+            'space': SPACE, 'question': first, 'budget': None,
+            'roles': ['sorter'], 'judges': None, 'muted': None,
+        }) == 'unsupported_role:sorter'
+        assert page_error(port, 'deliberation', 'api.pause', {
+            'space': SPACE, 'question': 'missing',
+        }) == 'unknown_question'
         assert [x['per-mille'] for x in initial] == [500, 500], initial
         claim = page(port, 'deliberation', 'api.raise-claim', {
             'space': SPACE, 'question': first, 'text': 'Trees lower summer heat',
