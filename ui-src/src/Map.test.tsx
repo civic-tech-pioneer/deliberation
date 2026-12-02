@@ -91,4 +91,6 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('DeliberationCapability · capability:local/deliberation');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · capability:local/deliberation');
 });

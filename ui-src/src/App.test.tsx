@@ -111,3 +111,13 @@ it('ac2_rejects_out_of_range_open_budget_before_rpc', async () => {
   expect(host.querySelector('[role=alert]')?.textContent).toBe('Choose a valid claim and round budget.');
   expect(call.mock.calls.some(args => args[0] === 'api.open')).toBe(false);
 });
+
+it('s296_ac2_one_round_uses_singular_governance_label', async () => {
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] } : { ok: [] }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Trees?'));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
+  expect(host.textContent).toContain('10 claims, 1 round');
+  expect(host.textContent).not.toContain('1 rounds');
+});
