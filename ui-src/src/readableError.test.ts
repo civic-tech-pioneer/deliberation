@@ -23,3 +23,15 @@ it('ac4_host_budget_error_is_human_readable', () => {
   expect(readableError('WataneError: $.budget.claims: expected u32.')).toBe('Choose a valid claim and round budget.');
   expect(readableError('proposer skipped: role_disabled')).toBe('Enable this role in Attitudes, then try again.');
 });
+
+it('s296_ac2_old_and_new_u32_errors_keep_budget_advice', () => {
+  for (const message of ['value out of range for u32', 'WataneError: $.budget.claims: expected u32.']) {
+    expect(readableError(message)).toBe('Choose a valid claim and round budget.');
+  }
+});
+
+it('s296_ac3_every_known_refusal_offers_a_next_step', () => {
+  for (const code of ['not_granted', 'invalid_subject_id', 'invalid_budget', 'not_creator', 'question_archived', 'invalid_kind', 'role_disabled', 'unknown_question', 'question_missing', 'node_missing', 'target_missing', 'edge_source_missing', 'edge_target_missing', 'subject_missing', 'unsupported_semantics', 'demo_item_requires_claim', 'unsupported_role:sorter', 'unsupported_judge:other', 'invalid_transition:paused:archived', 'judge not available']) {
+    expect(readableError(code), code).toMatch(/\b(Approve|Enter|Choose|Ask|Open|Enable|Select|Refresh|Check|try again)\b/i);
+  }
+});
