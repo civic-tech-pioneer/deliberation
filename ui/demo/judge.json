@@ -1,0 +1,14 @@
+{
+  "identity": "local/deliberation",
+  "space": "demo",
+  "role": "demo-judge-claim",
+  "profile": "jev",
+  "subject": {
+    "kind": "local/deliberation#deliberation.claim",
+    "title": "A claim in the demo question"
+  },
+  "answer": [
+    32,
+    3
+  ]
+}
