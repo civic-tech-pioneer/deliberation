@@ -1,6 +1,7 @@
 #!/bin/sh
 # check.sh: this repository's whole gate, runnable by anyone from a clone with plain cargo, npm and
-# watane-dev and sibling attitudes, agentic-harness and system-one checkouts;
+# watane-dev and sibling attitudes, agentic-harness and system-one checkouts
+# (the latter two supply the mock agent and judge fake for contract checks);
 # the factory's gate calls it too (factory/config.toml).
 set -eu
 cd "$(dirname "$0")"
