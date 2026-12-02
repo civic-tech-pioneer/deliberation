@@ -438,3 +438,38 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
         arguments,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_maps_reader_lens_and_dropped_authors() {
+        for (voices, expected) in [
+            (Voices::People, attitudes_agg::Selection::People),
+            (Voices::Agents, attitudes_agg::Selection::Agents),
+            (Voices::Both, attitudes_agg::Selection::Both),
+        ] {
+            let mapped = selection(&Lens {
+                voices,
+                basis: Bases::Both,
+                dropped: vec!["alice".into(), "bob".into(), "alice".into()],
+            });
+            assert_eq!(mapped.voices, expected);
+            assert_eq!(mapped.dropped_authors, ["alice".into(), "bob".into()].into());
+            assert!(mapped.weights.is_empty());
+        }
+        for (basis, expected) in [
+            (Bases::Opinion, attitudes_agg::Basis::Opinion),
+            (Bases::Assessment, attitudes_agg::Basis::Assessment),
+            (Bases::Both, attitudes_agg::Basis::Both),
+        ] {
+            let mapped = selection(&Lens {
+                voices: Voices::Both,
+                basis,
+                dropped: vec![],
+            });
+            assert_eq!(mapped.basis, expected);
+        }
+    }
+}
