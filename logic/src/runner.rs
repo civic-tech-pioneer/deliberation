@@ -279,6 +279,34 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn regress_s269_failed_job_stops_after_three_attempts() {
+        let mut row = json!({});
+        assert!(can_retry(&row));
+        for _ in 0..MAX_ATTEMPTS {
+            fail(&mut row);
+        }
+        assert!(!can_retry(&row));
+        assert_eq!(attempts(&row), MAX_ATTEMPTS);
+    }
+
+    #[test]
+    fn regress_s269_judge_edge_request_names_its_polarity() {
+        let entry = |id: &str, kind: &str, title: &str, polarity: Option<&str>| crate::open::SubjectEntry {
+            public_id: id.into(), physical_id: format!("physical-{id}"), kind: kind.into(), title: title.into(),
+            source: (kind == "deliberation.edge").then(|| "source".into()),
+            target: (kind == "deliberation.edge").then(|| "target".into()),
+            polarity: polarity.map(Into::into),
+        };
+        let ends = [entry("source", "deliberation.claim", "The pool is costly", None),
+                    entry("target", "deliberation.claim", "Keep the pool open", None)];
+        let question = "Should the pool stay open?";
+        let attack = judge_request("s", "q", question, &entry("edge", "deliberation.edge", "attack", Some("attack")), &ends).unwrap();
+        let support = judge_request("s", "q", question, &entry("edge", "deliberation.edge", "support", Some("support")), &ends).unwrap();
+        assert_ne!(format!("{:?} {:?} {:?}", attack.claim, attack.basis, attack.context),
+                   format!("{:?} {:?} {:?}", support.claim, support.basis, support.context));
+    }
+
+    #[test]
     fn regress_s269_retry_failed_jobs_with_backoff() {
         assert_eq!(retry_delay(0), 2_000);
         assert_eq!(retry_delay(1), 4_000);

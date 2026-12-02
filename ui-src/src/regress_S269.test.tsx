@@ -27,7 +27,7 @@ it('regress_S269_page_shows_judge_not_available_and_skipped_proposer', async () 
 
 it('regress_S269_credence_fill_keeps_its_element_when_map_refreshes', async () => {
   let credence = 700;
-  let changed: ((event: { type: string; space?: string; question?: string }) => void) | undefined;
+  let changed: ((event: { type: string; function?: string; args?: { space: string; question: string } }) => void) | undefined;
   window.watane = { call: vi.fn(async name => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [root(credence)] } };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': credence, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
@@ -40,7 +40,7 @@ it('regress_S269_credence_fill_keeps_its_element_when_map_refreshes', async () =
   await vi.waitFor(() => expect(host.querySelector('.map-credence-fill')?.getAttribute('style')).toContain('width: 70%'));
   const fill = host.querySelector('.map-credence-fill');
   credence = 300;
-  changed?.({ type: 'changed', space: 'bo', question: 'q1' });
+  changed?.({ type: 'event', function: 'changed', args: { space: 'bo', question: 'q1' } });
   await vi.waitFor(() => expect(fill?.getAttribute('style')).toContain('width: 30%'));
   expect(host.querySelector('.map-credence-fill')).toBe(fill);
 });

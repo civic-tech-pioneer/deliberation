@@ -27,3 +27,22 @@ it('ac1_page_shell lists deliberations and exposes creator controls through C4',
   expect(calls).toContain('api.list');
   expect(calls).toContain('api.answer');
 });
+
+it('regress_S269_list_refreshes_on_real_and_reconnect_events_for_its_space', async () => {
+  let count = 1;
+  let handler: ((event: unknown) => void) | undefined;
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: Array.from({ length: count }, (_, n) => ({ id: `q${n}`, subject: `s${n}`, title: `Question ${n}`, roots: [`r${n}`], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } })) };
+    if (name === 'api.answer') return { ok: [] };
+    return { ok: null };
+  }), on: vi.fn((h: (event: unknown) => void) => { handler = h; }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Question 0'));
+  count = 2;
+  handler?.({ type: 'event', function: 'changed', args: { space: 'default', question: 'q1' } });
+  await vi.waitFor(() => expect(host.textContent).toContain('Question 1'));
+  count = 3;
+  handler?.({ type: 'changed' });
+  await vi.waitFor(() => expect(host.textContent).toContain('Question 2'));
+});
