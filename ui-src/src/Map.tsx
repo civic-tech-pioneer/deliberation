@@ -22,6 +22,7 @@ const api = async <T,>(name: string, args: object): Promise<T> => {
 };
 const percent = (value: number) => `${(value / 10).toFixed(1)}%`;
 const judgeLabel = (entry: Entry) => {
+  if (entry.voice.includes('/demo-judge-') && entry.provenance.includes('recorded')) return 'recorded judge (Jev)';
   if (!entry.provenance.includes('judge:jev')) return entry.author;
   const participant = entry.provenance.match(/participant:([^;]+)/)?.[1];
   return `judge (Jev) for ${participant === 'page' ? 'you' : participant ?? 'participant'}`;

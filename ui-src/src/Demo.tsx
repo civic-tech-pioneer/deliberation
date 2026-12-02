@@ -30,7 +30,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       const physical = await window.watane.call('api.demo-item', { space, node: root });
       if ('err' in physical) throw new Error(physical.err);
       setItem(physical.ok as string); setError('');
-    } catch (reason) { setError(String(reason)); }
+    } catch (reason) { setError(String(reason).includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then start again.' : String(reason)); }
     finally { setBusy(false); }
   };
   const [question, setQuestion] = createSignal('');
