@@ -37,11 +37,16 @@ def main():
     started = False
     provider_file = ROOT / '.watane-dev.json'
     prior_providers = provider_file.read_bytes() if provider_file.exists() else None
+    foundation_file = ROOT.parent / 'attitudes/.watane-dev.json'
+    prior_foundation = foundation_file.read_bytes() if foundation_file.exists() else None
     try:
         provider_file.write_text(json.dumps({'local_providers': {
             'attitudes': '../attitudes',
             'agent': '../agentic-harness/mock',
             'system-one': '../system-one/fake',
+        }}))
+        foundation_file.write_text(json.dumps({'local_providers': {
+            'agent': '../agentic-harness/mock',
         }}))
         run = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(ROOT)], capture_output=True, text=True, check=True)
         preview = json.loads(run.stdout.splitlines()[-1])
@@ -87,6 +92,8 @@ def main():
         second_roots = next(x['roots'] for x in page(port, 'deliberation', 'api.list', {'space': SPACE}) if x['id'] == second)
         assert not set(roots) & set(second_roots), (roots, second_roots)
         second_shared = {'space': SPACE, 'question': second, 'lens': lens}
+        second_map = page(port, 'deliberation', 'api.map', second_shared)
+        assert not set(roots) & {x['id'] for x in second_map['nodes']}, second_map
         assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})] == [500, 500]
         claim = page(port, 'deliberation', 'api.raise-claim', {
             'space': SPACE, 'question': first, 'text': 'Trees lower summer heat',
@@ -97,14 +104,19 @@ def main():
             'target': second_roots[0], 'polarity': 'support', 'mode': 'own',
         })
         assert claim == shared_claim
-        assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})] == [625, 500]
+        second_raised = page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})
+        assert {x['root']: x['per-mille'] for x in second_raised} == {
+            second_roots[0]: 625, second_roots[1]: 500,
+        }, second_raised
         mapped = page(port, 'deliberation', 'api.map', shared)
         assert len(mapped['nodes']) == 4, mapped
         edge = next(x for x in mapped['nodes'] if x['kind'] == 'edge')
         assert edge['source'] == claim and edge['target'] == roots[0] and edge['polarity'] == 'support'
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
         raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
-        assert [x['per-mille'] for x in raised] == [625, 500], raised
+        assert {x['root']: x['per-mille'] for x in raised} == {
+            roots[0]: 625, roots[1]: 500,
+        }, raised
         draft = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': roots[0], 'per-mille': 800, 'basis': 'opinion', 'mode': 'draft',
         })
@@ -114,9 +126,13 @@ def main():
             {'id': draft, 'action': 'confirm', 'value': None},
         ]})
         after = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
-        assert [x['per-mille'] for x in after] == [850, 500], after
+        assert {x['root']: x['per-mille'] for x in after} == {
+            roots[0]: 850, roots[1]: 500,
+        }, after
         separate = page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})
-        assert [x['per-mille'] for x in separate] == [625, 500], separate
+        assert {x['root']: x['per-mille'] for x in separate} == {
+            second_roots[0]: 625, second_roots[1]: 500,
+        }, separate
         person = page(port, 'deliberation', 'api.answer', {
             **shared, 'lens': {'voices': 'people', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
@@ -208,6 +224,10 @@ def main():
             provider_file.unlink(missing_ok=True)
         else:
             provider_file.write_bytes(prior_providers)
+        if prior_foundation is None:
+            foundation_file.unlink(missing_ok=True)
+        else:
+            foundation_file.write_bytes(prior_foundation)
 
 
 if __name__ == '__main__':
