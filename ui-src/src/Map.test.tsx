@@ -31,7 +31,7 @@ it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
   const rawId = `deliberation.claim:${'a'.repeat(64)}`;
   window.watane = { call: vi.fn(async name => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: rawId, text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
-    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: rawId, priority: 0, detail: `judge not available [${rawId}]: JudgeError` }] };
+    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'q1', priority: 0, detail: `judge not available [${rawId}]: JudgeError { code: 3, name: "judge-unavailable", message: "" }` }] };
     if (name === 'api.answer' || name === 'api.cruxes') return { ok: [] };
     return { err: 'not_granted' };
   }), on: vi.fn() };
@@ -39,7 +39,7 @@ it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
   render(() => <Map space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('What needs attention'));
   expect(host.textContent).toContain('Plant trees');
-  expect(host.textContent).toContain('The judge could not assess Plant trees.');
+  expect(host.querySelector('.map-failures')?.textContent).toContain('The judge could not assess Plant trees.');
   expect(host.textContent).not.toContain(rawId);
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Approve Deliberation in Attitudes'));
