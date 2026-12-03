@@ -122,3 +122,21 @@ it('s296_ac2_one_round_uses_singular_governance_label', async () => {
   expect(host.textContent).toContain('10 claims, 1 round');
   expect(host.textContent).not.toContain('1 rounds');
 });
+
+it('s300_ac2_creator_label_and_open_error_clear_on_edit', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'agent:preview', state: 'exploring', budget: { claims: 10, rounds: 1 } }] };
+    if (name === 'api.answer') return { ok: [] };
+    if (name === 'api.open') return { err: 'invalid_kind' };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('agent (preview)'));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  question.value = 'Better trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});
