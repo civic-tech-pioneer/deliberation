@@ -98,15 +98,39 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · agent:local/deliberation');
 });
 
-it('s300_ac1_disabled_proposer_is_not_presented_as_a_person_failure', async () => {
+it('regress_S300_role_disabled_skip_is_shown', async () => {
   window.watane = { call: vi.fn(async (name: string) => {
-    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: false, raised: true }] } };
     if (name === 'api.answer' || name === 'api.cruxes') return { ok: [] };
     if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'q1', priority: 0, detail: 'proposer skipped: role_disabled' }] };
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="default" question="q1" />, host);
-  await vi.waitFor(() => expect((window.watane.call as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('api.worklist', expect.anything()));
-  expect(host.querySelector('.map-failures')).toBeNull();
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')?.textContent).toContain('Yes'));
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')?.textContent).toMatch(/proposer/i));
+  expect(host.querySelector('.map-failures')?.textContent).not.toContain('try again');
+});
+
+it('regress_S300_own_rows_show_no_raw_ids', async () => {
+  const entries = [
+    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 800, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:page1:agent-assisted:a:43' },
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 900, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:page1:caller:agent:preview;operation:stance' },
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:page1:judge:jev;request:r1;participant:agent:preview' },
+  ];
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: false, raised: true }] } };
+    if (name === 'api.answer' || name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
+    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries, arguments: [] } };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="page1" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  const text = host.querySelector('.map-detail')?.textContent ?? '';
+  expect(text).not.toContain('Person · self');
+  expect(text).not.toContain('agent:preview');
+  expect(text).not.toContain('caller:');
 });
