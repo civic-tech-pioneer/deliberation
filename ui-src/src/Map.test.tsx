@@ -24,6 +24,9 @@ it('F-SHW-D2_ac1_live_map_page shows edge cards, animated bars and current-only 
   expect(host.textContent).toContain('Crux');
   (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
+  // F-CRD-8: answer, crux and node detail are read through C4 under the page lens.
+  expect(calls).toContain('api.answer');
+  expect(calls).toContain('api.cruxes');
   expect(calls).toContain('api.inspect');
 });
 
@@ -69,6 +72,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
   // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
   expect(host.querySelector('.map-detail h3')?.textContent).toContain('Plant trees');
+  // F-PAG-4: the opened node displays its current attitude rows.
   expect(host.querySelectorAll('.map-detail-attitudes tbody td:first-child').length).toBeGreaterThan(0);
   expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).every(cell => cell.textContent === '')).toBe(true);
   (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
@@ -254,4 +258,22 @@ it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Recorded demo and live judge assessments');
+});
+
+// F-CRD-5: inspection shows each argument and its weight without repeating the edge label.
+it('s320_ac2_argument_detail_names_relation_once', async () => {
+  const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
+  const source = { ...root, id: 's', text: 'Shade' };
+  const edge = { ...root, id: 'e', text: 'support', kind: 'edge', source: 's', target: 'r', polarity: 'support' };
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, source, edge] } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [], arguments: args.node === 'r' ? [{ edge: 'e', source: 's', polarity: 'support', weight: .4 }] : [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail h4')?.textContent).toBe('Give a stance on Plant trees'));
+  expect(host.querySelector('.map-detail h4 + ul')?.textContent).toBe('Shade supports Plant trees · weight 0.40');
 });

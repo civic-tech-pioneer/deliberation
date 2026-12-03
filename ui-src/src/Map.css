@@ -16,7 +16,7 @@
 .map-mover { box-shadow: 0 0 0 2px var(--kit-accent); }
 @keyframes map-arrive { from { opacity: .5; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .map-card-heading { display: flex; justify-content: space-between; gap: .5rem; }
-.map-crux-mark { align-self: start; padding: .2rem .5rem; border-radius: 999px; background: var(--kit-accent); color: var(--kit-surface); font-size: .75rem; font-weight: 600; }
+.map-crux-mark { flex: 0 0 auto; white-space: nowrap; align-self: start; padding: .2rem .5rem; border-radius: 999px; background: var(--kit-accent); color: var(--kit-surface); font-size: .75rem; font-weight: 600; }
 .map-credence-track { height: .7rem; width: 100%; margin: .9rem 0 .4rem; overflow: hidden; border-radius: 999px; background: var(--kit-border); }
 .map-credence-fill { display: block; height: 100%; border-radius: inherit; background: var(--kit-accent); transition: width 450ms ease; }
 .map-edge-card { border-left: 4px solid var(--kit-accent); }
