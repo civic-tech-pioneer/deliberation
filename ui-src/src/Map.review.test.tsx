@@ -118,7 +118,7 @@ it.each([
   ['recorded', 'proposer (recorded demo)', 'Recorded demo replay'],
   ['caller:page;operation:raise-claim;role-result:a:3', 'proposer (recorded demo)', 'Recorded demo result materialized by Deliberation'],
   ['caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:s1', 'proposer (agent session)', 'Proposer session result materialized by Deliberation'],
-  ['caller:page;operation:raise-claim', 'you', 'Your own entry'],
+  ['caller:page;operation:raise-claim', 'Deliberation (Capability)', 'Your own entry'],
   ['caller:local/deliberation;operation:raise-edge', 'Deliberation (Capability)', 'Deliberation background task'],
   ['caller:local/other;operation:raise-claim', 'local/other', 'Your own entry'],
   ['caller:agent:bob;operation:raise-claim', 'agent (bob)', 'Your own entry'],
