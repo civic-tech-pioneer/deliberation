@@ -286,6 +286,8 @@ it never replays over a live attitude. C1's replay gate is unchanged.
 **Known limit S309.1:** first use still needs Attitudes grants and enabled
 roles for this demo space. A refusal names the needed action there. This
 replaces the S269 owner-page cassette handoff as the page's demo path.
+It can also replay into any approved empty space with roles enabled; C1
+refuses a space with live attitudes and stamps replay entries recorded.
 
 The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
 semantics catalog calls; their later addition is compatible. Needs: N1 C1

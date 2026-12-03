@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
 /** Kit token contrast at WCAG 2.2 AA in light and dark, owned by design/TECHNICAL.md section 6 ("Look: Drift"). */
 import { expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
-const css = readFileSync(new URL('./kit/tokens.css', import.meta.url), 'utf8');
-const pageCss = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+import css from './kit/tokens.css?raw';
+import pageCss from './styles.css?raw';
+import mapCss from './Map.css?raw';
 
 type Theme = Record<string, string>;
 type Check = { fg: string; bg: string; min: number; what: string };
@@ -75,10 +75,17 @@ test('a value that drops fails the check', () => {
 
 test('the page and the kit draw only kit colours, never the consent look', () => {
   const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const source of [css, pageCss].map(code)) {
+  for (const source of [css, pageCss, mapCss].map(code)) {
     expect(source).not.toMatch(/\bdouble\b/);
     expect(source).not.toMatch(/https?:|\/\//);
   }
   expect(code(pageCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   expect(code(pageCss)).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab)\(/);
+  expect(code(mapCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/);
+});
+
+test('page and map remove motion and the mover ring for reduced motion', () => {
+  expect(pageCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*animation-duration:\s*0\.01ms !important;[^}]*transition-duration:\s*0\.01ms !important/);
+  expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-node-card, \.map-edge-card \{ animation: none; \}/);
+  expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-mover \{ box-shadow: none; \}/);
 });

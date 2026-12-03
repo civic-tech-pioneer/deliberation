@@ -140,6 +140,10 @@ def main():
         assert len(mapped['nodes']) == 4, mapped
         edge = require_one(mapped['nodes'], lambda x: x['kind'] == 'edge', 'raised edge')
         assert edge['source'] == claim and edge['target'] == roots[0] and edge['polarity'] == 'support'
+        for node in (claim, edge['id']):
+            node_detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': node, 'lens': lens})
+            assert any(entry['kind'] == 'local/deliberation#deliberation.raise' and 'caller:page;' in entry['provenance']
+                       for entry in node_detail['entries']), node_detail
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
         raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
         assert {x['root']: x['per-mille'] for x in raised} == {
@@ -173,10 +177,17 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
-        for role in ('proposer-claim', 'demo-judge-claim'):
-            page(port, 'attitudes', 'owner.enable-role', {
-                'space': demo_space, 'identity': 'local/deliberation', 'name': role, 'enabled': True,
-            })
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': demo_space, 'identity': 'local/deliberation', 'name': 'proposer-claim', 'enabled': True,
+        })
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
+        partial_raises = page(port, 'attitudes', 'api.current', {
+            'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
+        })
+        assert len([entry for entry in partial_raises if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice']]) == 1, partial_raises
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': demo_space, 'identity': 'local/deliberation', 'name': 'demo-judge-claim', 'enabled': True,
+        })
         demo_question = page(port, 'deliberation', 'api.run-demo', {'space': demo_space})
         assert page(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == demo_question
         demo_record = require_one(page(port, 'deliberation', 'api.list', {'space': demo_space}), lambda x: x['id'] == demo_question, 'demo question')
@@ -196,6 +207,7 @@ def main():
             'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
         })
         recorded_raise = require_one(raises, lambda entry: entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'], 'recorded proposal')
+        assert len([entry for entry in raises if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice']]) == 1, raises
         for operation, prefix in (('raise-claim', 'claim'), ('raise-edge', 'edge')):
             assert any(entry['subject'].startswith(f'local/deliberation#deliberation.{prefix}:')
                        and entry['prov']['source'].startswith('caller:page;')
