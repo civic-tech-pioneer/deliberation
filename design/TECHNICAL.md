@@ -232,6 +232,7 @@ re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
 checked C4 calls but does not inspect the event's `from` or `interface` fields;
 those fields carry no authority and cannot select data to read.
+**Known limit S303 R2.1:** a proposer row capped after three non-`role_disabled` failures is never retried, even after Pause/Resume or the agent becomes available; it awaits a future retry control.
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
 **Accepted risk R1.1:** `scripts/c4_contracts.py` temporarily writes
