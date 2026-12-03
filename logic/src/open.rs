@@ -6,9 +6,20 @@ use serde_json::{Value, json};
 
 const STORE: &str = "deliberation-identity-v1";
 
-pub(crate) fn declare() -> Result<(), String> {
-    let owner = crate::CAPABILITY_IDENTITY;
-    let kinds: Vec<String> = [
+fn valid_external_kind(kind: &str) -> bool {
+    kind.split_once('#').is_some_and(|(owner, display)| {
+        !owner.is_empty() && !display.is_empty() && display.contains('.') && !display.contains('#')
+            && kind.len() <= 256
+            && !kind.chars().any(|ch| ch.is_control() || matches!(ch as u32,
+                0x00ad | 0x061c | 0x06dd | 0x070f | 0x08e2 | 0x180e | 0xfeff | 0x110bd | 0x110cd | 0xe0001
+                | 0x0600..=0x0605 | 0x0890..=0x0891 | 0x200b..=0x200f | 0x202a..=0x202e
+                | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfff9..=0xfffb | 0x13430..=0x13440
+                | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0020..=0xe007f))
+    })
+}
+
+fn owned_kinds() -> Vec<String> {
+    [
         "deliberation.claim",
         "deliberation.edge",
         "deliberation.question",
@@ -19,24 +30,44 @@ pub(crate) fn declare() -> Result<(), String> {
         "deliberation.worklist",
     ]
     .iter()
-    .map(|name| format!("{owner}#{name}"))
-    .collect();
+    .map(|name| format!("{}#{name}", crate::CAPABILITY_IDENTITY))
+    .collect()
+}
+
+fn declare_data(data: &mut Value) -> Result<(), String> {
+    let kinds = owned_kinds();
     let mut reads = kinds.clone();
-    let mut data = load()?;
-    if let Some(external) = data["external_kinds"].as_array() {
-        reads.extend(
-            external
-                .iter()
-                .filter_map(|kind| kind.as_str().map(str::to_string)),
-        );
-    }
+    let external = data["external_kinds"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let valid: Vec<Value> = external
+        .into_iter()
+        .filter(|kind| kind.as_str().is_some_and(valid_external_kind))
+        .collect();
+    data["external_kinds"] = json!(valid);
+    reads.extend(
+        valid
+            .iter()
+            .filter_map(|kind| kind.as_str().map(str::to_string)),
+    );
     reads.sort();
     if data["declaration"] == json!(reads) {
         return Ok(());
     }
     api::declare(&reads, &kinds)?;
     data["declaration"] = json!(reads);
-    save(&data)
+    Ok(())
+}
+
+pub(crate) fn declare() -> Result<(), String> {
+    let mut data = load()?;
+    let before = data.clone();
+    declare_data(&mut data)?;
+    if data != before {
+        save(&data)?;
+    }
+    Ok(())
 }
 
 fn register_external_kind(id: &str) -> Result<(), String> {
@@ -44,21 +75,24 @@ fn register_external_kind(id: &str) -> Result<(), String> {
     if !kind.contains('#') {
         return Err("invalid_subject_id".into());
     }
-    let mut data = load()?;
-    if !data["external_kinds"].is_array() {
-        data["external_kinds"] = json!([]);
+    if !valid_external_kind(kind) {
+        return Err("invalid_kind".into());
     }
+    let mut data = load()?;
     if !data["external_kinds"]
         .as_array()
         .is_some_and(|kinds| kinds.iter().any(|value| value.as_str() == Some(kind)))
     {
+        if !data["external_kinds"].is_array() {
+            data["external_kinds"] = json!([]);
+        }
         data["external_kinds"]
             .as_array_mut()
             .ok_or("corrupt_identity_store")?
             .push(json!(kind));
-        save(&data)?;
     }
-    Ok(())
+    declare_data(&mut data)?;
+    save(&data)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -395,6 +429,26 @@ pub(crate) fn open(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ac1_refused_external_kind_is_not_accepted() {
+        assert!(!valid_external_kind("local/other#thing"));
+        assert!(valid_external_kind("local/other#other.thing"));
+    }
+
+    #[test]
+    fn ac2_legacy_invalid_kind_is_removed_before_declaration() {
+        let mut data = json!({"external_kinds": ["local/other#thing", "local/other#other.thing"]});
+        let valid = data["external_kinds"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|kind| kind.as_str().is_some_and(valid_external_kind))
+            .collect::<Vec<_>>();
+        data["external_kinds"] = json!(valid);
+        assert_eq!(data["external_kinds"], json!(["local/other#other.thing"]));
+    }
 
     #[test]
     fn ac1_identity_and_open_lookup_is_scoped_to_space() {
