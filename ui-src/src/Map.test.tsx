@@ -45,7 +45,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   await vi.waitFor(() => expect(host.querySelectorAll('.map-edge-card').length).toBe(3));
   const card = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes('Plant trees'))!;
   expect(Array.from(card.querySelectorAll('.map-arguments > .map-support > .map-edge-card')).map(node => node.querySelector('.map-connector')?.textContent)).toEqual(['ShadesupportsPlant trees', 'CostsupportsPlant trees']);
-  expect(card.querySelector('.map-edge-card .map-replies .map-attack')?.textContent).toContain('Costargues againstShade supports Plant trees');
+  expect(card.querySelector('.map-edge-card .map-replies .map-attack')?.textContent).toContain('Costargues againstShade');
   expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
 });
 
@@ -168,9 +168,9 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(detailRows[1]).toContain('judge (Jev) for you');
   expect(detailRows[1]).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
-  expect(host.querySelector('.map-detail')?.textContent).toContain('Raised by local/deliberation');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Raised by Deliberation (Capability)');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation (Capability)');
-  expect(host.querySelector('.map-detail')?.textContent).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Role result recorded by Deliberation');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · agent:local/deliberation');
 });
 

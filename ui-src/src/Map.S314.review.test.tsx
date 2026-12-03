@@ -24,6 +24,7 @@ it('regress_S314_page_draft_stance_is_not_labelled_you', async () => {
   const text = await inspect(mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:s314:caller:page;operation:stance' }]));
   expect(text).not.toMatch(/(^|[^a-z])you: 70\.0%/);
   expect(text).not.toContain('Your own entry');
+  expect(text).toContain('Drafted from this page');
 });
 it('regress_S314_agent_caller_stance_is_not_your_own_entry', async () => {
   const text = await inspect(mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 300, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:s314:caller:agent:preview;operation:stance' }]));
@@ -42,4 +43,14 @@ it.each([
 ])('s314_voice_%s_takes_priority_over_caller', async (voice, expected) => {
   const host = mount([{ author: 'self', voice, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:caller:page;operation:raise-claim' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain(expected));
+});
+
+it('s316_ac1_current_page_and_confirmed_attitudes_labels_are_readable', async () => {
+  const text = await inspect(mount([
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:caller:page;operation:stance' },
+    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:page:abc:attitudes-page' },
+  ]));
+  expect(text).toContain('From this page');
+  expect(text).toContain('Confirmed in Attitudes');
+  expect(text).not.toContain('attitudes-page');
 });

@@ -132,7 +132,7 @@ it.each([
     await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Current entries only'));
     expect(host.querySelector('.map-raiser-values')?.textContent?.trim() ?? '').toBe('');
   }
-  else await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser} · agent:local/deliberation · ${provenance}`));
+  else await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser}`));
 });
 
 it('s314_ac1_voice_self_raise_reads_raised_by_you_in_list_and_inspect', async () => {
@@ -159,4 +159,18 @@ it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async (
   (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).toBeNull());
   expect(host.textContent).not.toContain('Unknown claim');
+});
+
+it('s316_ac1_leaf_card_has_no_empty_argument_headings', async () => {
+  const host = mount([]);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  expect(host.querySelector('.map-node-card .map-arguments h5')).toBeNull();
+  expect(host.querySelector('[role=status]')?.textContent).toContain('proposer may be preparing');
+});
+
+it('s316_ac2_retracted_failure_target_is_not_unknown_claim', async () => {
+  const host = mount([], [root], 'exploring', [{ kind: 'failure', node: 'gone', priority: 0, detail: 'judge not available [gone]' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
+  expect(host.querySelector('.map-failures')?.textContent).toContain('this claim');
+  expect(host.querySelector('.map-failures')?.textContent).not.toContain('Unknown claim');
 });
