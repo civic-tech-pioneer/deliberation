@@ -64,3 +64,14 @@ Outcomes a user-sim checks on the built page: each refusal above, typed in, show
 Touches: `ui-src/`, `scripts/c4_contracts.py`, `AGENTS.md`, `check.sh`. No interface change (`deliberation.wit` untouched). spec-check: none, no spec document changes.
 
 Digest: deliberation's page now explains each refusal in a sentence with a next step (not_granted, node_missing and the rest), labels background-task provenance, and checks an open budget before the call; S286 polish #35-#39 and #19 closed. Builder Codex, reviewer Claude; rounds r0 1/0 (F0.ci stale ui/), r1 1/6, r2 0/3 approve + user-sim ACCEPTED; gate CANCELLED x3 until main (template sync, ubuntu gate) was merged in. In flight ~18:45-20:55. Polish #43-#45.
+
+### S296: upkeep: the S288 page polish (deliberation#43, #44, #45) (builder Codex)
+Upkeep, builder Codex (cloud), reviewer Claude. Outcomes are each issue's check:
+- #45 (polish): in Inspect, a background task's entry names deliberation as a capability, never as a Person, and its Author is readable, not the raw `local/deliberation`; the govern header reads "1 round" for one round.
+- #43 (polish): the map's provenance labels (recorded demo, Jev judge) match only at the start of the provenance, so text inside an escaped `role-result:` value never changes a label.
+- #44 (polish): the readable-error tests keep the older `value out of range for u32` host form beside the new one, and every known refusal (`not_creator`, `question_archived`, `invalid_kind` included) gives a next step.
+Touches: `ui-src/src/` (Inspect, Map.tsx, readableError and their tests), the built `ui/`. No interface changes.
+`deputy compares`: the Inspect and govern header wording against FUNCTIONAL; no new design.
+Constraints: the PR lists `Fixes #43`, `Fixes #44`, `Fixes #45`.
+
+Done 2026-12-03 (PR #47, rebase a489df39): Inspect names who wrote each entry on real data: Jev-judge and background-task labels read the source after the capability and space, the capability's own entries read as the Deliberation capability with their voice shown, refusals give a next step (#44), and the header counts rounds. Builder codex, reviewer claude. Rounds: r0 F0.ci (kit copy), r1 2/5 (fixtures used strings the logic never produces), r2 0/1 approve; r2 user-sim REJECTED only on a pre-existing open.rs bug outside the slice (deputy: not a rejection of this slice; #48). In flight ~1.2 h of review (PR 23:50 to merge 01:00). Follow-ups #48-#52.
