@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn f_crd_1_f_crd_6_ac1_answer_lenses_basis_and_judge_signal() {
-        // F-CRD-1: assertion below pins this behavior.
+        // F-CRD-1 F-CRD-6: assertions below pin lens selection and judge disagreement.
         let ids = BTreeSet::from(["root".into(), "source".into(), "link".into()]);
         let roots = BTreeSet::from(["root".into()]);
         let edges = [Argument {

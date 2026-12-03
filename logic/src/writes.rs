@@ -227,6 +227,7 @@ mod tests {
 
     #[test]
     fn ac1_draft_dispatch_never_writes_own_state() {
+        // F-ROL-2: the assertions below pin this behavior.
         assert_eq!(dispatch(WriteMode::Draft, || "state", || "draft"), "draft");
         assert_eq!(dispatch(WriteMode::Own, || "state", || "draft"), "state");
     }

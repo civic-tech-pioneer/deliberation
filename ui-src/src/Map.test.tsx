@@ -28,6 +28,7 @@ it('F-SHW-D2_ac1_live_map_page shows edge cards, animated bars and current-only 
 });
 
 it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', async () => {
+  // F-SHW-D1: the assertions below pin this behavior.
   const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   const a = { ...root, id: 'a', text: 'Shade', credence: 800 };
   const b = { ...root, id: 'b', text: 'Cost', credence: 600 };
@@ -49,6 +50,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
 });
 
 it('F-CRD-5_s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
+  // F-SHW-D3: the worklist exposes the crux action and the map marks cruxes.
   const calls: { name: string; args: any }[] = [];
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
@@ -66,6 +68,9 @@ it('F-CRD-5_s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', 
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('65.0%'));
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
+  // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
+  expect(host.querySelector('.map-detail h3')?.textContent).toContain('Plant trees');
+  expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).every(cell => cell.textContent === '')).toBe(true);
   (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
 });
