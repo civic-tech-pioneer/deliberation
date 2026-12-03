@@ -73,6 +73,15 @@ fn fail(row: &mut Value) -> Option<u64> {
     (next < MAX_ATTEMPTS).then(|| retry_delay(next.saturating_sub(1)))
 }
 
+fn proposer_failure(row: &mut Value, cause: &str) -> Option<u64> {
+    if cause.contains("role_disabled") {
+        *row = json!({"state":"failed", "attempts":0});
+        Some(60_000)
+    } else {
+        fail(row)
+    }
+}
+
 fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
     if let Some(items) = data["questions"][space][question]["issues"].as_array_mut() {
         items.retain(|item| item.as_str().is_none_or(|value| !value.starts_with(prefix)));
@@ -216,9 +225,10 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         schedule(1_000);
                     }
                     Err(cause) => {
-                        if let Some(wait) =
-                            fail(&mut data["questions"][space][question]["proposer"])
-                        {
+                        if let Some(wait) = proposer_failure(
+                            &mut data["questions"][space][question]["proposer"],
+                            &cause,
+                        ) {
                             schedule(wait);
                         }
                         issue(
@@ -242,9 +252,10 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     }
                     Ok(None) => {
                         if let Some(cause) = proposer::failure(space, question, &target)? {
-                            if let Some(wait) =
-                                fail(&mut data["questions"][space][question]["proposer"])
-                            {
+                            if let Some(wait) = proposer_failure(
+                                &mut data["questions"][space][question]["proposer"],
+                                &cause,
+                            ) {
                                 schedule(wait);
                             }
                             issue(
@@ -258,9 +269,10 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         }
                     }
                     Err(cause) => {
-                        if let Some(wait) =
-                            fail(&mut data["questions"][space][question]["proposer"])
-                        {
+                        if let Some(wait) = proposer_failure(
+                            &mut data["questions"][space][question]["proposer"],
+                            &cause,
+                        ) {
                             schedule(wait);
                         }
                         issue(
@@ -402,6 +414,15 @@ mod tests {
         assert!(retry_delay(20) <= 60_000);
         assert!(can_retry(&json!({"state":"failed","attempts":2})));
         assert!(!can_retry(&json!({"state":"failed","attempts":3})));
+    }
+
+    #[test]
+    fn ac1_role_disabled_keeps_proposer_retryable() {
+        let mut row = json!({"state":"failed", "attempts":2});
+        assert_eq!(proposer_failure(&mut row, "role_disabled"), Some(60_000));
+        assert!(can_retry(&row));
+        assert_eq!(attempts(&row), 0);
+        assert_eq!(proposer_failure(&mut row, "session_refused"), Some(2_000));
     }
 
     #[test]
