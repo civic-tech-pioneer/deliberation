@@ -24,6 +24,7 @@ it('ac1_page_shell lists deliberations and exposes creator controls through C4',
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   expect(host.textContent).toContain('Pause');
   expect(host.textContent).toContain('Budget');
+  expect(host.textContent).toContain('10 claims, 2 rounds');
   expect(calls).toContain('api.list');
   expect(calls).toContain('api.answer');
 });
