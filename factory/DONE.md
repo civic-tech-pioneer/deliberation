@@ -125,3 +125,15 @@ Constraints:
 - `deputy compares`: the map, the node detail and the worklist, light and dark, at 1280 and 375 px, against the agora and deliberate demos (screenshots on the PR). Mac-only: none.
 
 Done 2026-12-03 (PR #65, rebase-merged): Bo starts a demo question in one click, sees pros and cons apart by weight with who raised each node, sets or clears his stance and retracts his raise in a node's detail, and works the worklist on the page. Builder Codex, reviewer Claude, 4 rounds (3/8, 2/6, 1/3, 0/4), ~5.5 h in flight. Follow-ups #68-#72.
+
+### S314 deliberation upkeep: voice labels pinned, raise provenance true, detail readable at 375 (upkeep lane)
+Sketched 2026-12-03 09:55 UTC by Deputy Rock. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 92% until 00:00 UTC), reviewer Claude. Issues: #68, #69, #67 (core), #70, #71 (polish).
+1. #68: a test pins that a voice-`self` raise reads "Raised by you" in the raiser list and in Inspect. Fixes #68.
+2. #69: a test pins that retracting your own raise closes its detail with no "Unknown claim" text. Fixes #69.
+3. #70: a raise by another caller never reads "Your own entry"; page raises have neutral provenance and button; role-result entries are not listed as raisers. Fixes #70.
+4. #71: at 375 px a node's detail names the claim once and each attitude row is a few lines. Fixes #71.
+5. #67: a test names each id it checks for the ids listed in #67; any id with no behaviour behind it is reported in the PR body, not built. Fixes #67.
+- Touches: ui-src/, ui/ (rebuilt), tests/; logic/ only if #70's role-result filter needs read.rs. Interfaces: none change.
+- Leaves out #72 (parity, needs FUNCTIONAL rules), #34, #32.
+- `deputy compares`: the node detail at 375 and 1280, dark and light, against the S309 shots.
+Done 2026-12-03 11:05 UTC (deliberation#75, a7e9f74c). Digest: a person sees "you" only on their own voice, page drafts and other callers labelled truly, and a readable node detail at 375 px; the trace of design/FUNCTIONAL pins ids on tests that check them. Builder Codex (GPT-6 Sol), reviewer Claude; rounds r1 3/5, r2 0/4; ~1.2 h in flight. Polish: #76-#81; #71 P3.3 stays open.

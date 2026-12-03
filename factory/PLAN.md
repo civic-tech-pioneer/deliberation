@@ -6,17 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S314 deliberation upkeep: voice labels pinned, raise provenance true, detail readable at 375 (upkeep lane)
-Sketched 2026-12-03 09:55 UTC by Deputy Rock. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 92% until 00:00 UTC), reviewer Claude. Issues: #68, #69, #67 (core), #70, #71 (polish).
-1. #68: a test pins that a voice-`self` raise reads "Raised by you" in the raiser list and in Inspect. Fixes #68.
-2. #69: a test pins that retracting your own raise closes its detail with no "Unknown claim" text. Fixes #69.
-3. #70: a raise by another caller never reads "Your own entry"; page raises have neutral provenance and button; role-result entries are not listed as raisers. Fixes #70.
-4. #71: at 375 px a node's detail names the claim once and each attitude row is a few lines. Fixes #71.
-5. #67: a test names each id it checks for the ids listed in #67; any id with no behaviour behind it is reported in the PR body, not built. Fixes #67.
-- Touches: ui-src/, ui/ (rebuilt), tests/; logic/ only if #70's role-result filter needs read.rs. Interfaces: none change.
-- Leaves out #72 (parity, needs FUNCTIONAL rules), #34, #32.
-- `deputy compares`: the node detail at 375 and 1280, dark and light, against the S309 shots.
-
 ## Done
 
 ## Deputy decisions
