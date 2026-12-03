@@ -30,9 +30,7 @@ const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (entry.kind.endsWith('deliberation.raise')) {
-    const roleResult = source.match(/(?:^|;)role-result:([^;]+)/)?.[1];
-    if (source === 'recorded' || (roleResult && !/%3Bsession:/i.test(roleResult))) return 'proposer (recorded demo)';
-    if (roleResult) return 'proposer (agent session)';
+    if (source === 'recorded') return 'proposer (recorded demo)';
     const caller = source.match(/^caller:([^;]+);/)?.[1];
     if (entry.voice === 'self') return 'you';
     if (entry.voice.startsWith('person:')) return entry.voice.slice(7);
@@ -61,10 +59,7 @@ const judgeLabel = (entry: Entry, space: string) => {
 const provenanceLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded') return 'Recorded demo replay';
-  if (entry.kind.endsWith('deliberation.raise') && source.includes(';role-result:')) return /%3Bsession:/i.test(source) ? 'Proposer session result materialized by Deliberation' : 'Recorded demo result materialized by Deliberation';
   if (source.startsWith('judge:jev;')) return 'Jev judged for a participant';
-  if (entry.kind.endsWith('deliberation.raise') && source.startsWith('caller:page;')) return 'Raised from this page';
-  if (entry.kind.endsWith('deliberation.raise') && source.startsWith('caller:')) return `Raised by ${source.match(/^caller:([^;]+)/)?.[1]}`;
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
   if (source === 'self' && entry.voice === 'self') return 'Your own entry';
   if (source.startsWith('agent-assisted:')) return 'Agent-assisted draft confirmed in Attitudes';
@@ -72,7 +67,6 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (source.startsWith('caller:') && source.includes(';role-result:')) return 'Role result recorded by Deliberation';
   if (source.startsWith('caller:agent:')) return `From agent (${source.match(/^caller:agent:([^;]+)/)?.[1]})`;
   if (source.startsWith('caller:')) return `From ${source.match(/^caller:([^;]+)/)?.[1]}`;
-  if (source.includes('attitudes-page')) return 'Confirmed in Attitudes';
   return 'Recorded by Deliberation';
 };
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
@@ -158,7 +152,7 @@ export default function Map(props: { space: string; question: string; state?: st
     const path = new Set([...seen, id]);
     return `${present(node.source ?? '', path)} ${relation} ${present(node.target ?? '', path)}`;
   };
-  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), nodes.some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
+  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   const isRaiser = (entry: Entry) => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:') && !entry.voice.includes('/proposer-');
   const raisers = (id: string) => summaries()[id]?.entries.filter(isRaiser) ?? [];
@@ -182,7 +176,7 @@ export default function Map(props: { space: string; question: string; state?: st
     {renderRaisers(edge.id)}<Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show>
     <div class="map-credence-track" role="meter" aria-label={`${present(edge.id)} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div>
     <strong>{percent(edge.credence)}</strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
-    <Show when={!seen.has(edge.id)}><div class="map-replies">{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
+    <Show when={!seen.has(edge.id) && (argumentsFor(edge.id, 'support').length > 0 || argumentsFor(edge.id, 'attack').length > 0)}><div class="map-replies">{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
   </article>}</For></div></Show>;
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
@@ -200,7 +194,7 @@ export default function Map(props: { space: string; question: string; state?: st
       {renderRaisers(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
       <strong>{percent(node.credence)}</strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
-      <div class="map-arguments">{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div>
+      <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>
     </article>}</For></section>
     <section class="map-worklist" aria-label="Worklist"><h3>Worklist</h3><ul><For each={workItems().filter(item => liveNodes().some(node => node.id === item.node))}>{item => <li><strong>{present(item.node)}</strong> · {item.kind === 'crux' ? 'Crux' : item.kind === 'stance' ? 'Needs a stance' : item.kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression'}<p>{item.detail}</p><Show when={item.kind === 'confirm'} fallback={<button class="secondary" onClick={() => void inspect(item.node)}>Take item</button>}><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></Show></li>}</For></ul></section>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link" onClick={() => void inspect(crux.node)}>{present(crux.node)}</button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>

@@ -221,7 +221,7 @@ never gives a stance. A stance is 0–1000; an impression is an assessment.
 `retract` with `mode: own` clears only deliberation's own C1 voice, including
 page-raised nodes that carry its voice; a page stance is a draft and is dropped
 by the participant on the Attitudes page. The detail puts that draft's Drop
-link beside its percentage. **Known limit S309.2:** a confirmed person's
+link beside its percentage. **Accepted risk AR4.1:** a page raise uses Deliberation’s capability voice, so it cannot be identified as the person’s own raise. **Accepted risk AR1.1:** after a proposer role is enabled on an open question, the old off line may remain for about 40 seconds until pickup; C4 `api.map` exposes no pending-role state to distinguish waiting from pickup. **Known limit S309.2:** a confirmed person's
 stance has C1 voice `self`. Deliberation has no participant-authenticated C1
 clear for it, so its detail offers only an Attitudes link. Attitudes currently
 has no current-stance Clear control or direct link to that attitude; #27 stays

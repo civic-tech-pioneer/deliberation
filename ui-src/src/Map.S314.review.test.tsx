@@ -45,12 +45,18 @@ it.each([
   await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain(expected));
 });
 
-it('s316_ac1_current_page_and_confirmed_attitudes_labels_are_readable', async () => {
+it('s316_ac2_current_page_and_confirmed_attitudes_labels_are_readable', async () => {
   const text = await inspect(mount([
     { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:caller:page;operation:stance' },
-    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:page:abc:attitudes-page' },
+    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:agent-assisted:abc' },
   ]));
   expect(text).toContain('From this page');
-  expect(text).toContain('Confirmed in Attitudes');
-  expect(text).not.toContain('attitudes-page');
+  expect(text).toContain('Agent-assisted draft confirmed in Attitudes');
+  expect(text).not.toContain('agent-assisted:abc');
+});
+
+it('s316_ac2_unknown_source_does_not_show_raw_provenance', async () => {
+  const text = await inspect(mount([{ author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:weird;source:x' }]));
+  expect(text).toContain('Recorded by Deliberation');
+  expect(text).not.toContain('weird;source:x');
 });
