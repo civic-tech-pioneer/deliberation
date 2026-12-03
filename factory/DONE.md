@@ -89,3 +89,17 @@ The PR body lists `Fixes #n` per issue closed, and names any item left open.
 Touches: `logic/src/open.rs` and its callers, `ui-src/`, `ui/` (rebuilt), `scripts/`, `tests/`, `factory/tasks/`. Interfaces: none created or changed (C1 declaration as attitudes takes it).
 Constraints: no edits outside deliberation; the kit copy is not hand-edited (an attitudes issue if the kit needs a change). `deputy compares`: none (labels and wording only; no layout change).
 Digest: a stored subject kind that attitudes refuses no longer breaks deliberation in every space (#48); a skipped proposer is shown in words; a person's own rows read as the person, with no raw ids. Builder Codex, reviewer Claude; r1 2/7, r2 0/7 approve (F1.1 narrowed to F-EXP-8's words, restart -> #55); merged 2026-12-03 02:43 UTC (eafc0349), ~1.6 h in flight. Follow-ups #56-#59. Accepted: C4 refusals reach MCP as bare codes (TECHNICAL 5); role_disabled skip is final (Known limit S300).
+
+### S303: deliberation upkeep, a proposer that was off starts when its role is enabled (S300 follow-ups)
+
+Sketched 2026-12-03 02:46 UTC by Deputy Rock. Upkeep lane, exempt from the size rule. Builder codex (rule 3: S301 codex, S302 claude), reviewer claude. spec-check: not rerun (S300 just read these documents; this slice lifts Known limit S300, adds no rule).
+Issues, core first: #55 (core: a proposer step skipped as role_disabled never runs after the role is enabled later), #56 (core: a draft confirmed in Attitudes stays marked agent-assisted, attitudes F-AGT-2), #57 (core: the proposer-off line's words match what happens), #58 (polish: use the kit's AttitudeTable, no copy), #59 (polish: stale open errors, 256-char pin, one judge label, session_refused wording).
+Outcomes (user-sim, on the real programs with attitudes, the agent mock and the judge fake):
+1. A person opens a question with the proposer role off, enables `proposer-claim` and `proposer-edge` minutes later, and exploration runs on that question; the skip line goes (#55; the review's live test `regress_S300_late_enabled_proposer_runs` passes). Known limit S300 is removed from design/TECHNICAL.md, or narrowed to what still holds.
+2. While the proposer is off, the page says so in words about the proposer's state that are true of what happens next (#57).
+3. A draft an agent made and the person confirmed in Attitudes shows the agent-assisted mark on the map (#56); the Inspect table is the kit's own (#58).
+4. #59's four items are fixed or closed with why. The PR body lists `Fixes #n` per issue closed.
+Touches: `logic/` (runner and its retry), `ui-src/`, `ui/` (rebuilt), `tests/`, `design/TECHNICAL.md`, `factory/tasks/`. Interfaces: none created or changed; consumes C1 and C5 as on their main. If #55 needs an interface change (a C1 event for role enabling, say), stop and ask the deputy (BLOCKED) instead of making it.
+Constraints: no edits outside deliberation. F-EXP-8 holds: a failed proposer step is skipped and shown.
+
+Digest: a proposer that was off starts when its role is enabled, and the page says plainly why a proposer round was skipped. Builder codex (GPT-6 Sol), reviewer claude; r1 3/6, r2 1/3 (stalled; deputy cut: the session_refused line promises nothing about the future), r3 0/2 approve; merged 2026-12-03 04:3x UTC (PR #61, 80b5ab52), ~1.7 h in flight. Accepted as TECHNICAL known limits: R1.1-R1.4, R2.1 (capped proposer row never retried, like S277.13). Polish -> #62, #63.
