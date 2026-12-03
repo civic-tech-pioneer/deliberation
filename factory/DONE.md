@@ -137,3 +137,15 @@ Sketched 2026-12-03 09:55 UTC by Deputy Rock. Upkeep slice (exempt from the size
 - Leaves out #72 (parity, needs FUNCTIONAL rules), #34, #32.
 - `deputy compares`: the node detail at 375 and 1280, dark and light, against the S309 shots.
 Done 2026-12-03 11:05 UTC (deliberation#75, a7e9f74c). Digest: a person sees "you" only on their own voice, page drafts and other callers labelled truly, and a readable node detail at 375 px; the trace of design/FUNCTIONAL pins ids on tests that check them. Builder Codex (GPT-6 Sol), reviewer Claude; rounds r1 3/5, r2 0/4; ~1.2 h in flight. Polish: #76-#81; #71 P3.3 stays open.
+
+### S316 deliberation upkeep: node detail and map polish, label and contract pins (upkeep lane)
+Sketched 2026-12-03 11:08 UTC by Deputy Paper. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 93% until 00:00 UTC), reviewer Claude. Issues: #78, #80 (core), #76, #77, #79, #81, #74, #71, #62, #63 (polish).
+1. #78, #80: the F-STN-2 contract fails if a raise writes a stance; each partial pin #80 names is tightened or its gap stated in the PR body. Fixes #78, #80.
+2. #76, #77: judgeLabel has no dead branch, and a test pins each label rule that stays, including "Drafted from this page" and "From this page". Fixes #76, #77.
+3. #79, #81: no raw provenance in the node detail, and a raise row names its caller once; at 375 its marker and text align like the other rows. Fixes #79, #81.
+4. #74, #71: a card with no arguments shows no empty For/Against headings; an edge-on-edge target reads as a short phrase; a retracted node shows no "Unknown claim" and the proposer has a waiting state (#71 P3.3). Fixes #74, #71.
+5. #62, #63: the proposer-off and session_refused lines say what is true now. Fixes #62, #63.
+- Touches: ui-src/, ui/ (rebuilt), tests/, scripts/c4_contracts.py; logic/ only for #62/#63 if their text comes from there. Interfaces: none change.
+- Leaves out #72 (parity, needs FUNCTIONAL rules).
+- `deputy compares`: the node detail and a map card at 375 and 1280, dark and light, against the S314 shots.
+Done 2026-12-03 13:00 UTC (deliberation#83, rebase). Digest: raise labels read true (you, proposer session, a person) with no raw provenance; failure lines never say 'Unknown claim'; empty For/Against headings and the leaf divider gone; F-STN-2 contract pins that a raise writes no stance; CI pins attitudes main 094de11b. Builder Codex (rule 3 override), reviewer Claude r1 2/7, deputy check of answers; ~4 h in flight (kit pin drift). Accepted risk AR1.1 (no waiting state when the proposer is enabled late). Polish left: #85.
