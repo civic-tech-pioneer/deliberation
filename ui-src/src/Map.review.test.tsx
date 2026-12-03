@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** Round 1 review regressions for the live map, owned by design/TECHNICAL.md section 6. @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import Map from './Map';
@@ -112,4 +112,19 @@ it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(0);
   } finally { vi.useRealTimers(); }
+});
+
+it.each([
+  ['recorded', 'proposer (recorded demo)', 'Recorded demo replay'],
+  ['caller:page;operation:raise-claim;role-result:a:3', 'proposer (recorded demo)', 'Recorded demo result materialized by Deliberation'],
+  ['caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:s1', 'proposer (agent session)', 'Proposer session result materialized by Deliberation'],
+  ['caller:page;operation:raise-claim', 'you', 'Your own entry'],
+  ['caller:local/deliberation;operation:raise-edge', 'Deliberation (Capability)', 'Deliberation background task'],
+  ['caller:local/other;operation:raise-claim', 'local/other', 'Your own entry'],
+  ['caller:agent:bob;operation:raise-claim', 'agent (bob)', 'Your own entry'],
+])('s309_names_raiser_of_%s', async (source, raiser, provenance) => {
+  const host = mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:${source}` }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe(`Raised by ${raiser}`));
+  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Inspect') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser} · agent:local/deliberation · ${provenance}`));
 });

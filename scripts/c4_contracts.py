@@ -181,10 +181,13 @@ def main():
             'space': demo_space, 'identity': 'local/deliberation', 'name': 'proposer-claim', 'enabled': True,
         })
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
-        partial_raises = page(port, 'attitudes', 'api.current', {
-            'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
-        })
-        assert len([entry for entry in partial_raises if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice']]) == 1, partial_raises
+        def recorded_proposals():
+            rows = page(port, 'attitudes', 'api.history', {
+                'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
+            })
+            return [entry for entry in rows if entry['attitude']['prov']['source'] == 'recorded'
+                    and '/proposer-claim/' in entry['attitude']['voice']]
+        assert len(recorded_proposals()) == 1, recorded_proposals()
         page(port, 'attitudes', 'owner.enable-role', {
             'space': demo_space, 'identity': 'local/deliberation', 'name': 'demo-judge-claim', 'enabled': True,
         })
@@ -207,7 +210,7 @@ def main():
             'space': demo_space, 'kinds': ['local/deliberation#deliberation.raise'], 'subjects': None,
         })
         recorded_raise = require_one(raises, lambda entry: entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'], 'recorded proposal')
-        assert len([entry for entry in raises if entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice']]) == 1, raises
+        assert len(recorded_proposals()) == 1, recorded_proposals()
         for operation, prefix in (('raise-claim', 'claim'), ('raise-edge', 'edge')):
             assert any(entry['subject'].startswith(f'local/deliberation#deliberation.{prefix}:')
                        and entry['prov']['source'].startswith('caller:page;')

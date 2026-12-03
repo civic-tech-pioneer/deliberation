@@ -82,10 +82,12 @@ test('the page and the kit draw only kit colours, never the consent look', () =>
   expect(code(pageCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   expect(code(pageCss)).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab)\(/);
   expect(code(mapCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/);
+  expect(code(mapCss)).not.toMatch(/\bcolor-mix\(|\b(?:white|black|red|green|blue|gray|grey|orange|purple|yellow|pink|cyan|magenta)\b/i);
 });
 
 test('page and map remove motion and the mover ring for reduced motion', () => {
   expect(pageCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*animation-duration:\s*0\.01ms !important;[^}]*transition-duration:\s*0\.01ms !important/);
   expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-node-card, \.map-edge-card \{ animation: none; \}/);
+  expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-credence-fill \{ transition: none; \}/);
   expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-mover \{ box-shadow: none; \}/);
 });

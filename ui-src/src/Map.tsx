@@ -30,9 +30,14 @@ const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (entry.kind.endsWith('deliberation.raise')) {
-    if (source === 'recorded' || source.includes(';role-result:')) return 'proposer (recorded demo)';
-    if (source.startsWith('caller:page;')) return 'you';
-    if (entry.author === 'self') return 'Deliberation (Capability)';
+    const roleResult = source.match(/(?:^|;)role-result:([^;]+)/)?.[1];
+    if (source === 'recorded' || (roleResult && !/%3Bsession:/i.test(roleResult))) return 'proposer (recorded demo)';
+    if (roleResult) return 'proposer (agent session)';
+    const caller = source.match(/^caller:([^;]+);/)?.[1];
+    if (caller === 'page') return 'you';
+    if (caller === 'local/deliberation') return 'Deliberation (Capability)';
+    if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
+    if (caller) return caller;
   }
   if (source.startsWith('judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
@@ -45,7 +50,7 @@ const judgeLabel = (entry: Entry, space: string) => {
 const provenanceLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded') return 'Recorded demo replay';
-  if (entry.kind.endsWith('deliberation.raise') && source.includes(';role-result:')) return 'Recorded demo result materialized by Deliberation';
+  if (entry.kind.endsWith('deliberation.raise') && source.includes(';role-result:')) return /%3Bsession:/i.test(source) ? 'Proposer session result materialized by Deliberation' : 'Recorded demo result materialized by Deliberation';
   if (source.startsWith('judge:jev;')) return 'Jev judged for a participant';
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
   if (source === 'self') return 'Your own entry';
@@ -105,6 +110,7 @@ export default function Map(props: { space: string; question: string; state?: st
       const previous = new globalThis.Map(nodes.map(node => [node.id, node.credence]));
       const moved = map.nodes.filter(node => previous.has(node.id) && Math.abs(node.credence - previous.get(node.id)!) >= 100).map(node => node.id);
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux);
+      if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
       if (moved.length) { setMovers(moved); clearTimeout(moverTimer); moverTimer = setTimeout(() => setMovers([]), 4000); }
@@ -138,15 +144,16 @@ export default function Map(props: { space: string; question: string; state?: st
   const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer is off for this space. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   const raisers = (id: string) => summaries()[id]?.entries.filter(entry => entry.kind.endsWith('deliberation.raise')) ?? [];
-  const liveNodes = () => {
-    const byId = new globalThis.Map(nodes.map(node => [node.id, node]));
+  const liveNodes = (rows: Node[] = nodes) => {
+    const byId = new globalThis.Map(rows.map(node => [node.id, node]));
     const sourceExists = (node: Node, seen = new Set<string>()): boolean => {
       if (node.kind !== 'edge') return true;
       if (!node.source || seen.has(node.id)) return false;
       const source = byId.get(node.source);
-      return source !== undefined && sourceExists(source, new Set([...seen, node.id]));
+      const target = node.target ? byId.get(node.target) : undefined;
+      return source !== undefined && target !== undefined && sourceExists(source, new Set([...seen, node.id])) && sourceExists(target, new Set([...seen, node.id]));
     };
-    return nodes.filter(node => sourceExists(node));
+    return rows.filter(node => sourceExists(node));
   };
   const weight = (edge: Node) => summaries()[edge.target ?? '']?.arguments.find(argument => argument.edge === edge.id)?.weight ?? (edge.credence * nodes.find(node => node.id === edge.source)!.credence / 1_000_000);
   const argumentsFor = (id: string, polarity: Polarity) => liveNodes().filter(node => node.kind === 'edge' && node.target === id && node.polarity === polarity).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id));
@@ -176,8 +183,8 @@ export default function Map(props: { space: string; question: string; state?: st
       <strong>{percent(node.credence)}</strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
       <div class="map-arguments">{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div>
     </article>}</For></section>
-    <section class="map-worklist" aria-label="Worklist"><h3>Worklist</h3><ul><For each={workItems()}>{item => <li><strong>{present(item.node)}</strong> · {item.kind === 'crux' ? 'Crux' : item.kind === 'stance' ? 'Needs a stance' : item.kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression'}<p>{item.detail}</p><Show when={item.kind === 'confirm'} fallback={<button class="secondary" onClick={() => void inspect(item.node)}>Take item</button>}><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></Show></li>}</For></ul></section>
-    <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes()}>{crux => <li><button class="map-link" onClick={() => void inspect(crux.node)}>{present(crux.node)}</button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
+    <section class="map-worklist" aria-label="Worklist"><h3>Worklist</h3><ul><For each={workItems().filter(item => liveNodes().some(node => node.id === item.node))}>{item => <li><strong>{present(item.node)}</strong> · {item.kind === 'crux' ? 'Crux' : item.kind === 'stance' ? 'Needs a stance' : item.kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression'}<p>{item.detail}</p><Show when={item.kind === 'confirm'} fallback={<button class="secondary" onClick={() => void inspect(item.node)}>Take item</button>}><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></Show></li>}</For></ul></section>
+    <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link" onClick={() => void inspect(crux.node)}>{present(crux.node)}</button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
     <Show when={detail()}>{value => <section class="map-detail" aria-label="Node detail"><h3>Inside {present(value().id)}</h3><p>Base {percent(value().base)} · Credence {percent(value().credence)} · {value().settled ? 'Settled' : 'Still changing'} · {value().semantics}</p><p>Current entries only. Earlier attitudes are not available here.</p>
       <Show when={hasRecordedAndLiveJudge(value().entries, props.space)}><p>Recorded demo and live judge assessments are separate current entries.</p></Show>
       <ul class="map-attitude-values"><For each={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise'))}>{entry => <li><VoiceMark voice={entry.voice} /> {judgeLabel(entry, props.space)}: {percent(entry['per-mille'])} · {entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'} · {entry.basis} · {entry.state}
