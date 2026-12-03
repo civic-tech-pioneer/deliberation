@@ -149,3 +149,13 @@ Sketched 2026-12-03 11:08 UTC by Deputy Paper. Upkeep slice (exempt from the siz
 - Leaves out #72 (parity, needs FUNCTIONAL rules).
 - `deputy compares`: the node detail and a map card at 375 and 1280, dark and light, against the S314 shots.
 Done 2026-12-03 13:00 UTC (deliberation#83, rebase). Digest: raise labels read true (you, proposer session, a person) with no raw provenance; failure lines never say 'Unknown claim'; empty For/Against headings and the leaf divider gone; F-STN-2 contract pins that a raise writes no stance; CI pins attitudes main 094de11b. Builder Codex (rule 3 override), reviewer Claude r1 2/7, deputy check of answers; ~4 h in flight (kit pin drift). Accepted risk AR1.1 (no waiting state when the proposer is enabled late). Polish left: #85.
+
+### S320 deliberation upkeep: every design/FUNCTIONAL id pinned or reported, Crux badge and edge wording (upkeep lane)
+Sketched 2026-12-03 13:05 UTC by Deputy Rock. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 94% until 00:00 UTC), reviewer Claude. Issues: #84 (core), #85 (polish).
+1. #84: each id #84 lists is named by a test beside the assertion that checks it (F-CRD-7, F-CRD-8, F-DEL-4, F-DEL-5, F-EXP-3 to 7, F-EXP-9, F-JDG-1, F-JDG-4, F-MAP-3, F-MAP-4, F-PAG-4, F-PAG-5, F-ROL-1, F-SHW-D4 to D7, F-STN-1, F-STN-3, F-TRN-1 to 6, F-USE-1, F-USE-4, F-WLS-1, F-WLS-2, and the claimed F-CRD-5, F-EXP-1, F-PAG-6); each one with no behaviour behind it is listed in the PR body with why, not built (the deputy places it). The partial pins S316 left (F-CRD-1, F-CRD-4, F-EXP-8, F-MAP-5, F-ROL-2, F-JDG-3, F-SHW-D2) are tightened or listed the same way. Fixes #84.
+2. #85: at 375 px the Crux badge reads "Crux" on one line; an argument line in the node detail names its link once (no "X supports R via X supports R"); an edge-on-edge target reads as the link it disputes, not as its source claim. Fixes #85.
+- Touches: tests/, scripts/c4_contracts.py, logic/ tests, ui-src/ (Map.tsx, tests), ui/ (rebuilt). Interfaces: none change.
+- Leaves out: #72 and #25 to #34 (parity, needs FUNCTIONAL rules or their own slice).
+- `deputy compares` a leaf card and the node detail at 375 and 1280 against the S316 shots.
+
+Done 2026-12-03 (PR #87, b7bca232): F-CRD-8 and F-PAG-4 pinned, S316's partial ids marked (part) with what is missing, the Crux badge on one line, and an edge-on-edge target that reads as the link it disputes. Builder Codex, reviewer Claude, 1 round (3/4) + deputy check and compare. #85 is done; #84 stays open for the ids still unbuilt; polish #88. About 3 h in flight, of which about 1.5 h was an unsent answer brief.

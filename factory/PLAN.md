@@ -6,14 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S320 deliberation upkeep: every design/FUNCTIONAL id pinned or reported, Crux badge and edge wording (upkeep lane)
-Sketched 2026-12-03 13:05 UTC by Deputy Rock. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 94% until 00:00 UTC), reviewer Claude. Issues: #84 (core), #85 (polish).
-1. #84: each id #84 lists is named by a test beside the assertion that checks it (F-CRD-7, F-CRD-8, F-DEL-4, F-DEL-5, F-EXP-3 to 7, F-EXP-9, F-JDG-1, F-JDG-4, F-MAP-3, F-MAP-4, F-PAG-4, F-PAG-5, F-ROL-1, F-SHW-D4 to D7, F-STN-1, F-STN-3, F-TRN-1 to 6, F-USE-1, F-USE-4, F-WLS-1, F-WLS-2, and the claimed F-CRD-5, F-EXP-1, F-PAG-6); each one with no behaviour behind it is listed in the PR body with why, not built (the deputy places it). The partial pins S316 left (F-CRD-1, F-CRD-4, F-EXP-8, F-MAP-5, F-ROL-2, F-JDG-3, F-SHW-D2) are tightened or listed the same way. Fixes #84.
-2. #85: at 375 px the Crux badge reads "Crux" on one line; an argument line in the node detail names its link once (no "X supports R via X supports R"); an edge-on-edge target reads as the link it disputes, not as its source claim. Fixes #85.
-- Touches: tests/, scripts/c4_contracts.py, logic/ tests, ui-src/ (Map.tsx, tests), ui/ (rebuilt). Interfaces: none change.
-- Leaves out: #72 and #25 to #34 (parity, needs FUNCTIONAL rules or their own slice).
-- `deputy compares` a leaf card and the node detail at 375 and 1280 against the S316 shots.
-
 ## Done
 
 ## Deputy decisions
