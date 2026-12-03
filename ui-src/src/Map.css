@@ -2,8 +2,19 @@
 .live-map { margin-block: 2rem; }
 .live-map .map-answers article { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem; margin-block: 1rem; }
 .map-answer-value { margin-left: auto; font: 600 clamp(2.5rem, 9vw, 4rem)/1 var(--kit-font-heading); color: var(--kit-accent); }
-.map-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.map-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
 .map-grid article { margin-block: 1rem; }
+.map-arguments, .map-replies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.map-arguments { margin-top: 1rem; border-top: 1px solid var(--kit-border); }
+.map-replies { margin-left: .75rem; border-left: 2px solid var(--kit-border); padding-left: .75rem; }
+.map-argument-side { min-width: 0; }
+.map-argument-side h5 { margin: .7rem 0 .2rem; color: var(--kit-muted); }
+.map-raisers { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .4rem; font-size: .82rem; color: var(--kit-muted); }
+.map-raisers span { display: inline-flex; gap: .35rem; align-items: center; }
+.map-raisers .kit-voice-mark { margin-top: 0; }
+.map-node-card, .map-edge-card { animation: map-arrive 350ms ease-out both; }
+.map-mover { box-shadow: 0 0 0 2px var(--kit-accent); }
+@keyframes map-arrive { from { opacity: .5; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .map-card-heading { display: flex; justify-content: space-between; gap: .5rem; }
 .map-crux-mark { align-self: start; padding: .2rem .5rem; border-radius: 999px; background: var(--kit-accent); color: var(--kit-surface); font-size: .75rem; font-weight: 600; }
 .map-credence-track { height: .7rem; width: 100%; margin: .9rem 0 .4rem; overflow: hidden; border-radius: 999px; background: var(--kit-border); }
@@ -17,9 +28,11 @@
 .live-map ol { padding-left: 1.5rem; }
 .live-map ol li { display: flex; flex-wrap: wrap; gap: .5rem; }
 .map-detail { border-top: 1px solid var(--kit-border); padding-top: 1rem; }
+.map-attitude-values li, .map-raiser-values li { display: flex; align-items: center; gap: .35rem; }
+.map-worklist { margin-block: 1rem; padding: 1rem; border: 1px solid var(--kit-border); border-radius: var(--kit-r); }
 .map-participate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .map-participate h3 { grid-column: 1 / -1; }
 .map-participate form { min-width: 0; padding: 1rem; border: 1px solid var(--kit-border); border-radius: 14px; }
 .map-participate label, .map-participate input, .map-participate select { display: block; width: 100%; margin-block: .4rem; }
-@media (max-width: 780px) { .map-grid, .map-participate { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } }
+@media (max-width: 780px) { .map-arguments, .map-replies, .map-participate { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } }

@@ -27,6 +27,49 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
   expect(calls).toContain('api.inspect');
 });
 
+it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', async () => {
+  const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
+  const a = { ...root, id: 'a', text: 'Shade', credence: 800 };
+  const b = { ...root, id: 'b', text: 'Cost', credence: 600 };
+  const e1 = { ...root, id: 'e1', text: 'support', kind: 'edge', source: 'a', target: 'r', polarity: 'support' };
+  const e2 = { ...root, id: 'e2', text: 'support', kind: 'edge', source: 'b', target: 'r', polarity: 'support' };
+  const e3 = { ...root, id: 'e3', text: 'attack', kind: 'edge', source: 'b', target: 'e1', polarity: 'attack' };
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, a, b, e1, e2, e3] } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }], arguments: args.node === 'r' ? [{ edge: 'e1', source: 'a', polarity: 'support', weight: .8 }, { edge: 'e2', source: 'b', polarity: 'support', weight: .3 }] : [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-edge-card').length).toBe(3));
+  const card = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes('Plant trees'))!;
+  expect(Array.from(card.querySelectorAll('.map-arguments > .map-support > .map-edge-card')).map(node => node.querySelector('.map-connector')?.textContent)).toEqual(['ShadesupportsPlant trees', 'CostsupportsPlant trees']);
+  expect(card.querySelector('.map-edge-card .map-replies .map-attack')?.textContent).toContain('Costargues againstShade supports Plant trees');
+  expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
+});
+
+it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
+  const calls: { name: string; args: any }[] = [];
+  const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    calls.push({ name, args });
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
+    if (name === 'api.worklist') return { ok: [{ kind: 'stance', node: 'r', priority: .5, detail: 'No current stance' }, { kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm this draft' }] };
+    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }, { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:self' }], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance'));
+  expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance');
+  expect(host.querySelector('.map-worklist a')?.getAttribute('href')).toContain('space=demo#drafts');
+  (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('65.0%'));
+  expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract my raise') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
+});
+
 it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
   const rawId = `deliberation.claim:${'a'.repeat(64)}`;
   window.watane = { call: vi.fn(async name => {
