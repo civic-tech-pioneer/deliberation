@@ -8,6 +8,7 @@ mod answer;
 pub mod attitudes_agg;
 mod credence;
 mod crux;
+mod demo;
 mod identity;
 mod jobs;
 mod judge;
@@ -150,6 +151,9 @@ impl Guest for Mod {
     }
     fn demo_item(space: String, node: String) -> Result<String, String> {
         open::demo_item(&space, &node)
+    }
+    fn run_demo(space: String) -> Result<String, String> {
+        demo::run(&space)
     }
     fn claim_id(text: String) -> String {
         format!("deliberation.claim:{}", identity::claim_key(&text))

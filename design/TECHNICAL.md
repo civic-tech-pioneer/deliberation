@@ -180,6 +180,7 @@ stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mod
 retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
 claim-id: func(text: string) -> string;
 demo-item: func(space: string, node: string) -> result<string, string>;
+run-demo: func(space: string) -> result<string, string>;
 ```
 
 `claim-id(text)` derives the shared claim key only. A position also needs its
@@ -199,7 +200,8 @@ A `lens` names `voices` (people, agents, both), `basis` (opinion, assessment,
 both), and dropped authors or voices. `map-view` names each claim and edge,
 with an edge's source, target and polarity, per-mille credence and settled
 flag. `node-detail` includes the base, arguments with weights and current
-C1 stances and impressions with author, voice, basis, state and provenance.
+C1 raises, stances and impressions with author, voice, basis, state and provenance.
+Raises are for VoiceMark attribution and retraction controls, not percentages.
 **Known limit:** C1 has no history read (attitudes#29); `inspect` returns
 current entries only, and the page says so. `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
@@ -265,10 +267,17 @@ question subject, that question can remain without governance; a later open
 returns the existing id. The owner must resolve the declaration failure
 before retrying through a fresh question.
 
-`demo-item` exposes a C4-owned claim's physical C1 ID so the owner can
-select it for recorded replay in a demo space; the owner still marks and
-replays there. A recorded proposer result is materialized into a raised
-claim and edge by C4 on the next timer tick.
+`demo-item` remains available for an owner to inspect a C4-owned claim's
+physical C1 ID. **D-S309 (Deputy, 2026-12-03):** `run-demo(space)` starts the
+shipped question from the page or another C4 caller. It creates its subjects
+without live attitudes, declares the proposer and demo judge roles, then
+replays their shipped answers through C1 `api.replay` as deliberation. After
+both recorded results exist, it materializes the proposal and opens the live
+map. A retry reuses the question and skips recorded answers already present;
+it never replays over a live attitude. C1's replay gate is unchanged.
+**Known limit S309.1:** first use still needs Attitudes grants and enabled
+roles for this demo space. A refusal names the needed action there. This
+replaces the S269 owner-page cassette handoff as the page's demo path.
 
 The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
 semantics catalog calls; their later addition is compatible. Needs: N1 C1
@@ -293,9 +302,7 @@ it claims (F-APP-5).
   **Known limit A1.1:** the shared kit shows a question's subject ID behind the
   "Question subject ID" disclosure in the management list. It can be copied into the approved subject
   field; it is not an issue or refusal.
-- **Demo seed.** The page opens a question only in the dedicated `demo` space and shows its C1 claim item ID. `ui-src/public/demo/cassette.json` and `judge.json` carry recorded proposer and judge answers for that space. The owner marks the space as demo and replays each file against the claim item in Attitudes, which stamps recorded provenance. The page then shows the live map, answer and cruxes; a confirmed stance can move the answer. The owner page accepts one role/item cassette per replay; own-page replay and a combined script wait on the human's Attitudes demo
-  handoff decision (attitudes#31), under the deputy's interim demo ruling
-  (F-PAG-6, F-SHW-1).
+- **Demo seed.** The page calls `run-demo` once to open the shipped shade-tree question in the dedicated `demo` space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its live map. The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1 (F-PAG-6, F-SHW-1).
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.

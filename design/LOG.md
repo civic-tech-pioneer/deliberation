@@ -1,5 +1,15 @@
 # Design change log
 
+## 2026-12-03: D-S309 capability-owned demo replay
+
+Deputy answer to BLOCKED S309: "option A. Add api.run-demo(space) to wit/deliberation.wit, implemented through C1 api.replay with deliberation's own enabled, declared role, into a demo space that holds no live attitude."
+
+Deputy: "First-use grants and roles stay a known limit."
+
+- TECHNICAL 5 adds `run-demo` (D-S309, said), realising F-PAG-6 and F-SHW-1.
+- TECHNICAL 6 replaces the owner-page cassette handoff with capability replay.
+- Known limit S309.1 records first-use grants and role enablement in Attitudes.
+
 ## 2026-12-02: record judge retry and event limits
 
 S277 issue #13 records the accepted S269 review risks in TECHNICAL 5–6: capped judge rows are not retried on a later grant, and `changed` handlers do not inspect `from` or `interface`.

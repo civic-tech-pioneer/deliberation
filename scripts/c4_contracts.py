@@ -165,27 +165,22 @@ def main():
             **shared, 'lens': {'voices': 'people', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
         assert person == after, person
-        # Owner replay in the dedicated demo space must become a live argument and assessment.
+        # S309: the capability seeds and replays its own cassette before live writes.
         demo_space = 'demo'
-        demo_args = {'space': demo_space, 'subject': None,
-                     'question': 'Should our street plant shade trees?', 'positions': []}
         demo_row = page(port, 'attitudes', 'owner.access', {'space': demo_space})
         page(port, 'attitudes', 'owner.approve', {
             'space': demo_space, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
-        demo_question = page(port, 'deliberation', 'api.open', demo_args)
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
+        for role in ('proposer-claim', 'demo-judge-claim'):
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': demo_space, 'identity': 'local/deliberation', 'name': role, 'enabled': True,
+            })
+        demo_question = page(port, 'deliberation', 'api.run-demo', {'space': demo_space})
+        assert page(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == demo_question
         demo_record = require_one(page(port, 'deliberation', 'api.list', {'space': demo_space}), lambda x: x['id'] == demo_question, 'demo question')
         demo_root = demo_record['roots'][0]
-        item = page(port, 'deliberation', 'api.demo-item', {'space': demo_space, 'node': demo_root})
-        page(port, 'attitudes', 'owner.demo-space', {'space': demo_space, 'enabled': True})
-        for file in ('cassette.json', 'judge.json'):
-            cassette = json.loads((ROOT / 'ui-src/public/demo' / file).read_text())
-            assert cassette['space'] == demo_space
-            page(port, 'attitudes', 'owner.replay', {
-                'space': demo_space, 'identity': cassette['identity'], 'name': cassette['role'],
-                'item': item, 'value': cassette['answer'],
-            })
         demo_shared = {'space': demo_space, 'question': demo_question, 'lens': lens}
         for _ in range(10):
             demo_map = page(port, 'deliberation', 'api.map', demo_shared)
@@ -203,7 +198,7 @@ def main():
         recorded_raise = require_one(raises, lambda entry: entry['prov']['source'] == 'recorded' and '/proposer-claim/' in entry['voice'], 'recorded proposal')
         for operation, prefix in (('raise-claim', 'claim'), ('raise-edge', 'edge')):
             assert any(entry['subject'].startswith(f'local/deliberation#deliberation.{prefix}:')
-                       and entry['prov']['source'].startswith('caller:local/deliberation;')
+                       and entry['prov']['source'].startswith('caller:page;')
                        and f'operation:{operation};role-result:{recorded_raise["id"]}' in entry['prov']['source']
                        for entry in raises), raises
         detail = page(port, 'deliberation', 'api.inspect', {'space': demo_space, 'node': demo_root, 'lens': lens})

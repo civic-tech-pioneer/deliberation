@@ -35,6 +35,10 @@ interface api {
     seq: u64,
     state: string,
   }
+  record history-entry {
+    attitude: attitude,
+    status: string,
+  }
   record claim-record {
     worklist: string,
     item: string,
@@ -56,6 +60,8 @@ interface api {
   roles: func(space: string) -> result<list<role-record>, string>;
   run-role: func(space: string, name: string, item: string, ttl: u64) -> result<string, string>;
   complete-role: func(space: string, name: string, item: string) -> result<string, string>;
+  relay-role: func(space: string, name: string, item: string, value: list<u8>, request: string) -> result<string, string>;
+  replay: func(space: string, name: string, item: string, value: list<u8>) -> result<string, string>;
   declare: func(reads: list<string>, writes: list<string>) -> result<_, string>;
   subject: func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
   get: func(id: string) -> result<option<subject-record>, string>;
@@ -63,6 +69,7 @@ interface api {
   draft: func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
   retract: func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
   current: func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<attitude>, string>;
+  history: func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<history-entry>, string>;
   drafts: func(space: string) -> result<list<attitude>, string>;
   claim: func(space: string, worklist: string, item: string, ttl: u64) -> result<_, string>;
   claims: func(space: string) -> result<list<claim-record>, string>;
