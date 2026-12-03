@@ -82,7 +82,7 @@ test('the page and the kit draw only kit colours, never the consent look', () =>
   expect(code(pageCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   expect(code(pageCss)).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab)\(/);
   expect(code(mapCss)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/);
-  expect(code(mapCss)).not.toMatch(/\bcolor-mix\(|\b(?:white|black|red|green|blue|gray|grey|orange|purple|yellow|pink|cyan|magenta)\b/i);
+  expect(code(mapCss)).not.toMatch(/\bcolor-mix\(|\b(?:white(?!-space)|black|red|green|blue|gray|grey|orange|purple|yellow|pink|cyan|magenta)\b/i);
 });
 
 test('page and map remove motion and the mover ring for reduced motion', () => {

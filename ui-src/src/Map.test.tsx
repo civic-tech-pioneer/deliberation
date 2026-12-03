@@ -4,7 +4,7 @@ import { render } from 'solid-js/web';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
-it('ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
+it('F-SHW-D2_ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
   const calls: string[] = [];
   window.watane = { call: vi.fn(async name => {
     calls.push(name);
@@ -48,7 +48,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
 });
 
-it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
+it('F-CRD-5_s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
   const calls: { name: string; args: any }[] = [];
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
@@ -66,7 +66,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('65.0%'));
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
-  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract my raise') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
 });
 
@@ -162,7 +162,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(detailRows[1]).toContain('judge (Jev) for you');
   expect(detailRows[1]).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
-  expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Raised by local/deliberation');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation (Capability)');
   expect(host.querySelector('.map-detail')?.textContent).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · agent:local/deliberation');

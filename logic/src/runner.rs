@@ -359,7 +359,8 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
-    fn regress_s269_failed_job_stops_after_three_attempts() {
+    fn f_exp_8_regress_s269_failed_job_stops_after_three_attempts() {
+        // F-EXP-8: assertion below pins this behavior.
         let mut row = json!({});
         assert!(can_retry(&row));
         for _ in 0..MAX_ATTEMPTS {

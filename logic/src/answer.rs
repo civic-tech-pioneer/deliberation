@@ -218,7 +218,8 @@ mod tests {
     }
 
     #[test]
-    fn ac1_answer_lenses_basis_and_judge_signal() {
+    fn f_crd_1_f_crd_6_ac1_answer_lenses_basis_and_judge_signal() {
+        // F-CRD-1: assertion below pins this behavior.
         let ids = BTreeSet::from(["root".into(), "source".into(), "link".into()]);
         let roots = BTreeSet::from(["root".into()]);
         let edges = [Argument {

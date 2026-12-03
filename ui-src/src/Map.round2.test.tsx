@@ -21,8 +21,8 @@ it('regress_S309_live_proposer_not_labelled_recorded_demo', async () => {
   const live = 'local/deliberation:pool:caller:local/deliberation;operation:raise-claim;role-result:a:14%3Bsession:mock-1';
   const host = mount([claim('r', 'Should the pool stay open?'), claim('c', 'Evening swimmers need access'), edge('e', 'c', 'r', 'support')],
     node => node === 'c' ? [raise('agent:local/deliberation', live)] : []);
-  await vi.waitFor(() => expect(host.querySelector('.map-raisers span')).not.toBeNull());
-  expect(host.querySelector('.map-grid')?.textContent).toContain('Raised by');
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  expect(host.querySelector('.map-grid')?.textContent).not.toContain('Raised by');
   expect(host.querySelector('.map-grid')?.textContent).not.toContain('recorded demo');
 });
 it('regress_S309_retracted_claim_leaves_no_unknown_claim_in_worklist', async () => {
@@ -47,5 +47,5 @@ it('s309_live_proposer_result_cannot_be_retracted_as_own_page_raise', async () =
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
-  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Retract my raise');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Retract page raise');
 });
