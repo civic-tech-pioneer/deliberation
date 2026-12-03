@@ -6,17 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S316 deliberation upkeep: node detail and map polish, label and contract pins (upkeep lane)
-Sketched 2026-12-03 11:08 UTC by Deputy Paper. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 93% until 00:00 UTC), reviewer Claude. Issues: #78, #80 (core), #76, #77, #79, #81, #74, #71, #62, #63 (polish).
-1. #78, #80: the F-STN-2 contract fails if a raise writes a stance; each partial pin #80 names is tightened or its gap stated in the PR body. Fixes #78, #80.
-2. #76, #77: judgeLabel has no dead branch, and a test pins each label rule that stays, including "Drafted from this page" and "From this page". Fixes #76, #77.
-3. #79, #81: no raw provenance in the node detail, and a raise row names its caller once; at 375 its marker and text align like the other rows. Fixes #79, #81.
-4. #74, #71: a card with no arguments shows no empty For/Against headings; an edge-on-edge target reads as a short phrase; a retracted node shows no "Unknown claim" and the proposer has a waiting state (#71 P3.3). Fixes #74, #71.
-5. #62, #63: the proposer-off and session_refused lines say what is true now. Fixes #62, #63.
-- Touches: ui-src/, ui/ (rebuilt), tests/, scripts/c4_contracts.py; logic/ only for #62/#63 if their text comes from there. Interfaces: none change.
-- Leaves out #72 (parity, needs FUNCTIONAL rules).
-- `deputy compares`: the node detail and a map card at 375 and 1280, dark and light, against the S314 shots.
-
 ## Done
 
 ## Deputy decisions
