@@ -164,7 +164,7 @@ it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async (
 it('s316_ac1_leaf_card_has_no_empty_argument_headings', async () => {
   const host = mount([]);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
-  expect(host.querySelector('.map-node-card .map-arguments h5')).toBeNull();
+  expect(host.querySelector('.map-node-card .map-arguments')).toBeNull();
   expect(host.querySelector('[role=status]')?.textContent).toContain('proposer may be preparing');
 });
 
@@ -180,4 +180,21 @@ it('f1_2_failure_on_edge_with_retracted_source_is_not_unknown_claim', async () =
   const host = mount([], [root, edge], 'exploring', [{ kind: 'failure', node: 'e', priority: 0, detail: 'judge not available [e]' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
   expect(host.querySelector('.map-failures')?.textContent).not.toContain('Unknown claim');
+});
+
+it('p1_4_exploring_proposer_off_line_is_historical', async () => {
+  const host = mount([], [root], 'exploring', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer skipped: role_disabled' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
+  expect(host.querySelector('.map-failures li')?.textContent).toBe('The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.');
+});
+
+it.each([
+  ['argument exists', [root, { ...root, id: 'e', kind: 'edge', source: 'r', target: 'r', polarity: 'support' }], 'exploring', []],
+  ['paused', [root], 'paused', []],
+  ['empty', [], 'exploring', []],
+  ['failure', [root], 'exploring', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer skipped: role_disabled' }]],
+] as const)('p1_4_waiting_line_hidden_when_%s', async (_label, nodes, state, failures) => {
+  const host = mount([], [...nodes], state, [...failures]);
+  await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.map', expect.anything()));
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')).toBeNull());
 });

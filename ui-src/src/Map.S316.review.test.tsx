@@ -19,6 +19,8 @@ it.each([
   ['agent:local/deliberation', 'session:s1', 'Raised by proposer (agent session)'],
   ['agent:local/deliberation', 'operation:raise-claim', 'Raised by Deliberation (Capability)'],
   ['person:x', 'session:s1', 'Raised by x'],
+  ['agent:local/deliberation', 'caller:agent:bob;operation:raise-claim', 'Raised by agent (bob)'],
+  ['agent:local/deliberation', 'caller:alice;operation:raise-claim', 'Raised by alice'],
 ])('f1_1_raise_label_%s_%s', async (voice, source, expected) => {
   const host = mount([raise(voice, source)]);
   await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe(expected));
