@@ -4,6 +4,26 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S309: the deliberation page at parity with the design comparison (builder codex)
+
+Sketched 2026-12-03 06:25 UTC by Deputy Rock. Parity lane: the collective-stack stories ST1 to ST4 and ST6 are done, and ST5, ST7 and later wait on the human. Builder codex (rule 3: S307 codex, S308 claude), reviewer claude. Precedents: rating S291, ranking S301. spec-check was not rerun: the design last changed in S303 r2 (4f62d36), whose review read it against the code, and this slice adds no rule. It builds rules already written: F-SHW-D1, F-CRD-5, F-PAG-5, F-PAG-6, and attitudes F-SHW-1 to F-SHW-8.
+
+Story: Bo opens a question in dark mode on his phone. He starts it with one click, and watches the map grow. Each new argument lands with a short motion, pros and cons stand apart under their claim, ranked by weight, and he sees who raised each node. He opens a node to see every stance and impression on it as a number. He takes the next item from the worklist on the page, and he clears his stance or retracts a node he raised. From the feature-by-feature comparison with ComputeNet's agora and deliberate demos (2026-12-02): issues #25 to #31 and #33.
+
+Outcomes (a user-sim checks each on the real programs: deliberation, attitudes, the agentic-harness mock and the C8 judge fake):
+1. The page follows the system theme. The kit copy matches attitudes main (Drift, light and dark), the page's CSS uses only `--kit-*` tokens, both schemes pass the kit's contrast test, and nothing moves under reduced motion (#25).
+2. Each claim shows its support and attack arguments apart, ranked by weight, with replies nested in place. A new node lands with a short motion, a large mover stays marked for a while, and each node shows who raised it with `VoiceMark`, not by colour alone (#29, #30, #31; F-SHW-D1).
+3. A node's detail lists every stance and impression on it as a percentage, naming nodes by their text, not their id (#26). A person can set or clear their stance with a slider there, and retract a node they raised (#27).
+4. The worklist is on the page. Cruxes without the person's stance, claims without stances and unconfirmed drafts are always visible, each with an action that does it (#28).
+5. One click on the page starts a demo question in a demo space, replayed through attitudes P15 (the capability replays its own cassette), and shows the live map with no trip to the Attitudes page and no ids to copy (#33). The proposer-off and session-refused lines read true (#62, #63).
+
+Touches: deliberation only: `ui-src/` (and its kit copy), `ui/` (rebuilt), `logic/` only as far as #33's replay call needs, `tests/`, the design/TECHNICAL lines that record these parts as missing, and `factory/tasks/`. Interfaces: creates or changes none. `wit/deliberation.wit` stays as it is (`retract` already exists), and C1 and C8 are unchanged. No other deliberation slice is in flight.
+Constraints:
+- Leaves out #32 (step 2: sway on any node, the exploration queue, the stop reason) and #34 (needs FUNCTIONAL rules first).
+- Deputy decision: the one-click demo is in scope now. S269 scoped it to the cassette because P15 was missing. P15 is done (S278, attitudes#41), and rating and ranking run theirs from their own page the same way.
+- The judge stays the C8 fake. Real Jev is only a Mac probe with the human.
+- `deputy compares`: the map, the node detail and the worklist, light and dark, at 1280 and 375 px, against the agora and deliberate demos (screenshots on the PR). Mac-only: none.
+
 ## Sketched
 
 ## Done
