@@ -78,5 +78,21 @@ mod tests {
         assert_eq!(value["polarity"], "support");
         assert_eq!(value["text"], "Shade trees can cool the walking route.");
         assert_eq!(JUDGE, &[32, 3]);
+        let cassette: Value =
+            serde_json::from_str(include_str!("../../ui-src/public/demo/cassette.json"))
+                .expect("valid cassette");
+        let judge: Value =
+            serde_json::from_str(include_str!("../../ui-src/public/demo/judge.json"))
+                .expect("valid judge cassette");
+        let bytes = |item: &Value| -> Vec<u8> {
+            item["answer"]
+                .as_array()
+                .expect("answer bytes")
+                .iter()
+                .map(|byte| byte.as_u64().expect("byte") as u8)
+                .collect()
+        };
+        assert_eq!(bytes(&cassette), PROPOSAL);
+        assert_eq!(bytes(&judge), JUDGE);
     }
 }

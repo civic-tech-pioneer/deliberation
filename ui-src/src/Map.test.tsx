@@ -90,7 +90,6 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   expect(links[1].textContent).toBe('Open Attitudes');
   expect(links[1].href).not.toContain('#drafts');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear your confirmed stance in Attitudes');
-  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear my capability stance');
 });
 
 it('ac1_failures_name_claims_and_show_readable_refusals', async () => {

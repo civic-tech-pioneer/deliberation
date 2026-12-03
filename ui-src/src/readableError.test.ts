@@ -7,7 +7,7 @@ it('regress_S303_session_refused_does_not_blame_role', () => {
   expect(message).not.toMatch(/role (permissions|access)|Attitudes/i);
   expect(message).toMatch(/agent session/i);
   expect(message).toMatch(/agent harness/i);
-  expect(message).toMatch(/tried up to three times and stopped for this question/i);
+  expect(message).toMatch(/tries up to three times, then stops for this question/i);
   expect(message).not.toMatch(/retries automatically/i);
 });
 

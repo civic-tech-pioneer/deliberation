@@ -44,3 +44,72 @@ it.each(['stopped', 'archived'])('regress_S309_%s_proposer_off_line_does_not_cla
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
   expect(host.querySelector('.map-failures')?.textContent).not.toMatch(/The proposer is off for this space/);
 });
+
+it('s309_orders_arguments_by_inspected_weight_and_shows_each_claim_raiser', async () => {
+  const a = { ...root, id: 'a', text: 'Low weight', credence: 900 };
+  const b = { ...root, id: 'b', text: 'High weight', credence: 300 };
+  const ea = { ...root, id: 'ea', kind: 'edge', source: 'a', target: 'r', polarity: 'support', credence: 900 };
+  const eb = { ...root, id: 'eb', kind: 'edge', source: 'b', target: 'r', polarity: 'support', credence: 300 };
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, a, b, ea, eb] } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: args.node, voice: `person:${args.node}`, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:caller:${args.node};operation:raise-claim` }], arguments: args.node === 'r' ? [{ edge: 'ea', source: 'a', polarity: 'support', weight: .1 }, { edge: 'eb', source: 'b', polarity: 'support', weight: .8 }] : [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card > .map-raisers').length).toBe(3));
+  const cards = Array.from(host.querySelectorAll('.map-node-card'));
+  expect(cards.map(card => card.querySelector(':scope > .map-raisers')?.textContent?.trim())).toEqual(['Raised by r', 'Raised by a', 'Raised by b']);
+  await vi.waitFor(() => expect(Array.from(cards[0].querySelectorAll('.map-arguments > .map-support > .map-edge-card small')).map(x => x.textContent)).toEqual(['For · Weight 0.80', 'For · Weight 0.10']));
+});
+
+it('s309_detail_sends_slider_value_and_retracts_only_own_node', async () => {
+  const entries = [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }];
+  const host = mount(entries, [root], 'exploring', [{ kind: 'crux', node: 'r', priority: .8, detail: 'High value of information' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Crux'));
+  expect(host.querySelector('.map-worklist button')?.textContent).toBe('Take item');
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull());
+  const slider = host.querySelector('.map-detail input[type="range"]') as HTMLInputElement;
+  slider.value = '730'; slider.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 730, basis: 'opinion', mode: 'draft' }));
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract my raise') as HTMLButtonElement).disabled).toBe(false));
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract my raise') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.retract', { space: 'demo', node: 'r', kind: 'deliberation.raise', mode: 'own' }));
+});
+
+it('s309_draft_drop_link_appears_only_for_page_draft', async () => {
+  const host = mount([
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:agent:another;operation:stance' },
+  ]);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-attitude-values')).not.toBeNull());
+  expect(host.querySelectorAll('.map-attitude-values a')).toHaveLength(1);
+  expect(host.querySelector('.map-attitude-values a')?.textContent).toBe('Drop this draft in Attitudes');
+});
+
+it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {
+  let handler: ((event: { type: string }) => void) | undefined;
+  let current = [{ ...root }, { ...root, id: 'small', text: 'Small change' }];
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: current } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 650, credence: 650, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn(callback => { handler = callback; }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card')).toHaveLength(2));
+  vi.useFakeTimers();
+  try {
+    current = [{ ...root, credence: 800 }, { ...current[1], credence: 700 }];
+    handler?.({ type: 'changed' });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(1);
+    expect(host.querySelector('.map-node-card.map-mover')?.textContent).toContain(root.text);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(0);
+  } finally { vi.useRealTimers(); }
+});

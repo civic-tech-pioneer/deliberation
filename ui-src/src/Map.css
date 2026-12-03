@@ -35,4 +35,4 @@
 .map-participate form { min-width: 0; padding: 1rem; border: 1px solid var(--kit-border); border-radius: 14px; }
 .map-participate label, .map-participate input, .map-participate select { display: block; width: 100%; margin-block: .4rem; }
 @media (max-width: 780px) { .map-arguments, .map-replies, .map-participate { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } .map-mover { box-shadow: none; } }
