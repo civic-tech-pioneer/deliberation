@@ -146,7 +146,8 @@ mod tests {
     }
 
     #[test]
-    fn ac1_df_quad_golden_support_attack() {
+    fn f_crd_2_ac1_df_quad_golden_support_attack() {
+        // F-CRD-2: assertion below pins this behavior.
         let bases = map(&[("root", 0.5), ("source", 0.8), ("link", 0.75)]);
         let support = solve(&bases, &[edge("link", "source", "root", true)]);
         near(support["root"].value, 0.8); // energy .75 × .8 = .6
@@ -177,7 +178,8 @@ mod tests {
     }
 
     #[test]
-    fn ac1_df_quad_golden_cycle() {
+    fn f_crd_4_ac1_df_quad_golden_cycle() {
+        // F-CRD-4: assertion below pins this behavior.
         let bases = map(&[("a", 0.5), ("b", 0.5), ("ab", 0.5), ("ba", 0.5)]);
         let result = solve(
             &bases,
@@ -190,7 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn ac1_df_quad_base_and_rounding() {
+    fn f_crd_3_ac1_df_quad_base_and_rounding() {
+        // F-CRD-3: assertion below pins this behavior.
         near(base(&[]), 0.5);
         near(base(&[(0, 1)]), 0.01);
         near(base(&[(1000, 1)]), 0.99);

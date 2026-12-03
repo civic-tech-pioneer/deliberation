@@ -36,3 +36,6 @@
 .map-participate label, .map-participate input, .map-participate select { display: block; width: 100%; margin-block: .4rem; }
 @media (max-width: 780px) { .map-arguments, .map-replies, .map-participate { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } .map-mover { box-shadow: none; } }
+
+.map-detail-attitudes th:first-child, .map-detail-attitudes td:first-child { display: none; }
+@media (max-width: 480px) { .map-detail-attitudes .kit-table-scroll { overflow-x: visible; } .map-detail-attitudes table, .map-detail-attitudes tbody, .map-detail-attitudes tr, .map-detail-attitudes td { display: block; width: 100%; } .map-detail-attitudes thead { display: none; } .map-detail-attitudes tr { padding: .5rem 0; border-bottom: 1px solid var(--kit-border); } .map-detail-attitudes td { border: 0; padding: .2rem 0; overflow-wrap: anywhere; } .map-detail-attitudes td:nth-child(2) { min-width: 0; } .map-detail-attitudes .kit-voice strong, .map-detail-attitudes .kit-voice small { white-space: normal; overflow-wrap: anywhere; } }

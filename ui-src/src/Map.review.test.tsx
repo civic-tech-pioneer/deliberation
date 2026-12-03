@@ -23,11 +23,11 @@ it('regress_S309_recorded_proposer_raise_is_not_labelled_you', async () => {
 });
 it('regress_S309_demo_materialized_node_is_not_yours_to_retract', async () => {
   const host = mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim;role-result:a:3' }]);
-  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain('Raised by'));
-  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by you');
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by');
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Inspect') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
-  expect(Array.from(host.querySelectorAll('button')).some(b => b.textContent === 'Retract my raise')).toBe(false);
+  expect(Array.from(host.querySelectorAll('button')).some(b => b.textContent === 'Retract page raise')).toBe(false);
 });
 it('regress_S309_retracted_claim_leaves_no_unknown_argument', async () => {
   const edge = { ...root, id: 'e', text: 'attack', kind: 'edge', polarity: 'attack', source: 'gone', target: 'r', credence: 750 };
@@ -74,8 +74,8 @@ it('s309_detail_sends_slider_value_and_retracts_only_own_node', async () => {
   slider.value = '730'; slider.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 730, basis: 'opinion', mode: 'draft' }));
-  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract my raise') as HTMLButtonElement).disabled).toBe(false));
-  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract my raise') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).disabled).toBe(false));
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.retract', { space: 'demo', node: 'r', kind: 'deliberation.raise', mode: 'own' }));
 });
 
@@ -118,13 +118,42 @@ it.each([
   ['recorded', 'proposer (recorded demo)', 'Recorded demo replay'],
   ['caller:page;operation:raise-claim;role-result:a:3', 'proposer (recorded demo)', 'Recorded demo result materialized by Deliberation'],
   ['caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:s1', 'proposer (agent session)', 'Proposer session result materialized by Deliberation'],
-  ['caller:page;operation:raise-claim', 'Deliberation (Capability)', 'Your own entry'],
-  ['caller:local/deliberation;operation:raise-edge', 'Deliberation (Capability)', 'Deliberation background task'],
-  ['caller:local/other;operation:raise-claim', 'local/other', 'Your own entry'],
-  ['caller:agent:bob;operation:raise-claim', 'agent (bob)', 'Your own entry'],
+  ['caller:page;operation:raise-claim', 'Deliberation (Capability)', 'Raised from this page'],
+  ['caller:local/deliberation;operation:raise-edge', 'Deliberation (Capability)', 'Raised by local/deliberation'],
+  ['caller:local/other;operation:raise-claim', 'local/other', 'Raised by local/other'],
+  ['caller:agent:bob;operation:raise-claim', 'agent (bob)', 'Raised by agent:bob'],
 ])('s309_names_raiser_of_%s', async (source, raiser, provenance) => {
   const host = mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:${source}` }]);
-  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe(`Raised by ${raiser}`));
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  if (source.includes('role-result:')) expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe('');
+  else await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe(`Raised by ${raiser}`));
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Inspect') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser} · agent:local/deliberation · ${provenance}`));
+  if (source.includes('role-result:')) expect(host.querySelector('.map-raiser-values')?.textContent?.trim() ?? '').toBe('');
+  else await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser} · agent:local/deliberation · ${provenance}`));
+});
+
+it('s314_ac1_voice_self_raise_reads_raised_by_you_in_list_and_inspect', async () => {
+  const host = mount([{ author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain('Raised by you'));
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent).toContain('Raised by you'));
+});
+
+it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async () => {
+  let nodes: unknown[] = [root];
+  const entry = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' };
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
+    if (name === 'api.retract') nodes = [];
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).toBeNull());
+  expect(host.textContent).not.toContain('Unknown claim');
 });

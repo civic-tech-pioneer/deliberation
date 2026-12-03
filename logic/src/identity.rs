@@ -101,7 +101,8 @@ mod tests {
         );
     }
     #[test]
-    fn ac1_same_normalized_text_has_stable_claim_key() {
+    fn f_map_1_ac1_same_normalized_text_has_stable_claim_key() {
+        // F-MAP-1: assertion below pins this behavior.
         assert_eq!(claim_key("  Café  is good. "), claim_key("café is good"));
         assert_ne!(claim_key("Is it good?"), claim_key("Is it good."));
         assert_ne!(claim_key("a!"), claim_key("a"));
@@ -112,13 +113,15 @@ mod tests {
         assert_ne!(question_key("external:42"), question_key("external:43"));
     }
     #[test]
-    fn ac1_position_keys_are_question_scoped_but_claims_are_shared() {
+    fn f_map_5_ac1_position_keys_are_question_scoped_but_claims_are_shared() {
+        // F-MAP-5: assertion below pins this behavior.
         assert_ne!(position_key("q1", "Yes"), position_key("q2", "Yes"));
         assert_eq!(position_key("q1", "Yes"), position_key("q1", " yes. "));
         assert_eq!(claim_key("Yes"), claim_key(" yes. "));
     }
     #[test]
-    fn ac1_edges_key_on_order_and_polarity() {
+    fn f_map_2_ac1_edges_key_on_order_and_polarity() {
+        // F-MAP-2: assertion below pins this behavior.
         assert_eq!(edge_key("support", "a", "b"), edge_key("support", "a", "b"));
         assert_ne!(edge_key("support", "a", "b"), edge_key("attack", "a", "b"));
         assert_ne!(edge_key("support", "a", "b"), edge_key("support", "b", "a"));

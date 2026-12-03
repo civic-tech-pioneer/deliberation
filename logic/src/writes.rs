@@ -232,7 +232,8 @@ mod tests {
     }
 
     #[test]
-    fn regress_s269_own_write_provenance_names_caller_and_role_result() {
+    fn f_use_3_regress_s269_own_write_provenance_names_caller_and_role_result() {
+        // F-USE-3: assertion below pins this behavior.
         assert_eq!(
             provenance_source("raise-claim", "local/other", None),
             "caller:local/other;operation:raise-claim"
@@ -262,7 +263,8 @@ mod tests {
     }
 
     #[test]
-    fn ac1_writes_have_distinct_raise_and_stance_kinds() {
+    fn f_stn_2_ac1_writes_have_distinct_raise_and_stance_kinds() {
+        // F-STN-2: assertion below pins this behavior.
         assert_ne!(RAISE, STANCE);
         assert_eq!(polarity_name(Polarity::Attack), "attack");
     }
