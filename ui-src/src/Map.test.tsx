@@ -96,3 +96,16 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · agent:local/deliberation');
 });
+
+it('s300_ac1_disabled_proposer_is_not_presented_as_a_person_failure', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.answer' || name === 'api.cruxes') return { ok: [] };
+    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'q1', priority: 0, detail: 'proposer skipped: role_disabled' }] };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="default" question="q1" />, host);
+  await vi.waitFor(() => expect((window.watane.call as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('api.worklist', expect.anything()));
+  expect(host.querySelector('.map-failures')).toBeNull();
+});

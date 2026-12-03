@@ -35,3 +35,10 @@ it('s296_ac3_every_known_refusal_offers_a_next_step', () => {
     expect(readableError(code), code).toMatch(/\b(Approve|Enter|Choose|Ask|Open|Enable|Select|Refresh|Check|try again)\b/i);
   }
 });
+
+it('s300_ac2_logic_refusals_offer_next_steps', () => {
+  for (const code of ['empty_claim', 'stance_out_of_range', 'invalid_polarity', 'target_and_polarity_required_together']) {
+    expect(readableError(code)).toMatch(/Enter|Choose/);
+    expect(readableError(code)).not.toContain('_');
+  }
+});

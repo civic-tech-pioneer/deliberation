@@ -2,6 +2,10 @@
 export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
+  if (message.includes('empty_claim')) return 'Enter a claim before trying again.';
+  if (message.includes('stance_out_of_range')) return 'Choose a stance from 0 to 1000, then try again.';
+  if (message.includes('invalid_polarity')) return 'Choose support or attack, then try again.';
+  if (message.includes('target_and_polarity_required_together')) return 'Choose both a target and a relation, or leave both blank.';
   if (message.includes('invalid_subject_id')) return 'Enter a valid approved subject ID.';
   if (message.includes('invalid_budget') || /out of range.*u32|u32.*out of range|invalid value.*u32|\$\.budget\b|expected u32/i.test(message)) return 'Choose a valid claim and round budget.';
   if (message.includes('not_creator')) return 'Only the person who opened this question can change it. Ask them to make this change.';

@@ -34,6 +34,8 @@ const judgeLabel = (entry: Entry, space: string) => {
     return `judge (Jev) for ${participant === 'page' ? 'you' : participant ?? 'participant'}`;
   }
   if (entry.voice === 'agent:local/deliberation' && source.startsWith('caller:local/deliberation;')) return 'Deliberation (Capability)';
+  if (entry.author === 'self') return 'you';
+  if (entry.author.startsWith('agent-assisted:')) return 'you (with agent assistance)';
   return entry.author;
 };
 const provenanceLabel = (entry: Entry, space: string) => {
@@ -41,6 +43,8 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (source === 'recorded') return 'Recorded demo replay';
   if (source.startsWith('judge:jev;')) return 'Jev judged for a participant';
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
+  if (source === 'self') return 'Your own entry';
+  if (source.startsWith('agent-assisted:')) return 'Your entry with agent assistance';
   return source;
 };
 const attitudesUrl = () => {
@@ -84,7 +88,7 @@ export default function Map(props: { space: string; question: string }) {
       ]);
       if (current !== request) return;
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux);
-      setFailures(worklist.filter(item => item.kind === 'failure')); setError('');
+      setFailures(worklist.filter(item => item.kind === 'failure' && !item.detail.includes('proposer skipped: role_disabled'))); setError('');
     } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   const inspect = async (id: string) => {

@@ -36,8 +36,7 @@ it('regress_S296_real_jev_judge_entry_gets_its_label', async () => {
 
 it('regress_S296_capability_own_entry_named_as_capability', async () => {
   const text = await inspect('default', [entry('local/deliberation:default:caller:local/deliberation;operation:raise-claim', 'local/deliberation#deliberation.raise')]);
-  expect(text).toContain('Deliberation');
-  expect(text).toContain('Capability');
+  expect(text).toContain('Deliberation (Capability)');
   expect(text).toContain('agent:local/deliberation');
   expect(text).not.toContain('selfAgent voice');
 });
@@ -52,4 +51,10 @@ it('s296_ac1_labels_read_the_source_after_capability_and_space', async () => {
   expect(text).toContain('Jev judged for a participant');
   expect(text).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
   expect(text).not.toContain('judge (Jev) for participant');
+});
+
+it('s296_ac1_person_stance_in_capability_voice_is_not_named_as_capability', async () => {
+  const text = await inspect('default', [entry('local/deliberation:default:caller:alice;operation:stance', 'local/deliberation#deliberation.stance')]);
+  expect(text).not.toContain('Deliberation (Capability)');
+  expect(text).toContain('youAgent voice');
 });
