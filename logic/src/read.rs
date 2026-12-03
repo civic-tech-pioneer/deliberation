@@ -395,7 +395,8 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
         .chain(data.drafts.iter())
         .filter(|a| {
             a.subject == physical
-                && (a.kind == owned_kind("deliberation.stance")
+                && (a.kind == owned_kind("deliberation.raise")
+                    || a.kind == owned_kind("deliberation.stance")
                     || a.kind == owned_kind("deliberation.impression"))
         })
         .map(|a| AttitudeEntry {
