@@ -218,6 +218,14 @@ caller is in C1 provenance. A role's identity and voice are supplied by C1's
 role mechanism. An edge is a subject whose source or target may be another
 edge. `raise-claim` either has both target and polarity or neither. Raising
 never gives a stance. A stance is 0–1000; an impression is an assessment.
+`retract` with `mode: own` clears only deliberation's own C1 voice, including
+page-raised nodes that carry its voice; a page stance is a draft and is dropped
+by the participant on the Attitudes page. The detail puts that draft's Drop
+link beside its percentage. **Known limit S309.2:** a confirmed person's
+stance has C1 voice `self`. Deliberation has no participant-authenticated C1
+clear for it, so its detail offers only an Attitudes link. Attitudes currently
+has no current-stance Clear control or direct link to that attitude; #27 stays
+open for that path. C1's voice check is unchanged.
 
 The world imports C1 API, C5 sessions, C7 timers and timer sink,
 C8 judge, and host state and caller; it exports `api` and timer sink. The

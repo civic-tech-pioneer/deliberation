@@ -70,6 +70,29 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
 });
 
+it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [{ id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
+    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
+      { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
+      { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:agent-assisted:a:1' },
+    ], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-attitude-values a')).toHaveLength(2));
+  const links = Array.from(host.querySelectorAll('.map-attitude-values a')) as HTMLAnchorElement[];
+  expect(links[0].textContent).toBe('Drop this draft in Attitudes');
+  expect(links[0].href).toContain('space=demo#drafts');
+  expect(links[1].textContent).toBe('Open Attitudes');
+  expect(links[1].href).not.toContain('#drafts');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear your confirmed stance in Attitudes');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear my capability stance');
+});
+
 it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
   const rawId = `deliberation.claim:${'a'.repeat(64)}`;
   window.watane = { call: vi.fn(async name => {
