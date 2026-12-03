@@ -119,17 +119,20 @@
 .kit-edges path { fill: none; stroke: var(--kit-line-strong); stroke-width: 1.5; transition: stroke .2s ease-out, stroke-width .2s ease-out; }
 .kit-edges path.kit-edge-live { stroke: var(--kit-accent); stroke-width: 3; }
 .kit-input { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; max-width: 100%; min-height: 32px; padding: 4px 10px; border-radius: var(--kit-r-pill);
-  border: 1px dashed var(--kit-control-border); background: var(--kit-surface); color: var(--kit-muted); font: 500 12px/1.3 var(--kit-font-mono); overflow-wrap: anywhere; }
+  border: 1px dashed var(--kit-control-border); background: var(--kit-surface); color: var(--kit-muted); font: 500 12px/1.3 var(--kit-font-mono); }
+.kit-input > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-input-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--kit-muted); }
 .kit-node { position: relative; display: grid; gap: 4px; justify-items: start; text-align: left; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: var(--kit-r-sm); border: 1px solid transparent;
-  color: var(--kit-ink); background: var(--kit-surface); font: 400 14px/1.3 var(--kit-font-text); overflow-wrap: anywhere; white-space: normal; align-content: start; min-width: 0;
+  color: var(--kit-ink); background: var(--kit-surface); font: 400 14px/1.3 var(--kit-font-text); white-space: normal; align-content: start; min-width: 0;
   box-shadow: 0 0 0 1px var(--kit-control-border), inset 0 1px 0 var(--kit-sheen); }
 .kit-node > * { max-width: 100%; min-width: 0; }
 button.kit-node { cursor: pointer; }
 .kit-node[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--kit-accent), inset 0 1px 0 var(--kit-sheen); }
 .kit-node[aria-pressed="true"]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; background: var(--kit-accent); transform: rotate(45deg); }
-.kit-node-label { font-weight: 600; }
+.kit-node-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-node-reads, .kit-node-note { color: var(--kit-muted); font: 500 11px/1.3 var(--kit-font-mono); }
+.kit-node-reads { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-node-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-dots { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .kit-dot { position: absolute; left: 0; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--kit-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kit-accent) 25%, transparent);
   offset-rotate: 0deg; offset-anchor: 50% 50%; offset-distance: 0%; opacity: 0; }
