@@ -193,6 +193,7 @@ TECHNICAL 5's plural names and optional lists so subsequent steps add roles
 and judges compatibly. S269 accepts only a proposer profile in `roles` and
 the C8 Jev provider in `judges`; other entries are refused with their cause.
 `answer` accepts absent semantics or `dfquad-1`, and refuses all others.
+**Known limit S300 MCP:** C4 refusals reach MCP as bare codes; next steps are the page's.
 
 A `lens` names `voices` (people, agents, both), `basis` (opinion, assessment,
 both), and dropped authors or voices. `map-view` names each claim and edge,
@@ -223,6 +224,7 @@ notifies readers to re-read checked calls. Watane's `Call { interface, provider 
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
 C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all.
+**Known limit S300:** a proposer step skipped as `role_disabled` is final after its retries; enabling the role later does not restart exploration on that question.
 **Known limit S277.13:** a node capped after repeated judge failures is not
 re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
@@ -253,9 +255,7 @@ deliberation. The page accepts subject IDs only through C1's checked read of app
 kinds; its known-subject list contains previously opened subjects. **Known limit S269.4:** the page's
 personal stance is drafted and confirmed on attitudes' page until C1 can
 check the originating participant through an interaction signature.
-A C4 caller adds an external kind to declared reads only after C1 accepts the
-declaration. Invalid kinds are removed from older stored declarations before retry. C1 still requires a separate participant
-approval, so declaration alone grants no read.
+**Known limit S269.9:** a C4 caller can add a well-formed external kind to declared reads before C1 verifies the subject. C1 still requires a separate participant approval, so declaration alone grants no read. S300 refuses malformed kinds without storing them and removes invalid kinds left in older stores before retry.
 
 **Known limit R2.2:** if C1 role declaration fails after `open` creates its
 question subject, that question can remain without governance; a later open

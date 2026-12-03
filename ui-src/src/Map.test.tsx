@@ -91,6 +91,11 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).toContain('recorded judge (Jev)');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo and live judge assessments are separate current entries.');
+  const detailRows = Array.from(host.querySelectorAll('.map-detail tbody tr')).map(row => row.textContent ?? '');
+  expect(detailRows[0]).toContain('recorded judge (Jev)');
+  expect(detailRows[0]).toContain('Recorded demo replay');
+  expect(detailRows[1]).toContain('judge (Jev) for you');
+  expect(detailRows[1]).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation (Capability)');
@@ -133,4 +138,23 @@ it('regress_S300_own_rows_show_no_raw_ids', async () => {
   expect(text).not.toContain('Person · self');
   expect(text).not.toContain('agent:preview');
   expect(text).not.toContain('caller:');
+  expect(text).toContain('judge (Jev) for youAgent voice');
+});
+
+it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {
+  const nodes = [{ id: 'r1', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: false, raised: true }];
+  const recorded = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' };
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes } };
+    if (name === 'api.answer' || name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
+    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries: [recorded], arguments: [] } };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Recorded demo and live judge assessments');
 });

@@ -42,3 +42,9 @@ it('s300_ac2_logic_refusals_offer_next_steps', () => {
     expect(readableError(code)).not.toContain('_');
   }
 });
+
+it('regress_S300_reachable_refusals_give_a_next_step', () => {
+  for (const code of ['provide_exactly_one_subject_or_question', 'too_many_positions', 'node_wrong_space_or_kind', 'node_not_in_map']) {
+    expect(readableError(code), code).toMatch(/Enter|Use|Select/);
+  }
+});
