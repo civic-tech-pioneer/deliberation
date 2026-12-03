@@ -33,7 +33,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
   return <section aria-label="Recorded demo" class="demo-preview">
     <h2>Try a recorded question</h2>
     <p>Start a question about shade trees in the demo space. Its proposer and judge answers are recorded; your current space stays separate.</p>
-    <button disabled={busy()} onClick={() => void start()}>Start demo</button>
+    <button class="primary" disabled={busy()} onClick={() => void start()}>Start demo</button>
     <Show when={busy()}><p role="status">Starting the demo…</p></Show>
     <Show when={error()}><p role="alert">{error()} <a href={attitudesUrl()}>Open Attitudes for this space</a></p></Show>
   </section>;
