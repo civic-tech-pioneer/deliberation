@@ -49,7 +49,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
 });
 
-it('F-CRD-5_s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
+it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
   // F-SHW-D3: the worklist exposes the crux action and the map marks cruxes.
   const calls: { name: string; args: any }[] = [];
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };

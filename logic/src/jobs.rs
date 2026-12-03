@@ -267,7 +267,6 @@ mod tests {
 
     #[test]
     fn ac1_governance_and_timers() {
-        // F-DEL-4 F-DEL-5: the assertions below pin this behavior.
         assert_eq!(
             validate_options(Some(&["sorter".into()]), None),
             Err("unsupported_role:sorter".into())

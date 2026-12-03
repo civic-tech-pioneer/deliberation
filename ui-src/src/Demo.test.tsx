@@ -6,7 +6,6 @@ import Demo from './Demo';
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
 it('ac1_one_click_replays_through_deliberation_and_opens_live_map', async () => {
-  // F-PAG-6: the assertions below pin this behavior.
   const calls: { name: string; args: unknown }[] = [];
   window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); return { ok: 'q-demo' }; }), on: vi.fn() };
   const onOpen = vi.fn();
