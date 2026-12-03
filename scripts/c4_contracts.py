@@ -91,12 +91,20 @@ def main():
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
         again = page(port, 'deliberation', 'api.open', args)
+        # F-DEL-1: reopening the same question in a space returns its deliberation.
         assert first == again
         roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
         assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim'} <= {role['name'] for role in roles}, roles
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 2 and any(record['id'] == first for record in records)
-        roots = require_one(records, lambda record: record['id'] == first, 'original question')['roots']
+        original = require_one(records, lambda record: record['id'] == first, 'original question')
+        # F-DEL-3: opening without a supplied budget chooses the documented defaults.
+        assert original['budget'] == {'claims': 60, 'rounds': 1}, original
+        assert page_error(port, 'deliberation', 'api.govern', {
+            'space': SPACE, 'question': first, 'budget': {'claims': 0, 'rounds': 1},
+            'roles': None, 'judges': None, 'muted': None,
+        }) == 'invalid_budget'
+        roots = original['roots']
         replay_item = page(port, 'deliberation', 'api.demo-item', {'space': SPACE, 'node': roots[0]})
         assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
@@ -146,6 +154,7 @@ def main():
                        for entry in node_detail['entries']), node_detail
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
         raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
+        # F-STN-2: the raised source and edge have no stances; their base stays 0.5.
         assert {x['root']: x['per-mille'] for x in raised} == {
             roots[0]: 625, roots[1]: 500,
         }, raised
@@ -153,6 +162,7 @@ def main():
             'space': SPACE, 'node': roots[0], 'per-mille': 800, 'basis': 'opinion', 'mode': 'draft',
         })
         before = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
+        # F-USE-2: a caller draft has no effect until the participant confirms it.
         assert before == raised, (before, raised)
         page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
             {'id': draft, 'action': 'confirm', 'value': None},

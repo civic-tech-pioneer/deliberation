@@ -461,6 +461,7 @@ mod tests {
 
     #[test]
     fn regress_s269_judge_asks_edge_strength_with_question_context() {
+        // F-JDG-2: an edge is judged with its question and true source premise.
         let question = "Should the pool stay open?";
         let edge = crate::open::SubjectEntry {
             public_id: "edge".into(),

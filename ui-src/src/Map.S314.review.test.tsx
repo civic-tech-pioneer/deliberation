@@ -36,3 +36,10 @@ it('regress_S314_proposer_role_output_is_not_a_raiser_of_the_asked_node', async 
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(host.querySelector('.map-raisers')?.textContent ?? '').not.toContain('Raised by');
 });
+it.each([
+  ['person:alice', 'Raised by alice'],
+  ['agent:other', 'Raised by agent (other)'],
+])('s314_voice_%s_takes_priority_over_caller', async (voice, expected) => {
+  const host = mount([{ author: 'self', voice, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:s314:caller:page;operation:raise-claim' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain(expected));
+});

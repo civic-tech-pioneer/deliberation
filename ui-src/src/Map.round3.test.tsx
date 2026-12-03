@@ -16,13 +16,14 @@ const mount = (entries: unknown[]) => {
   return host;
 };
 const inspect = async (host: HTMLElement) => {
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Inspect') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
 };
 it('regress_S309_live_proposer_role_raise_is_not_labelled_you', async () => {
   const host = mount([raise('agent:local/deliberation/proposer-claim/proposer', 'local/deliberation:town:session:mock-1')]);
-  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain('Raised by'));
-  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by you');
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by');
   await inspect(host);
-  expect(host.querySelector('.map-raiser-values')?.textContent).not.toContain('Raised by you');
+  expect(host.querySelector('.map-raiser-values')?.textContent ?? '').not.toContain('Raised by');
 });

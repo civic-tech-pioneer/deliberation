@@ -217,8 +217,29 @@ mod tests {
     }
 
     #[test]
+    fn f_exp_2_proposer_accepts_25_words_and_rejects_26() {
+        // F-EXP-2: the word budget is part of proposal canonicalization.
+        let allowed = (1..=25)
+            .map(|n| format!("word{n}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let refused = format!("{allowed} word26");
+        let proposal = |text: &str| format!(r#"{{"text":"{text}","polarity":"support"}}"#);
+        assert_eq!(
+            parse_proposal(proposal(&allowed).as_bytes()),
+            Ok(Proposal {
+                text: allowed,
+                polarity: Polarity::Support
+            })
+        );
+        assert_eq!(
+            parse_proposal(proposal(&refused).as_bytes()),
+            Err("invalid_proposal_text".into())
+        );
+    }
+
+    #[test]
     fn ac1_proposer_role_accepts_only_short_proposals() {
-        // F-EXP-2: the assertions below pin this behavior.
         assert_eq!(
             parse_proposal(br#"{"text":"A reason","polarity":"attack"}"#),
             Ok(Proposal {
