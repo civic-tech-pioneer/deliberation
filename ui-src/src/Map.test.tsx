@@ -139,7 +139,7 @@ it('regress_S300_own_rows_show_no_raw_ids', async () => {
   expect(text).not.toContain('agent:preview');
   expect(text).not.toContain('caller:');
   expect(text).toContain('Agent-assisted draft confirmed in Attitudes');
-  expect(text).toContain('judge (Jev) for youAgent voice');
+  expect(text).toContain('judge (Jev) for agent (preview)Agent voice');
 });
 
 it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {

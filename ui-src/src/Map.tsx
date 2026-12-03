@@ -31,7 +31,7 @@ const judgeLabel = (entry: Entry, space: string) => {
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (source.startsWith('judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
-    return `judge (Jev) for ${participant === 'page' || participant?.startsWith('agent:') ? 'you' : participant ?? 'participant'}`;
+    return `judge (Jev) for ${participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant'}`;
   }
   if (entry.voice === 'agent:local/deliberation' && source.startsWith('caller:local/deliberation;')) return 'Deliberation (Capability)';
   if (entry.author === 'self') return 'you';
