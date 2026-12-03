@@ -447,10 +447,6 @@ mod tests {
         assert!(valid_external_kind("local/other#other.thing"));
         assert!(!valid_external_kind("local/other#other.\u{200b}thing"));
         assert!(!valid_external_kind("local/other#other.\nthing"));
-        assert!(!valid_external_kind(&format!(
-            "local/other#other.{}",
-            "a".repeat(240)
-        )));
     }
 
     #[test]

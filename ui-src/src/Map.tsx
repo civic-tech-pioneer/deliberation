@@ -57,7 +57,7 @@ const attitudesUrl = () => {
   return url.toString();
 };
 
-export default function Map(props: { space: string; question: string }) {
+export default function Map(props: { space: string; question: string; state?: string }) {
   const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
   const [dropped, setDropped] = createSignal<string[]>([]);
   const [nodes, setNodes] = createStore<Node[]>([]);
@@ -113,7 +113,7 @@ export default function Map(props: { space: string; question: string }) {
     const path = new Set([...seen, id]);
     return `${present(node.source ?? '', path)} ${relation} ${present(node.target ?? '', path)}`;
   };
-  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? 'The proposer is off for this space. Enable it in Attitudes; this question will retry.' : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
+  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `The proposer is off for this space. ${props.state === 'stopped' || props.state === 'archived' ? 'This question will not retry.' : 'Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });

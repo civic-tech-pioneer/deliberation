@@ -74,8 +74,8 @@ fn fail(row: &mut Value) -> Option<u64> {
 }
 
 fn proposer_failure(row: &mut Value, cause: &str) -> Option<u64> {
-    if cause.contains("role_disabled") {
-        *row = json!({"state":"failed", "attempts":0});
+    if cause == "role_disabled" {
+        *row = json!({"state":"failed", "attempts":attempts(row)});
         Some(60_000)
     } else {
         fail(row)
@@ -85,6 +85,34 @@ fn proposer_failure(row: &mut Value, cause: &str) -> Option<u64> {
 fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
     if let Some(items) = data["questions"][space][question]["issues"].as_array_mut() {
         items.retain(|item| item.as_str().is_none_or(|value| !value.starts_with(prefix)));
+    }
+}
+
+fn proposer_issue(data: &mut Value, space: &str, question: &str, cause: &str) {
+    clear_issue(data, space, question, "proposer skipped:");
+    issue(data, space, question, format!("proposer skipped: {cause}"));
+}
+
+fn apply_proposer_start(
+    data: &mut Value,
+    space: &str,
+    question: &str,
+    root: &str,
+    result: Result<String, String>,
+) -> Option<u64> {
+    let row = &mut data["questions"][space][question]["proposer"];
+    let prior = attempts(row);
+    match result {
+        Ok(session) => {
+            *row = json!({"state":"pending", "target":root, "session":session, "attempts":prior});
+            clear_issue(data, space, question, "proposer skipped:");
+            Some(1_000)
+        }
+        Err(cause) => {
+            let wait = proposer_failure(row, &cause);
+            proposer_issue(data, space, question, &cause);
+            wait
+        }
     }
 }
 
@@ -217,27 +245,14 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             .map(str::to_string);
         match status.as_deref() {
             None | Some("failed") if can_retry(&data["questions"][space][question]["proposer"]) => {
-                let prior = attempts(&data["questions"][space][question]["proposer"]);
-                match proposer::start(space, question, &root, "proposer") {
-                    Ok(session) => {
-                        data["questions"][space][question]["proposer"] = json!({"state":"pending", "target":root, "session":session, "attempts":prior});
-                        clear_issue(&mut data, space, question, "proposer skipped:");
-                        schedule(1_000);
-                    }
-                    Err(cause) => {
-                        if let Some(wait) = proposer_failure(
-                            &mut data["questions"][space][question]["proposer"],
-                            &cause,
-                        ) {
-                            schedule(wait);
-                        }
-                        issue(
-                            &mut data,
-                            space,
-                            question,
-                            format!("proposer skipped: {cause}"),
-                        );
-                    }
+                if let Some(wait) = apply_proposer_start(
+                    &mut data,
+                    space,
+                    question,
+                    &root,
+                    proposer::start(space, question, &root, "proposer"),
+                ) {
+                    schedule(wait);
                 }
             }
             Some("pending") => {
@@ -258,12 +273,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                             ) {
                                 schedule(wait);
                             }
-                            issue(
-                                &mut data,
-                                space,
-                                question,
-                                format!("proposer skipped: {cause}"),
-                            );
+                            proposer_issue(&mut data, space, question, &cause);
                         } else {
                             schedule(1_000);
                         }
@@ -275,12 +285,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         ) {
                             schedule(wait);
                         }
-                        issue(
-                            &mut data,
-                            space,
-                            question,
-                            format!("proposer skipped: {cause}"),
-                        );
+                        proposer_issue(&mut data, space, question, &cause);
                     }
                 }
             }
@@ -428,11 +433,24 @@ mod tests {
     #[test]
     fn regress_s303_latest_proposer_issue_replaces_stale_role_disabled() {
         let mut data = json!({"questions":{"s":{"q":{"issues":[],"proposer":null}}}});
-        proposer_issue(&mut data, "s", "q", "role_disabled");
-        proposer_issue(&mut data, "s", "q", "session_refused");
-        assert_eq!(data["questions"]["s"]["q"]["issues"], json!(["proposer skipped: session_refused"]));
-        clear_issue(&mut data, "s", "q", "proposer skipped:");
+        assert_eq!(
+            apply_proposer_start(&mut data, "s", "q", "root", Err("role_disabled".into())),
+            Some(60_000)
+        );
+        assert_eq!(
+            apply_proposer_start(&mut data, "s", "q", "root", Err("session_refused".into())),
+            Some(2_000)
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["proposer skipped: session_refused"])
+        );
+        assert_eq!(
+            apply_proposer_start(&mut data, "s", "q", "root", Ok("session-1".into())),
+            Some(1_000)
+        );
         assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
+        assert_eq!(data["questions"]["s"]["q"]["proposer"]["state"], "pending");
     }
 
     #[test]
