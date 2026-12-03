@@ -126,6 +126,7 @@ def main():
         assert second != first
         assert page(port, 'deliberation', 'api.open', {**args, 'question': 'Should the library open on Sundays?'}) == second
         second_roots = require_one(page(port, 'deliberation', 'api.list', {'space': SPACE}), lambda x: x['id'] == second, 'second question')['roots']
+        # F-DEL-2: positions are rooted separately for each question.
         assert not set(roots) & set(second_roots), (roots, second_roots)
         second_shared = {'space': SPACE, 'question': second, 'lens': lens}
         second_map = page(port, 'deliberation', 'api.map', second_shared)
@@ -152,6 +153,9 @@ def main():
             node_detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': node, 'lens': lens})
             assert any(entry['kind'] == 'local/deliberation#deliberation.raise' and 'caller:page;' in entry['provenance']
                        for entry in node_detail['entries']), node_detail
+            # F-STN-2: raising a claim or edge does not write a stance at any value.
+            assert not any(entry['kind'].endswith('deliberation.stance')
+                           for entry in node_detail['entries']), node_detail
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
         raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
         # F-STN-2: the raised source and edge have no stances; their base stays 0.5.
