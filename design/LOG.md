@@ -1,5 +1,14 @@
 # Design change log
 
+## 2026-12-03: D-S309 confirmed stance clearing scope
+
+Deputy answer: "option A. Keep C1 unchanged."
+
+Deputy: "A stance already confirmed in Attitudes is cleared through a visible action next to it, labelled so it is true about what happens (for example \"Clear in Attitudes\"), which opens Attitudes on that attitude."
+
+- TECHNICAL 5 records known limit S309.2: deliberation cannot clear C1 `self` stances.
+- Attitudes has no current-stance action or direct link today; the page names its link "Open Attitudes" so it does not promise a clear. Issue #27 remains open.
+
 ## 2026-12-03: D-S309 capability-owned demo replay
 
 Deputy answer to BLOCKED S309: "option A. Add api.run-demo(space) to wit/deliberation.wit, implemented through C1 api.replay with deliberation's own enabled, declared role, into a demo space that holds no live attitude."
