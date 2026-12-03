@@ -56,14 +56,14 @@ export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) =>
 export function Provenance(props: { capability: string; source: string; voice?: string }) {
   return <details class="kit-provenance"><summary>Provenance</summary><p><Show when={props.voice}>{voice => <VoiceMark voice={voice()} />}</Show> <span>{props.capability}: {props.source}</span></p></details>;
 }
-export function AttitudeTable(props: { rows: AttitudeRow[]; sortable?: boolean }) {
+export function AttitudeTable(props: { rows: AttitudeRow[]; sortable?: boolean; subjectHeading?: string }) {
   const [order, setOrder] = createSignal<'none' | 'ascending' | 'descending'>('none');
   const rows = createMemo(() => {
     if (!props.sortable || order() === 'none') return props.rows;
     const sorted = [...props.rows].sort((a, b) => a.author.localeCompare(b.author) || a.voice.localeCompare(b.voice));
     return order() === 'ascending' ? sorted : sorted.reverse();
   });
-  return <div class="kit-table-scroll"><table><caption>Attitudes</caption><thead><tr><th>Subject</th>
+  return <div class="kit-table-scroll"><table><caption>Attitudes</caption><thead><tr><th>{props.subjectHeading ?? 'Subject'}</th>
     <th aria-sort={props.sortable ? order() : undefined}><Show when={props.sortable} fallback="Author and voice">
       <button type="button" class="kit-sort" onClick={() => setOrder(order() === 'ascending' ? 'descending' : 'ascending')}>Author and voice<span class="kit-sr">, sort by author</span><span aria-hidden="true">{order() === 'ascending' ? '↑' : order() === 'descending' ? '↓' : '↕'}</span></button>
     </Show></th><th>Basis</th><th>State</th><th>Provenance</th><th>History</th></tr></thead><tbody><For each={rows()}>{row => <tr><td>{row.subject}</td><td><AuthorVoice author={row.author} voice={row.voice} /></td><td>{row.basis}</td><td>{row.state}</td><td>{row.provenance}</td><td>{row.history ?? '—'}</td></tr>}</For></tbody></table></div>;
@@ -175,18 +175,18 @@ export function InsideView(props: { nodes: AggregateNode[]; selected?: string; o
     }
   }));
   const content = (node: AggregateNode) => <>
-    <span class="kit-node-label">{node.label}</span>
+    <span class="kit-node-label" title={node.label}>{node.label}</span>
     <Show when={node.value !== undefined}><AggregateValue label={node.label} value={node.value ?? 0} previous={node.previous} /></Show>
-    <Show when={node.note}><small class="kit-node-note">{node.note}</small></Show>
-    <small class="kit-node-reads">{node.reads.length ? `reads ${node.reads.map(label).join(', ')}` : 'reads nothing'}</small>
+    <Show when={node.note}><small class="kit-node-note" title={node.note}>{node.note}</small></Show>
+    <small class="kit-node-reads" title={node.reads.join(', ')}>{node.reads.length ? `reads ${node.reads.map(label).join(', ')}` : 'reads nothing'}</small>
   </>;
   return <section class="kit-inside" aria-label="Inside view"><h2>Inside view</h2>
     <div class="kit-graph" ref={graph}>
       <svg class="kit-edges" aria-hidden="true"><For each={edges()}>{edge => <path data-edge={edge} d={paths()[edge] ?? ''} classList={{ 'kit-edge-live': !!live()[edge] }} />}</For></svg>
       <For each={layers()}>{layer => <div class="kit-layer"><For each={layer}>{id => <Show when={byId().get(id)} fallback={
-        <span class="kit-input" data-node={id} ref={element => elements.set(id, element)}><span class="kit-input-mark" aria-hidden="true" /><span>{label(id)}</span></span>}>{node =>
-        <Show when={props.onSelect} fallback={<div class="kit-node" data-node={id} ref={element => elements.set(id, element)} classList={{ 'kit-node-pulse': !!pulsing()[id] }}>{content(node())}</div>}>
-          <button type="button" class="kit-node" data-node={id} ref={element => elements.set(id, element)} aria-pressed={props.selected === id} classList={{ 'kit-node-pulse': !!pulsing()[id] }} onClick={() => props.onSelect?.(id)}>{content(node())}</button>
+        <span class="kit-input" data-node={id} title={id} ref={element => elements.set(id, element)}><span class="kit-input-mark" aria-hidden="true" /><span>{label(id)}</span></span>}>{node =>
+        <Show when={props.onSelect} fallback={<div class="kit-node" data-node={id} title={id} ref={element => elements.set(id, element)} classList={{ 'kit-node-pulse': !!pulsing()[id] }}>{content(node())}</div>}>
+          <button type="button" class="kit-node" data-node={id} title={id} ref={element => elements.set(id, element)} aria-pressed={props.selected === id} classList={{ 'kit-node-pulse': !!pulsing()[id] }} onClick={() => props.onSelect?.(id)}>{content(node())}</button>
         </Show>}</Show>}</For></div>}</For>
       <div class="kit-dots" aria-hidden="true"><For each={dots()}>{dot => <span class="kit-dot" style={{ 'offset-path': `path('${paths()[dot.edge] ?? 'M 0 0'}')` }} ref={element => queueMicrotask(() => element.animate?.([{ offsetDistance: '0%', opacity: 0 }, { opacity: 1, offset: .15 }, { offsetDistance: '100%', opacity: 1 }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }))} />}</For></div>
     </div>
