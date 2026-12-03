@@ -174,3 +174,10 @@ it('s316_ac2_retracted_failure_target_is_not_unknown_claim', async () => {
   expect(host.querySelector('.map-failures')?.textContent).toContain('this claim');
   expect(host.querySelector('.map-failures')?.textContent).not.toContain('Unknown claim');
 });
+
+it('f1_2_failure_on_edge_with_retracted_source_is_not_unknown_claim', async () => {
+  const edge = { ...root, id: 'e', text: 'attack', kind: 'edge', source: 'gone', target: 'r', polarity: 'attack' };
+  const host = mount([], [root, edge], 'exploring', [{ kind: 'failure', node: 'e', priority: 0, detail: 'judge not available [e]' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
+  expect(host.querySelector('.map-failures')?.textContent).not.toContain('Unknown claim');
+});
