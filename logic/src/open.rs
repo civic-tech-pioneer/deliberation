@@ -434,6 +434,15 @@ mod tests {
 
     #[test]
     fn ac1_refused_external_kind_is_not_accepted() {
+        let prefix = "local/other#other.";
+        assert!(valid_external_kind(&format!(
+            "{prefix}{}",
+            "a".repeat(256 - prefix.len())
+        )));
+        assert!(!valid_external_kind(&format!(
+            "{prefix}{}",
+            "a".repeat(257 - prefix.len())
+        )));
         assert!(!valid_external_kind("local/other#thing"));
         assert!(valid_external_kind("local/other#other.thing"));
         assert!(!valid_external_kind("local/other#other.\u{200b}thing"));
