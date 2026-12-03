@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 const STORE: &str = "deliberation-identity-v1";
 
+// Mirrors C1 valid_kind/format_character in ../attitudes/logic/src/access.rs,
+// including the declaration length limit. Keep this in sync with C1.
 fn valid_external_kind(kind: &str) -> bool {
     kind.split_once('#').is_some_and(|(owner, display)| {
         !owner.is_empty() && !display.is_empty() && display.contains('.') && !display.contains('#')
@@ -434,20 +436,26 @@ mod tests {
     fn ac1_refused_external_kind_is_not_accepted() {
         assert!(!valid_external_kind("local/other#thing"));
         assert!(valid_external_kind("local/other#other.thing"));
+        assert!(!valid_external_kind("local/other#other.\u{200b}thing"));
+        assert!(!valid_external_kind("local/other#other.\nthing"));
+        assert!(!valid_external_kind(&format!(
+            "local/other#other.{}",
+            "a".repeat(240)
+        )));
     }
 
     #[test]
-    fn ac2_legacy_invalid_kind_is_removed_before_declaration() {
-        let mut data = json!({"external_kinds": ["local/other#thing", "local/other#other.thing"]});
-        let valid = data["external_kinds"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|kind| kind.as_str().is_some_and(valid_external_kind))
-            .collect::<Vec<_>>();
-        data["external_kinds"] = json!(valid);
+    fn ac2_declare_data_drops_legacy_invalid_kind() {
+        let mut reads = owned_kinds();
+        reads.push("local/other#other.thing".into());
+        reads.sort();
+        let mut data = json!({
+            "external_kinds": ["local/other#thing", "local/other#other.thing"],
+            "declaration": reads,
+        });
+        assert_eq!(declare_data(&mut data), Ok(()));
         assert_eq!(data["external_kinds"], json!(["local/other#other.thing"]));
+        assert_eq!(data["declaration"], json!(reads));
     }
 
     #[test]

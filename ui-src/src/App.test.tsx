@@ -140,3 +140,40 @@ it('s300_ac2_creator_label_and_open_error_clear_on_edit', async () => {
   question.value = 'Better trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
   expect(host.querySelector('[role=alert]')).toBeNull();
 });
+
+it('s300_ac2_creator_page_and_navigation_clear_stale_open_error', async () => {
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] };
+    if (name === 'api.answer') return { ok: [] };
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
+    if (name === 'api.open') return { err: 'invalid_kind' };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Creator: you'));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const submit = async () => {
+    (host.querySelector('form') as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  };
+  await submit();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  await submit();
+  const space = host.querySelector('#space') as HTMLInputElement;
+  space.value = 'another'; space.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  space.value = 'default'; space.dispatchEvent(new Event('input', { bubbles: true }));
+  await submit();
+  const subject = host.querySelector('#subject') as HTMLInputElement;
+  subject.value = 's2'; subject.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  await submit();
+  const known = host.querySelector('#known-subject') as HTMLSelectElement;
+  known.value = 's1'; known.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});

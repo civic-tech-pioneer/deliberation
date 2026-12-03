@@ -2,6 +2,10 @@
 export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
+  if (message.includes('provide_exactly_one_subject_or_question')) return 'Enter either a question or one approved subject ID.';
+  if (message.includes('too_many_positions')) return 'Use at most five positions.';
+  if (message.includes('node_wrong_space_or_kind')) return 'Select a node from this space and try again.';
+  if (message.includes('node_not_in_map')) return 'Select a node from the current map and try again.';
   if (message.includes('empty_claim')) return 'Enter a claim before trying again.';
   if (message.includes('stance_out_of_range')) return 'Choose a stance from 0 to 1000, then try again.';
   if (message.includes('invalid_polarity')) return 'Choose support or attack, then try again.';
@@ -10,7 +14,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.includes('invalid_budget') || /out of range.*u32|u32.*out of range|invalid value.*u32|\$\.budget\b|expected u32/i.test(message)) return 'Choose a valid claim and round budget.';
   if (message.includes('not_creator')) return 'Only the person who opened this question can change it. Ask them to make this change.';
   if (message.includes('question_archived')) return 'This question is archived; open a new one to continue.';
-  if (message.includes('invalid_kind')) return 'Enter the ID of a subject this deliberation can open.';
+  if (message.includes('invalid_kind')) return 'Attitudes refused this subject kind. Enter an approved subject ID.';
   if (message.includes('role_disabled')) return 'Enable this role in Attitudes, then try again.';
   if (message.includes('unknown_question')) return 'Open a question from this space, then try again.';
   if (message.includes('question_missing')) return 'Open a question from this space, then try again.';
