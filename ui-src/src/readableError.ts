@@ -16,7 +16,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.includes('question_archived')) return 'This question is archived; open a new one to continue.';
   if (message.includes('invalid_kind')) return 'Attitudes refused this subject kind. Enter an approved subject ID.';
   if (message.includes('role_disabled')) return 'Enable this role in Attitudes, then try again.';
-  if (message.includes('session_refused')) return 'Proposer skipped this question: the agent session was refused. Check the proposer agent in the agent harness; Deliberation retries automatically.';
+  if (message.includes('session_refused')) return "Proposer skipped this question: the agent session was refused. Deliberation tried up to three times and stopped for this question. Check the proposer's agent in the agent harness.";
   if (message.includes('unknown_question')) return 'Open a question from this space, then try again.';
   if (message.includes('question_missing')) return 'Open a question from this space, then try again.';
   if (message.includes('node_missing') || message.includes('target_missing') || message.includes('edge_source_missing') || message.includes('edge_target_missing')) return 'Select a claim from the current map, then try again.';
