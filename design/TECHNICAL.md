@@ -224,7 +224,7 @@ notifies readers to re-read checked calls. Watane's `Call { interface, provider 
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
 C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all.
-**Known limit S300:** a proposer step skipped as `role_disabled` is final after its retries; enabling the role later does not restart exploration on that question.
+When a proposer role is disabled, its next attempt is scheduled after one minute without consuming its failure budget. Enabling the role later lets the same question explore; other failures remain capped at three attempts.
 **Known limit S277.13:** a node capped after repeated judge failures is not
 re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
