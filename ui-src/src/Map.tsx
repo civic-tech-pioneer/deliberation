@@ -36,15 +36,13 @@ const judgeLabel = (entry: Entry, space: string) => {
     const caller = source.match(/^caller:([^;]+);/)?.[1];
     if (entry.voice === 'self') return 'you';
     if (entry.voice.startsWith('person:')) return entry.voice.slice(7);
+    if (entry.voice.includes('/proposer-') || source.startsWith('session:')) return 'proposer (agent session)';
     if (entry.voice.startsWith('agent:') && entry.voice !== 'agent:local/deliberation') return `agent (${entry.voice.slice(6)})`;
     if (caller === 'page') return 'Deliberation (Capability)';
     if (caller === 'local/deliberation') return 'Deliberation (Capability)';
     if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
     if (caller) return caller;
-    if (entry.voice === 'self') return 'you';
-    if (entry.voice.includes('/proposer-') || source.startsWith('session:')) return 'proposer (agent session)';
     if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
-    if (entry.voice.startsWith('agent:')) return `agent (${entry.voice.slice(6)})`;
     return entry.author === 'self' ? 'unattributed raise' : entry.author;
   }
   if (source.startsWith('judge:jev;')) {
@@ -52,8 +50,13 @@ const judgeLabel = (entry: Entry, space: string) => {
     return `judge (Jev) for ${participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant'}`;
   }
   if (entry.voice === 'agent:local/deliberation' && source.startsWith('caller:local/deliberation;')) return 'Deliberation (Capability)';
-  if (entry.author === 'self') return 'you';
-  return entry.author;
+  if (entry.voice === 'self') return 'you';
+  const caller = source.match(/^caller:([^;]+)/)?.[1];
+  if (caller === 'page') return 'Deliberation (Capability)';
+  if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
+  if (caller) return caller;
+  if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
+  return entry.author === 'self' ? 'unattributed entry' : entry.author;
 };
 const provenanceLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
@@ -63,9 +66,12 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (entry.kind.endsWith('deliberation.raise') && source.startsWith('caller:page;')) return 'Raised from this page';
   if (entry.kind.endsWith('deliberation.raise') && source.startsWith('caller:')) return `Raised by ${source.match(/^caller:([^;]+)/)?.[1]}`;
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
-  if (source === 'self') return 'Your own entry';
+  if (source === 'self' && entry.voice === 'self') return 'Your own entry';
   if (source.startsWith('agent-assisted:')) return 'Agent-assisted draft confirmed in Attitudes';
-  if (entry.author === 'self' && source.startsWith('caller:')) return 'Your own entry';
+  if (source.startsWith('caller:page;')) return entry.state === 'draft' ? 'Drafted from this page' : 'From this page';
+  if (source.startsWith('caller:') && source.includes(';role-result:')) return source;
+  if (source.startsWith('caller:agent:')) return `From agent (${source.match(/^caller:agent:([^;]+)/)?.[1]})`;
+  if (source.startsWith('caller:')) return `From ${source.match(/^caller:([^;]+)/)?.[1]}`;
   return source;
 };
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
@@ -153,7 +159,8 @@ export default function Map(props: { space: string; question: string; state?: st
   };
   const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer is off for this space. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
-  const raisers = (id: string) => summaries()[id]?.entries.filter(entry => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:')) ?? [];
+  const isRaiser = (entry: Entry) => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:') && !entry.voice.includes('/proposer-');
+  const raisers = (id: string) => summaries()[id]?.entries.filter(isRaiser) ?? [];
   const liveNodes = (rows: Node[] = nodes) => {
     const byId = new globalThis.Map(rows.map(node => [node.id, node]));
     const sourceExists = (node: Node, seen = new Set<string>()): boolean => {
@@ -201,7 +208,7 @@ export default function Map(props: { space: string; question: string; state?: st
         <Show when={entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;')}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
         <Show when={entry.kind.endsWith('deliberation.stance') && entry.voice === 'self'}><a href={attitudesUrl(props.space, false)}>Open Attitudes</a></Show>
       </li>}</For></ul>
-      <ul class="map-raiser-values"><For each={value().entries.filter(entry => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:'))}>{entry => <li><VoiceMark voice={entry.voice} /> Raised by {judgeLabel(entry, props.space)} · {entry.voice} · {provenanceLabel(entry, props.space)}</li>}</For></ul>
+      <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /> Raised by {judgeLabel(entry, props.space)} · {entry.voice} · {provenanceLabel(entry, props.space)}</li>}</For></ul>
       <div class="map-detail-attitudes"><AttitudeTable rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: '', author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only' }))} /></div>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
       <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>

@@ -265,7 +265,6 @@ mod tests {
 
     #[test]
     fn f_stn_2_ac1_writes_have_distinct_raise_and_stance_kinds() {
-        // F-STN-2: assertion below pins this behavior.
         assert_ne!(RAISE, STANCE);
         assert_eq!(polarity_name(Polarity::Attack), "attack");
     }

@@ -50,7 +50,6 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
 });
 
 it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async () => {
-  // F-SHW-D3: the worklist exposes the crux action and the map marks cruxes.
   const calls: { name: string; args: any }[] = [];
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
@@ -70,6 +69,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
   // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
   expect(host.querySelector('.map-detail h3')?.textContent).toContain('Plant trees');
+  expect(host.querySelectorAll('.map-detail-attitudes tbody td:first-child').length).toBeGreaterThan(0);
   expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).every(cell => cell.textContent === '')).toBe(true);
   (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
@@ -132,6 +132,7 @@ it('ac2_bare_changed_event_reloads_map', async () => {
 });
 
 it('regress_S286_edges_never_named_by_bare_polarity', async () => {
+  // F-SHW-D3: the crux is named by claim text in the crux list.
   const nodes = [
     { id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true },
     { id: 'c1', text: 'Trees give shade', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true },

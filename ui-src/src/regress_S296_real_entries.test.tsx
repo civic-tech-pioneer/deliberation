@@ -57,5 +57,5 @@ it('s296_ac1_labels_read_the_source_after_capability_and_space', async () => {
 it('s296_ac1_person_stance_in_capability_voice_is_not_named_as_capability', async () => {
   const text = await inspect('default', [entry('local/deliberation:default:caller:alice;operation:stance', 'local/deliberation#deliberation.stance')]);
   expect(text).not.toContain('Deliberation (Capability)');
-  expect(text).toContain('youAgent voice');
+  expect(text).toContain('aliceAgent voice');
 });

@@ -18,8 +18,8 @@ const mount = (entries: unknown[], nodes: unknown[] = [root], state = 'exploring
 };
 it('regress_S309_recorded_proposer_raise_is_not_labelled_you', async () => {
   const host = mount([{ author: 'self', voice: 'agent:local/deliberation/proposer-claim/proposer', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:recorded' }]);
-  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain('Raised by'));
-  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by you');
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  expect(host.querySelector('.map-raisers')?.textContent).not.toContain('Raised by');
 });
 it('regress_S309_demo_materialized_node_is_not_yours_to_retract', async () => {
   const host = mount([{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim;role-result:a:3' }]);
@@ -128,7 +128,10 @@ it.each([
   if (source.includes('role-result:')) expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe('');
   else await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent?.trim()).toBe(`Raised by ${raiser}`));
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Inspect') as HTMLButtonElement).click();
-  if (source.includes('role-result:')) expect(host.querySelector('.map-raiser-values')?.textContent?.trim() ?? '').toBe('');
+  if (source.includes('role-result:')) {
+    await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Current entries only'));
+    expect(host.querySelector('.map-raiser-values')?.textContent?.trim() ?? '').toBe('');
+  }
   else await vi.waitFor(() => expect(host.querySelector('.map-raiser-values')?.textContent?.trim()).toBe(`Raised by ${raiser} · agent:local/deliberation · ${provenance}`));
 });
 
