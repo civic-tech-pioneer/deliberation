@@ -39,3 +39,9 @@
 
 .map-detail-attitudes th:first-child, .map-detail-attitudes td:first-child { display: none; }
 @media (max-width: 480px) { .map-detail-attitudes .kit-table-scroll { overflow-x: visible; } .map-detail-attitudes table, .map-detail-attitudes tbody, .map-detail-attitudes tr, .map-detail-attitudes td { display: block; width: 100%; } .map-detail-attitudes thead { display: none; } .map-detail-attitudes tr { padding: .5rem 0; border-bottom: 1px solid var(--kit-border); } .map-detail-attitudes td { border: 0; padding: .2rem 0; overflow-wrap: anywhere; } .map-detail-attitudes td:nth-child(2) { min-width: 0; } .map-detail-attitudes .kit-voice strong, .map-detail-attitudes .kit-voice small { white-space: normal; overflow-wrap: anywhere; } }
+@media (max-width: 480px) {
+  .map-detail-attitudes td:nth-child(3)::before { content: 'Basis: '; font-weight: 600; }
+  .map-detail-attitudes td:nth-child(4)::before { content: 'State: '; font-weight: 600; }
+  .map-detail-attitudes td:nth-child(5)::before { content: 'Provenance: '; font-weight: 600; }
+  .map-detail-attitudes td:nth-child(6)::before { content: 'History: '; font-weight: 600; }
+}
