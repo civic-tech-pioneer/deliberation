@@ -464,8 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn f_del_1_ac1_identity_and_open_lookup_is_scoped_to_space() {
-        // F-DEL-1: assertion below pins this behavior.
+    fn ac1_identity_and_open_lookup_is_scoped_to_space() {
         let data = json!({"subjects": {"one": {"deliberation.claim:key": {"id": "claim:1"}}}});
         assert_eq!(
             lookup(&data, "one", "deliberation.claim:key"),

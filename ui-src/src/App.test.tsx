@@ -5,7 +5,7 @@ import App from './App';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
-it('F-DEL-3_ac1_page_shell lists deliberations and exposes creator controls through C4', async () => {
+it('ac1_page_shell lists deliberations and exposes creator controls through C4', async () => {
   const calls: string[] = [];
   window.watane = {
     call: vi.fn(async (name: string) => {
