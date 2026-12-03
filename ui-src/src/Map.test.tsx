@@ -4,7 +4,7 @@ import { render } from 'solid-js/web';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
-it('F-SHW-D2_ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
+it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
   const calls: string[] = [];
   window.watane = { call: vi.fn(async name => {
     calls.push(name);
@@ -25,8 +25,7 @@ it('F-SHW-D2_ac1_live_map_page shows edge cards, animated bars and current-only 
   (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
   // F-CRD-8: answer, crux and node detail are read through C4 under the page lens.
-  expect(calls).toContain('api.answer');
-  expect(calls).toContain('api.cruxes');
+  for (const name of ['api.map', 'api.answer', 'api.cruxes']) expect(window.watane.call).toHaveBeenCalledWith(name, expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
   expect(calls).toContain('api.inspect');
 });
 
@@ -48,7 +47,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   await vi.waitFor(() => expect(host.querySelectorAll('.map-edge-card').length).toBe(3));
   const card = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes('Plant trees'))!;
   expect(Array.from(card.querySelectorAll('.map-arguments > .map-support > .map-edge-card')).map(node => node.querySelector('.map-connector')?.textContent)).toEqual(['ShadesupportsPlant trees', 'CostsupportsPlant trees']);
-  expect(card.querySelector('.map-edge-card .map-replies .map-attack .map-connector')?.textContent).toBe('Costargues againstShade');
+  expect(card.querySelector('.map-edge-card .map-replies .map-attack .map-connector')?.textContent).toBe('Costargues againstShade supports Plant trees');
   expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
 });
 
@@ -72,8 +71,9 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
   // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
   expect(host.querySelector('.map-detail h3')?.textContent).toContain('Plant trees');
-  // F-PAG-4: the opened node displays its current attitude rows.
-  expect(host.querySelectorAll('.map-detail-attitudes tbody td:first-child').length).toBeGreaterThan(0);
+  // F-PAG-4: the opened node displays author, voice, basis, state, provenance and history.
+  const row = host.querySelector('.map-detail-attitudes tbody tr') as HTMLTableRowElement;
+  expect(Array.from(row.cells).slice(1).map(cell => cell.textContent)).toEqual(['alicePerson · person:alice', 'opinion', 'stated', 'Recorded by Deliberation', 'Current only']);
   expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).every(cell => cell.textContent === '')).toBe(true);
   (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
@@ -260,14 +260,15 @@ it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Recorded demo and live judge assessments');
 });
 
-// F-CRD-5: inspection shows each argument and its weight without repeating the edge label.
+// F-CRD-5 (part): inspection shows each argument and its weight; other detail fields are checked separately.
 it('s320_ac2_argument_detail_names_relation_once', async () => {
   const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   const source = { ...root, id: 's', text: 'Shade' };
   const edge = { ...root, id: 'e', text: 'support', kind: 'edge', source: 's', target: 'r', polarity: 'support' };
+  const attack = { ...edge, id: 'a', text: 'attack', polarity: 'attack' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
-    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, source, edge] } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [], arguments: args.node === 'r' ? [{ edge: 'e', source: 's', polarity: 'support', weight: .4 }] : [] } };
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, source, edge, attack] } };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [], arguments: args.node === 'r' ? [{ edge: 'e', source: 's', polarity: 'support', weight: .4 }, { edge: 'a', source: 's', polarity: 'attack', weight: .3 }] : [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -275,5 +276,5 @@ it('s320_ac2_argument_detail_names_relation_once', async () => {
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail h4')?.textContent).toBe('Give a stance on Plant trees'));
-  expect(host.querySelector('.map-detail h4 + ul')?.textContent).toBe('Shade supports Plant trees · weight 0.40');
+  expect(host.querySelector('.map-detail h4 + ul')?.textContent).toBe('Shade supports Plant trees · weight 0.40Shade argues against Plant trees · weight 0.30');
 });

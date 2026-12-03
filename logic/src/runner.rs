@@ -360,7 +360,7 @@ mod tests {
     use super::*;
     #[test]
     fn f_exp_8_regress_s269_failed_job_stops_after_three_attempts() {
-        // F-EXP-8: assertion below pins this behavior.
+        // F-EXP-8 (part): assertion below pins this behavior.
         let mut row = json!({});
         assert!(can_retry(&row));
         for _ in 0..MAX_ATTEMPTS {

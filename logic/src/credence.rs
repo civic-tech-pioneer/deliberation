@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn f_crd_4_ac1_df_quad_golden_cycle() {
-        // F-CRD-4: assertion below pins this behavior.
+        // F-CRD-4 (part): assertion below pins this behavior.
         let bases = map(&[("a", 0.5), ("b", 0.5), ("ab", 0.5), ("ba", 0.5)]);
         let result = solve(
             &bases,
