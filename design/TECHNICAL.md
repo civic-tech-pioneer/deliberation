@@ -223,8 +223,10 @@ page and other callers use this same interface. `changed(space, question)`
 notifies readers to re-read checked calls. Watane's `Call { interface, provider }` grant controls C8 and
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
-C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all.
+C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all, except that `role_disabled` does not consume an attempt for a proposer row.
 When a proposer role is disabled, its next attempt is scheduled after one minute without consuming its failure budget. Enabling the role later lets the same question explore; other failures remain capped at three attempts.
+**Known limit S303 R1.1:** proposer rows already capped by `role_disabled` before S303 stay stuck; pre-release stored data is not upgraded.
+**Known limit S303 R1.3:** an exploring question with its proposer role off calls C1 once per minute without an end, and a newly enabled role may take about one minute to be noticed.
 **Known limit S277.13:** a node capped after repeated judge failures is not
 re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
@@ -287,8 +289,8 @@ it claims (F-APP-5).
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
-  **Known limit A1.1:** the shared kit shows a question's subject ID under its
-  title in the management list. It can be copied into the approved subject
+  **Known limit A1.1:** the shared kit shows a question's subject ID behind the
+  "Question subject ID" disclosure in the management list. It can be copied into the approved subject
   field; it is not an issue or refusal.
 - **Demo seed.** The page opens a question only in the dedicated `demo` space and shows its C1 claim item ID. `ui-src/public/demo/cassette.json` and `judge.json` carry recorded proposer and judge answers for that space. The owner marks the space as demo and replays each file against the claim item in Attitudes, which stamps recorded provenance. The page then shows the live map, answer and cruxes; a confirmed stance can move the answer. The owner page accepts one role/item cassette per replay; own-page replay and a combined script wait on the human's Attitudes demo
   handoff decision (attitudes#31), under the deputy's interim demo ruling
@@ -296,6 +298,8 @@ it claims (F-APP-5).
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.
+  **Known limit S303 R1.2:** C1 marks every confirmed draft `agent-assisted:`, so a page-authored draft and an agent-authored draft share the same label after confirmation.
+  **Known limit S303 R1.4:** the kit shows `agent:local/deliberation` on a person's row when the capability supplied its agent voice; hiding that voice id needs an Attitudes kit change.
 
 ## 7. Open questions
 

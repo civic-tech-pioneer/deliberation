@@ -141,6 +141,35 @@ it('s300_ac2_creator_label_and_open_error_clear_on_edit', async () => {
   expect(host.querySelector('[role=alert]')).toBeNull();
 });
 
+it('regress_S303_positions_and_budget_edits_clear_open_error', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.list' || name === 'api.answer') return { ok: [] };
+    if (name === 'api.open') return { err: 'invalid_kind' };
+    return { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Trees?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  for (const selector of ['#positions', '#claims', '#rounds']) {
+    (host.querySelector('form') as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+    const field = host.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
+    field.value = selector === '#positions' ? 'Yes' : '2';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  }
+});
+
+it('regress_S303_subject_id_is_in_disclosure', async () => {
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] } : { ok: [] }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('details summary')?.textContent).toBe('Question subject ID'));
+  expect(host.querySelector('details .kit-subject')?.textContent).toContain('s1');
+});
+
 it('s300_ac2_creator_page_and_navigation_clear_stale_open_error', async () => {
   const call = vi.fn(async (name: string) => {
     if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] };
