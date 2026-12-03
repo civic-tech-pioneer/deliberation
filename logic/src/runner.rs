@@ -421,8 +421,18 @@ mod tests {
         let mut row = json!({"state":"failed", "attempts":2});
         assert_eq!(proposer_failure(&mut row, "role_disabled"), Some(60_000));
         assert!(can_retry(&row));
-        assert_eq!(attempts(&row), 0);
-        assert_eq!(proposer_failure(&mut row, "session_refused"), Some(2_000));
+        assert_eq!(attempts(&row), 2);
+        assert_eq!(proposer_failure(&mut row, "session_refused"), None);
+    }
+
+    #[test]
+    fn regress_s303_latest_proposer_issue_replaces_stale_role_disabled() {
+        let mut data = json!({"questions":{"s":{"q":{"issues":[],"proposer":null}}}});
+        proposer_issue(&mut data, "s", "q", "role_disabled");
+        proposer_issue(&mut data, "s", "q", "session_refused");
+        assert_eq!(data["questions"]["s"]["q"]["issues"], json!(["proposer skipped: session_refused"]));
+        clear_issue(&mut data, "s", "q", "proposer skipped:");
+        assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
     }
 
     #[test]
