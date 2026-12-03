@@ -451,6 +451,8 @@ mod tests {
         );
         assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
         assert_eq!(data["questions"]["s"]["q"]["proposer"]["state"], "pending");
+        assert_eq!(data["questions"]["s"]["q"]["proposer"]["session"], "session-1");
+        assert_eq!(data["questions"]["s"]["q"]["proposer"]["target"], "root");
     }
 
     #[test]
