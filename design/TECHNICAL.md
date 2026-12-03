@@ -253,8 +253,8 @@ deliberation. The page accepts subject IDs only through C1's checked read of app
 kinds; its known-subject list contains previously opened subjects. **Known limit S269.4:** the page's
 personal stance is drafted and confirmed on attitudes' page until C1 can
 check the originating participant through an interaction signature.
-**Known limit S269.9:** a C4 caller can add an external kind to the declared
-reads before C1 verifies the subject. C1 still requires a separate participant
+A C4 caller adds an external kind to declared reads only after C1 accepts the
+declaration. Invalid kinds are removed from older stored declarations before retry. C1 still requires a separate participant
 approval, so declaration alone grants no read.
 
 **Known limit R2.2:** if C1 role declaration fails after `open` creates its

@@ -77,13 +77,26 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         first = page(port, 'deliberation', 'api.open', args)
+        # S300: a refused kind must not poison declarations for any later space.
+        refused = page_error(port, 'deliberation', 'api.open', {
+            'space': SPACE, 'subject': 'local/other#thing:1', 'question': None, 'positions': [],
+        })
+        assert 'invalid_kind' in refused, refused
+        later = page(port, 'deliberation', 'api.open', {
+            'space': SPACE, 'subject': None, 'question': 'After the typo?', 'positions': [],
+        })
+        assert later, later
+        page(port, 'deliberation', 'api.answer', {
+            'space': SPACE, 'question': first,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}, 'semantics': None,
+        })
         again = page(port, 'deliberation', 'api.open', args)
         assert first == again
         roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
         assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim'} <= {role['name'] for role in roles}, roles
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
-        assert len(records) == 1 and records[0]['id'] == first
-        roots = records[0]['roots']
+        assert len(records) == 2 and any(record['id'] == first for record in records)
+        roots = require_one(records, lambda record: record['id'] == first, 'original question')['roots']
         replay_item = page(port, 'deliberation', 'api.demo-item', {'space': SPACE, 'node': roots[0]})
         assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
