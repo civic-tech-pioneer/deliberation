@@ -9,7 +9,7 @@
 .map-credence-track { height: .7rem; width: 100%; margin: .9rem 0 .4rem; overflow: hidden; border-radius: 999px; background: var(--kit-border); }
 .map-credence-fill { display: block; height: 100%; border-radius: inherit; background: var(--kit-accent); transition: width 450ms ease; }
 .map-edge-card { border-left: 4px solid var(--kit-accent); }
-.map-edge-card.map-attack { border-left-color: #b35348; }
+.map-edge-card.map-attack { border-left-color: var(--kit-danger); }
 .map-connector { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-block: .8rem; }
 .map-connector span { padding: .3rem .5rem; border-radius: .4rem; background: var(--kit-paper); font-size: .82rem; }
 .map-connector strong { padding: .4rem .6rem; border: 1px solid var(--kit-border); border-radius: .4rem; }

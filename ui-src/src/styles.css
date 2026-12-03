@@ -23,7 +23,7 @@ article h2 { margin: .25rem 0 1rem; }
 dl { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .4rem; overflow-wrap: anywhere; }
 dd { margin: 0; }
 .empty { background: var(--kit-surface); border: 1px dashed var(--kit-border); border-radius: 14px; padding: 1.5rem; }
-.error { color: #8d1919; font-weight: 600; }
+.error { color: var(--kit-danger); font-weight: 600; }
 .choice { display: flex; align-items: center; gap: .5rem; margin: .4rem 0; overflow-wrap: anywhere; }
 .choice input { width: 1.2rem; height: 1.2rem; min-height: 0; }
 section[aria-labelledby="access-title"] article { margin: 1rem 0; }
@@ -34,3 +34,5 @@ section[aria-labelledby="access-title"] article { margin: 1rem 0; }
 .demo-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 #cassette { width: 100%; min-width: 0; max-width: 100%; }
 @media (max-width: 600px) { .demo-controls { grid-template-columns: 1fr; } .demo-actions { flex-direction: column; align-items: stretch; } main { min-width: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+@media (forced-colors: active) { article, .demo-card, .empty { border-color: CanvasText; } }
