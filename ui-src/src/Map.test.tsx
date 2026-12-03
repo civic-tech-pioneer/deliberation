@@ -118,16 +118,28 @@ it('regress_S300_role_disabled_skip_is_shown', async () => {
   expect(host.querySelector('.map-failures')?.textContent).toContain('this question will retry');
 });
 
-it('regress_S303_stopped_question_gets_no_retry_promise', async () => {
+it.each(['stopped', 'archived'])('regress_S303_%s_question_gets_no_retry_promise', async state => {
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
     if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'q1', priority: 0, detail: 'proposer skipped: role_disabled' }] };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="default" question="q1" state="stopped" />, host);
+  render(() => <Map space="default" question="q1" state={state} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
   expect(host.querySelector('.map-failures')?.textContent).not.toMatch(/will retry/i);
+});
+
+it('regress_S303_stopped_session_refused_gets_no_retry_promise', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'q1', priority: 0, detail: 'proposer skipped: session_refused' }] };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="default" question="q1" state="stopped" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
+  expect(host.querySelector('.map-failures')?.textContent).not.toMatch(/retries automatically/i);
 });
 
 it('regress_S300_own_rows_show_no_raw_ids', async () => {
