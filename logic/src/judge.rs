@@ -78,6 +78,7 @@ mod tests {
 
     #[test]
     fn ac1_judge_refusal_and_assessment_score() {
+        // F-JDG-2: the assertions below pin this behavior.
         let verdict = Verdict {
             stance: Stance::Unsettled,
             score: None,

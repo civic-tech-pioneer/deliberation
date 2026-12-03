@@ -140,6 +140,7 @@ it('s314_ac1_voice_self_raise_reads_raised_by_you_in_list_and_inspect', async ()
 });
 
 it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async () => {
+  // F-MAP-3: the assertions below pin this behavior.
   let nodes: unknown[] = [root];
   const entry = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {

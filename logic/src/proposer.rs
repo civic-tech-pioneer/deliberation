@@ -218,6 +218,7 @@ mod tests {
 
     #[test]
     fn ac1_proposer_role_accepts_only_short_proposals() {
+        // F-EXP-2: the assertions below pin this behavior.
         assert_eq!(
             parse_proposal(br#"{"text":"A reason","polarity":"attack"}"#),
             Ok(Proposal {
