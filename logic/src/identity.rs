@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn f_map_5_ac1_position_keys_are_question_scoped_but_claims_are_shared() {
         // F-DEL-2 (part): position keys are question-scoped.
-        // F-MAP-5: assertion below pins this behavior.
+        // F-MAP-5 (part): assertion below pins this behavior.
         assert_ne!(position_key("q1", "Yes"), position_key("q2", "Yes"));
         assert_eq!(position_key("q1", "Yes"), position_key("q1", " yes. "));
         assert_eq!(claim_key("Yes"), claim_key(" yes. "));

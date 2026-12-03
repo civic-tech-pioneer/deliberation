@@ -29,7 +29,7 @@ async function inspect(space: string, entries: unknown[]) {
 }
 
 it('regress_S296_real_jev_judge_entry_gets_its_label', async () => {
-  // F-JDG-3: the assertions below pin this behavior.
+  // F-JDG-3 (part): the assertions below pin this behavior.
   const text = await inspect('default', [entry('local/deliberation:default:judge:jev;request:d-3f16b7;participant:page')]);
   expect(text).toContain('Jev judged for a participant');
   expect(text).not.toContain('local/deliberation:default:judge:jev;');

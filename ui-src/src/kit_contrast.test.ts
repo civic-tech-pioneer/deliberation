@@ -91,3 +91,10 @@ test('page and map remove motion and the mover ring for reduced motion', () => {
   expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-credence-fill \{ transition: none; \}/);
   expect(mapCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.map-mover \{ box-shadow: none; \}/);
 });
+
+// The badge must remain one word on narrow claim and edge cards.
+test('s320_ac1_crux_badge_never_wraps', () => {
+  const rule = /\.map-crux-mark\s*\{([^}]*)\}/.exec(mapCss)?.[1] ?? '';
+  expect(rule).toMatch(/white-space:\s*nowrap/);
+  expect(rule).toMatch(/flex:\s*0 0 auto/);
+});
