@@ -2,6 +2,14 @@
 import { expect, it } from 'vitest';
 import { readableError } from './readableError';
 
+it('regress_S303_session_refused_does_not_blame_role', () => {
+  const message = readableError('proposer skipped: session_refused');
+  expect(message).not.toMatch(/role (permissions|access)|Attitudes/i);
+  expect(message).toMatch(/agent session/i);
+  expect(message).toMatch(/agent harness/i);
+  expect(message).toMatch(/retries automatically/i);
+});
+
 it('ac1_known_refusals_give_actions', () => {
   expect(readableError(new Error('not_granted'))).toContain('Approve Deliberation');
   expect(readableError(new Error('unsupported_judge:someone-else'))).toContain('Choose a supported judge.');
