@@ -31,3 +31,21 @@ it('regress_S309_retracted_claim_leaves_no_unknown_claim_in_worklist', async () 
   await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance'));
   expect(host.textContent).not.toContain('Unknown claim');
 });
+
+it('s309_dead_edge_hides_its_reply_and_crux_but_keeps_live_work', async () => {
+  const host = mount([claim('r', 'Plant trees'), edge('dead', 'gone', 'r', 'attack'), edge('reply', 'r', 'dead', 'support')], () => [],
+    [{ kind: 'crux', node: 'r', priority: 1, detail: 'Live root' }, { kind: 'crux', node: 'reply', priority: 1, detail: 'Dead reply' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Live root'));
+  expect(host.querySelector('.map-worklist')?.textContent).not.toContain('Dead reply');
+  expect(host.querySelectorAll('.map-edge-card')).toHaveLength(0);
+  expect(host.querySelector('.map-worklist button')?.textContent).toBe('Take item');
+});
+
+it('s309_live_proposer_result_cannot_be_retracted_as_own_page_raise', async () => {
+  const live = 'local/deliberation:pool:caller:local/deliberation;operation:raise-claim;role-result:a:14%3Bsession:mock-1';
+  const host = mount([claim('r', 'Plant trees')], () => [raise('agent:local/deliberation', live)]);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Retract my raise');
+});
