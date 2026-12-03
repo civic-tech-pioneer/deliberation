@@ -34,10 +34,15 @@ const judgeLabel = (entry: Entry, space: string) => {
     if (source === 'recorded' || (roleResult && !/%3Bsession:/i.test(roleResult))) return 'proposer (recorded demo)';
     if (roleResult) return 'proposer (agent session)';
     const caller = source.match(/^caller:([^;]+);/)?.[1];
-    if (caller === 'page') return 'you';
+    if (caller === 'page') return entry.voice === 'self' ? 'you' : 'Deliberation (Capability)';
     if (caller === 'local/deliberation') return 'Deliberation (Capability)';
     if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
     if (caller) return caller;
+    if (entry.voice === 'self') return 'you';
+    if (entry.voice.includes('/proposer-') || source.startsWith('session:')) return 'proposer (agent session)';
+    if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
+    if (entry.voice.startsWith('agent:')) return `agent (${entry.voice.slice(6)})`;
+    return entry.author === 'self' ? 'unattributed raise' : entry.author;
   }
   if (source.startsWith('judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
