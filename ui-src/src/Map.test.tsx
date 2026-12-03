@@ -11,7 +11,7 @@ it('ac1_live_map_page shows edge cards, animated bars and current-only inspectio
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: false, raised: true }, { id: 'c1', text: 'Trees give shade', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }, { id: 'e1', text: 'support', kind: 'edge', polarity: 'support', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }, { id: 'e2', text: 'attack', kind: 'edge', polarity: 'attack', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }] } };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }] };
     if (name === 'api.cruxes') return { ok: [{ node: 'r1', voi: 0.4, sway: 0.2 }] };
-    if (name === 'api.inspect') return { ok: { id: 'e1', base: 500, credence: 800, settled: true, semantics: 'dfquad-1', entries: [{ author: 'alice', voice: 'person:alice', kind: 'stance', 'per-mille': 800, basis: 'opinion', state: 'current', provenance: 'Alice' }], arguments: [] } };
+    if (name === 'api.inspect') return { ok: { id: 'e1', base: 500, credence: 800, settled: true, semantics: 'dfquad-1', entries: [{ author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 800, basis: 'opinion', state: 'current', provenance: 'local/deliberation:demo:caller:alice;operation:stance' }], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
@@ -73,10 +73,10 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
     if (name === 'api.cruxes') return { ok: [{ node: 'e1', voi: 0.13, sway: 0.17 }] };
     if (name === 'api.worklist') return { ok: [] };
     if (name === 'api.inspect') return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [
-      { author: 'self', voice: 'agent:local/deliberation/demo-judge-claim/jev', kind: 'impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' },
-      { author: 'self', voice: 'agent:local/deliberation/judge-claim/jev', kind: 'impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'judge:jev;participant:page' },
-      { author: 'self', voice: 'capability:local/deliberation', kind: 'claim', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'caller:local/deliberation;operation:raise-claim' },
-      { author: 'alice', voice: 'person:alice', kind: 'stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded' },
+      { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' },
+      { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:judge:jev;request:r1;participant:page' },
+      { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:local/deliberation;operation:raise-claim' },
+      { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded' },
     ], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
@@ -92,7 +92,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
   expect(host.querySelector('.map-detail')?.textContent).toContain('Recorded demo replay');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Jev judged for a participant');
   expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation background task');
-  expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation · Capability');
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Deliberation (Capability)');
   expect(host.querySelector('.map-detail')?.textContent).toContain('caller:alice;role-result:escaped%3Bjudge:jev%3Brecorded');
-  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · capability:local/deliberation');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('Person · agent:local/deliberation');
 });
