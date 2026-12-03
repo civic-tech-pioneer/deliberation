@@ -36,7 +36,7 @@ const judgeLabel = (entry: Entry, space: string) => {
     const caller = source.match(/^caller:([^;]+);/)?.[1];
     if (entry.voice === 'self') return 'you';
     if (entry.voice.startsWith('person:')) return entry.voice.slice(7);
-    if (entry.voice.includes('/proposer-') || source.startsWith('session:')) return 'proposer (agent session)';
+    if (source.startsWith('session:')) return 'proposer (agent session)';
     if (entry.voice.startsWith('agent:') && entry.voice !== 'agent:local/deliberation') return `agent (${entry.voice.slice(6)})`;
     if (caller === 'page') return 'Deliberation (Capability)';
     if (caller === 'local/deliberation') return 'Deliberation (Capability)';
@@ -69,10 +69,11 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (source === 'self' && entry.voice === 'self') return 'Your own entry';
   if (source.startsWith('agent-assisted:')) return 'Agent-assisted draft confirmed in Attitudes';
   if (source.startsWith('caller:page;')) return entry.state === 'draft' ? 'Drafted from this page' : 'From this page';
-  if (source.startsWith('caller:') && source.includes(';role-result:')) return source;
+  if (source.startsWith('caller:') && source.includes(';role-result:')) return 'Role result recorded by Deliberation';
   if (source.startsWith('caller:agent:')) return `From agent (${source.match(/^caller:agent:([^;]+)/)?.[1]})`;
   if (source.startsWith('caller:')) return `From ${source.match(/^caller:([^;]+)/)?.[1]}`;
-  return source;
+  if (source.includes('attitudes-page')) return 'Confirmed in Attitudes';
+  return 'Recorded by Deliberation';
 };
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space) === 'recorded') &&
@@ -157,7 +158,7 @@ export default function Map(props: { space: string; question: string; state?: st
     const path = new Set([...seen, id]);
     return `${present(node.source ?? '', path)} ${relation} ${present(node.target ?? '', path)}`;
   };
-  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer is off for this space. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node));
+  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), nodes.some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   const isRaiser = (entry: Entry) => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:') && !entry.voice.includes('/proposer-');
   const raisers = (id: string) => summaries()[id]?.entries.filter(isRaiser) ?? [];
@@ -175,14 +176,14 @@ export default function Map(props: { space: string; question: string; state?: st
   const weight = (edge: Node) => summaries()[edge.target ?? '']?.arguments.find(argument => argument.edge === edge.id)?.weight ?? (edge.credence * nodes.find(node => node.id === edge.source)!.credence / 1_000_000);
   const argumentsFor = (id: string, polarity: Polarity) => liveNodes().filter(node => node.kind === 'edge' && node.target === id && node.polarity === polarity).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id));
   const renderRaisers = (id: string) => <div class="map-raisers"><For each={raisers(id)}>{entry => <span><VoiceMark voice={entry.voice} /> Raised by {judgeLabel(entry, props.space)}</span>}</For></div>;
-  const renderEdges = (id: string, polarity: Polarity, seen: Set<string>): JSX.Element => <div class={`map-argument-side map-${polarity}`}><h5>{polarity === 'support' ? 'For' : 'Against'}</h5><For each={argumentsFor(id, polarity)}>{edge => <article class={`map-edge-card map-${polarity} ${movers().includes(edge.id) ? 'map-mover' : ''}`}>
+  const renderEdges = (id: string, polarity: Polarity, seen: Set<string>): JSX.Element => <Show when={argumentsFor(id, polarity).length}><div class={`map-argument-side map-${polarity}`}><h5>{polarity === 'support' ? 'For' : 'Against'}</h5><For each={argumentsFor(id, polarity)}>{edge => <article class={`map-edge-card map-${polarity} ${movers().includes(edge.id) ? 'map-mover' : ''}`}>
     <small>{polarity === 'support' ? 'For' : 'Against'} · Weight {weight(edge).toFixed(2)}</small>
-    <div class="map-connector"><span>{present(edge.source ?? '')}</span><strong>{polarity === 'attack' ? 'argues against' : 'supports'}</strong><span>{present(edge.target ?? '')}</span></div>
+    <div class="map-connector"><span>{present(edge.source ?? '')}</span><strong>{polarity === 'attack' ? 'argues against' : 'supports'}</strong><span>{nodes.find(node => node.id === nodes.find(target => target.id === edge.target)?.source)?.text ?? nodes.find(node => node.id === edge.target)?.text ?? present(edge.target ?? '')}</span></div>
     {renderRaisers(edge.id)}<Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show>
     <div class="map-credence-track" role="meter" aria-label={`${present(edge.id)} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div>
     <strong>{percent(edge.credence)}</strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
     <Show when={!seen.has(edge.id)}><div class="map-replies">{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
-  </article>}</For></div>;
+  </article>}</For></div></Show>;
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
   onCleanup(() => { request++; clearTimeout(moverTimer); });
@@ -190,6 +191,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)}</li>}</For></ul></section></Show>
+    <Show when={props.state === 'exploring' && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><For each={roots()}>{root => <article><strong>{present(root.root)}</strong><span class="map-answer-value">{percent(root['per-mille'])}</span><small>{root.settled ? 'Settled' : 'Still changing'} · {root.semantics}</small><Show when={root['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</For></section>
@@ -208,7 +210,7 @@ export default function Map(props: { space: string; question: string; state?: st
         <Show when={entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;')}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
         <Show when={entry.kind.endsWith('deliberation.stance') && entry.voice === 'self'}><a href={attitudesUrl(props.space, false)}>Open Attitudes</a></Show>
       </li>}</For></ul>
-      <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /> Raised by {judgeLabel(entry, props.space)} · {entry.voice} · {provenanceLabel(entry, props.space)}</li>}</For></ul>
+      <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <div class="map-detail-attitudes"><AttitudeTable rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: '', author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only' }))} /></div>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
       <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
