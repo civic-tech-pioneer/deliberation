@@ -6,13 +6,15 @@
   "scripts": {
     "build": "vite build --outDir ../ui",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:layout": "node scripts/layout.mjs"
   },
   "dependencies": {
     "solid-js": "^1.9.9"
   },
   "devDependencies": {
     "jsdom": "^27.4.0",
+    "playwright": "^1.65.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.0",
     "vite-plugin-solid": "^2.11.10",

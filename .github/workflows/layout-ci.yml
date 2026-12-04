@@ -1,0 +1,26 @@
+name: browser layout
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui-src/package-lock.json
+      - run: npm ci
+        working-directory: ui-src
+      - run: npx playwright install --with-deps chromium
+        working-directory: ui-src
+      - run: npm run test:layout
+        working-directory: ui-src
