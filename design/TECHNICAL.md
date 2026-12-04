@@ -277,13 +277,20 @@ exploration: func(space: string, question: string) -> result<exploration-record,
 steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
 ```
 
-S352 adds the research reading without changing the existing answer call:
+S352 adds, compatibly (section 4, Catalog; the existing answer call is unchanged):
 
 ```wit
 record semantics-reading { semantics: string, per-mille: option<u16> }
 record research-node { node: string, readings: list<semantics-reading>, consensus: option<u16>, spread-low: option<u16>, spread-high: option<u16> }
 research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
 ```
+
+`research` returns one `research-node` per active node, by node id. Its
+`readings` come in the order `dfquad-1`, `wlo`, `jnb`, `woe`, `glo`; on a cyclic
+map only `dfquad-1` has a value, and `consensus`, `spread-low` and
+`spread-high` are none. `answer` with a named layer (`wlo`, `jnb`, `woe`,
+`glo`) gives `judge-disagrees` false: the judge comparison belongs to the
+default `dfquad-1` reading only.
 
 S336 adds, compatibly (section 4, rounds):
 
