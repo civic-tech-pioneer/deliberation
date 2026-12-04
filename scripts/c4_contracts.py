@@ -105,6 +105,7 @@ def main():
         })
         first = page(port, 'deliberation', 'api.open', args)
         # S300: a refused kind must not poison declarations for any later space.
+        # F-USE-4: another capability's subject enters only through a valid kind the participant approves.
         refused = page_error(port, 'deliberation', 'api.open', {
             'space': SPACE, 'subject': 'local/other#thing:1', 'question': None, 'positions': [],
         })
@@ -446,6 +447,91 @@ def main():
             **shared, 'lens': {'voices': 'people', 'basis': 'both', 'dropped': []}, 'semantics': None,
         })
         assert person == after, person
+        # S360: an outside caller judges once the creator enables it (the page is the caller here).
+        no = second_roots[1]
+        def no_answer(**lens_fields):
+            rows = page(port, 'deliberation', 'api.answer', {
+                **second_shared, 'lens': {**lens, **lens_fields}, 'semantics': None,
+            })
+            return require_one(rows, lambda x: x['root'] == no, 'No root')['per-mille']
+        def govern_judges(judges, muted):
+            page(port, 'deliberation', 'api.govern', {
+                'space': SPACE, 'question': second, 'budget': None,
+                'roles': None, 'judges': judges, 'muted': muted,
+            })
+        impression = {'space': SPACE, 'question': second, 'node': no, 'per-mille': 900, 'model': 'scripted-1'}
+        # F-JDG-1: a caller the creator did not enable as a judge is refused.
+        assert page_error(port, 'deliberation', 'api.impression', impression) == 'judge_not_enabled'
+        assert no_answer() == 500
+        govern_judges(['jev', 'caller:page'], [])
+        assert page_error(port, 'deliberation', 'api.impression', {**impression, 'node': roots[0]}) == 'node_not_in_question'
+        assert page_error(port, 'deliberation', 'api.impression', {**impression, 'per-mille': 1001}) == 'impression_out_of_range'
+        # F-USE-1, F-JDG-1: the impression through C4 is stored as an assessment naming its judge.
+        page(port, 'deliberation', 'api.impression', impression)
+        detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
+        judged = require_one(detail['entries'], lambda e: e['kind'].endswith('deliberation.impression'), 'outside impression')
+        assert judged['basis'] == 'assessment' and judged['per-mille'] == 900, judged
+        assert 'judge:caller:page;participant:page;model:scripted-1' in judged['provenance'], judged
+        # F-JDG-2: an impression is an assessment; a lens of opinions only leaves it out.
+        assert no_answer() == 900
+        assert no_answer(basis='assessment') == 900
+        assert no_answer(basis='opinion') == 500
+        # F-DEL-5: muting the voice drops its entries from the answer; unmuting restores them.
+        govern_judges(None, ['agent:local/deliberation'])
+        assert no_answer() == 500
+        assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
+                           lambda x: x['id'] == no, 'No node')['credence'] == 500
+        govern_judges(None, [])
+        assert no_answer() == 900
+        # F-DEL-5, F-ROL-1: switching judges off drops their impressions; on again restores them.
+        govern_judges([], None)
+        assert no_answer() == 500
+        govern_judges(['jev', 'caller:page'], None)
+        assert no_answer() == 900
+        # F-JDG-3: "outside my knowledge" counts one half.
+        page(port, 'deliberation', 'api.impression', {**impression, 'per-mille': None})
+        assert no_answer() == 500
+        detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
+        assert any(e['provenance'].endswith(';outside-knowledge') for e in detail['entries']), detail
+        govern_judges([], None)
+        # F-STN-1: through api, a newer agent-voice stance replaces the older; retract removes it.
+        for value in (300, 700):
+            page(port, 'deliberation', 'api.stance', {
+                'space': SPACE, 'node': no, 'per-mille': value, 'basis': 'opinion', 'mode': 'own',
+            })
+        assert no_answer() == 700
+        detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
+        stances = [e for e in detail['entries'] if e['kind'].endswith('deliberation.stance')]
+        assert [(e['voice'], e['per-mille']) for e in stances] == [('agent:local/deliberation', 700)], stances
+        # F-STN-3: a stance is an opinion unless marked an assessment.
+        assert stances[0]['basis'] == 'opinion' and no_answer(basis='assessment') == 500, stances
+        page(port, 'deliberation', 'api.stance', {
+            'space': SPACE, 'node': no, 'per-mille': 700, 'basis': 'assessment', 'mode': 'own',
+        })
+        assert no_answer(basis='assessment') == 700 and no_answer(basis='opinion') == 500
+        page(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': no, 'kind': 'deliberation.stance', 'mode': 'own',
+        })
+        assert no_answer() == 500
+        detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
+        assert not any(e['kind'].endswith('deliberation.stance') for e in detail['entries']), detail
+        # F-MAP-3: a node is in the map only while it is raised and reaches a root through edges.
+        loose = page(port, 'deliberation', 'api.raise-claim', {
+            'space': SPACE, 'question': second, 'text': 'Sunday staff cost extra',
+            'target': None, 'polarity': None, 'mode': 'own',
+        })
+        def second_nodes():
+            return {x['id'] for x in page(port, 'deliberation', 'api.map', second_shared)['nodes']}
+        assert loose not in second_nodes()
+        linked_claim = page(port, 'deliberation', 'api.raise-claim', {
+            'space': SPACE, 'question': second, 'text': 'Sunday staff cost extra',
+            'target': no, 'polarity': 'support', 'mode': 'own',
+        })
+        assert linked_claim == loose and loose in second_nodes()
+        page(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
+        })
+        assert loose not in second_nodes()
         # S309: the capability seeds and replays its own cassette before live writes.
         demo_space = 'demo'
         demo_row = page(port, 'attitudes', 'owner.access', {'space': demo_space})
@@ -679,7 +765,7 @@ def main():
         assert page(port, 'deliberation', 'api.map', {**stop_node, 'lens': lens}) == stopped_map
         stop_plan = page(port, 'deliberation', 'api.exploration', stop_node)
         assert stop_plan['stopped'] == 'creator' and stop_plan['now'] is None and stop_plan['rounds-used'] == 1, stop_plan
-        print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
+        print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded proposer and judge demo passed')
     finally:
         if started:
             stop()

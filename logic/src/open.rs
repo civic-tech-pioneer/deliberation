@@ -434,6 +434,7 @@ mod tests {
 
     #[test]
     fn ac1_refused_external_kind_is_not_accepted() {
+        // F-USE-4: a value from another capability enters only through a well-formed kind.
         let prefix = "local/other#other.";
         assert!(valid_external_kind(&format!(
             "{prefix}{}",
