@@ -32,6 +32,15 @@ const entrySource = (entry: Entry, space: string) => {
   const prefix = `local/deliberation:${space}:`;
   return entry.provenance.startsWith(prefix) ? entry.provenance.slice(prefix.length) : entry.provenance;
 };
+/** Outside caller's impression (design/TECHNICAL.md section 5): provenance `...;judge:caller:<caller>;participant:<p>;model:<m>[;outside-knowledge]`. */
+const outsideJudge = (source: string) => {
+  const caller = source.match(/(?:^|;)judge:caller:([^;]+)/)?.[1];
+  if (!caller || !source.includes('operation:impression')) return null;
+  const decode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
+  const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
+  return { caller: decode(caller), participant: participant ? decode(participant) : undefined, model: source.match(/(?:^|;)model:([^;]*)/)?.[1], outside: /(?:^|;)outside-knowledge(?:;|$)/.test(source) };
+};
+const forWhom = (participant: string | undefined) => participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant';
 const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
@@ -55,6 +64,8 @@ const judgeLabel = (entry: Entry, space: string) => {
     if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
     return entry.author === 'self' ? 'unattributed raise' : entry.author;
   }
+  const outside = outsideJudge(source);
+  if (outside) return `judge (${outside.caller}) for ${forWhom(outside.participant)}`;
   if (source.startsWith('judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
     return `judge (Jev) for ${participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant'}`;
@@ -71,6 +82,8 @@ const judgeLabel = (entry: Entry, space: string) => {
 const provenanceLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded') return 'Recorded demo replay';
+  const outside = outsideJudge(source);
+  if (outside) return `Judged by ${outside.caller} for a participant${outside.model ? ` · model ${decodeURIComponent(outside.model)}` : ''}${outside.outside ? ' · outside my knowledge (counts one half)' : ''}`;
   if (source.startsWith('judge:jev;')) return 'Jev judged for a participant';
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
   if (source === 'self' && entry.voice === 'self') return 'Your own entry';
@@ -119,6 +132,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [prior, setPrior] = createSignal<Record<string, number>>({});
   const [arrived, setArrived] = createSignal<Record<string, true>>({});
   const [detail, setDetail] = createSignal<Detail | null>(null);
+  const [fromLine, setFromLine] = createSignal<string[]>([]);
   const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
   const [transcriptNodes, setTranscriptNodes] = createSignal<TranscriptNode[]>([]);
   const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
@@ -289,9 +303,9 @@ export default function Map(props: { space: string; question: string; state?: st
     return <p class="map-sway" role="note"><span aria-hidden="true">{flat() ? '→' : up() ? '↑' : '↓'}</span> Sway on {present(row().root)}: if true {percent(row()['if-true'])} · if false {percent(row()['if-false'])} · {flat() ? 'it does not move the answer' : up() ? 'true raises the answer' : 'true lowers the answer'}</p>;
   }}</Show>;
   const isMover = (id: string) => movers()[id] !== undefined;
-  const cardClass = (base: string, id: string) => `${base}${isMover(id) ? ' map-mover' : ''}${arrived()[id] ? ' map-new' : ''}`;
+  const cardClass = (base: string, id: string) => `${base}${fromLine().includes(id) ? ' map-card-from-line' : ''}${isMover(id) ? ' map-mover' : ''}${arrived()[id] ? ' map-new' : ''}`;
   const points = (delta: number) => `${delta > 0 ? '+' : '−'}${Math.round(Math.abs(delta) / 10)} pts`;
-  const renderMarks = (id: string) => <><Show when={arrived()[id]}><span class="map-change-mark">New</span></Show><Show when={isMover(id)}><span class="map-change-mark">Moved {points(movers()[id])}</span></Show></>;
+  const renderMarks = (id: string) => <><Show when={fromLine().includes(id)}><span class="map-change-mark map-line-mark">raised by the chosen line</span></Show><Show when={arrived()[id]}><span class="map-change-mark">New</span></Show><Show when={isMover(id)}><span class="map-change-mark">Moved {points(movers()[id])}</span></Show></>;
   const weight = (edge: Node) => summaries()[edge.target ?? '']?.arguments.find(argument => argument.edge === edge.id)?.weight ?? (edge.credence * nodes.find(node => node.id === edge.source)!.credence / 1_000_000);
   const argumentsFor = (id: string, polarity: Polarity) => liveNodes().filter(node => node.kind === 'edge' && node.target === id && node.polarity === polarity).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id));
   /** "2 for, 1 against" above a target's two lists (#29); nothing when it has no arguments. */
@@ -334,7 +348,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onShow={setFromLine} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>

@@ -127,3 +127,4 @@
 .map-research th, .map-research td { padding: .35rem .75rem; border-bottom: 1px solid var(--kit-border); }
 .map-research td { font-family: var(--kit-font-mono); }
 .map-consensus { flex-basis: 100%; margin: 0; }
+.map-card-from-line { outline: 2px dashed var(--kit-accent); outline-offset: 2px; }
