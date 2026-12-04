@@ -85,6 +85,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
 
 it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async () => {
   window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.stance-target') return { ok: { subject: 'local/deliberation#deliberation.claim:42', kind: 'local/deliberation#deliberation.stance' } };
     if (name === 'api.map') return { ok: { question: 'q', nodes: [{ id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
     if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
       { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
@@ -100,7 +101,9 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   const links = Array.from(host.querySelectorAll('.map-detail-attitudes a')) as HTMLAnchorElement[];
   expect(links[0].textContent).toBe('Drop this draft in Attitudes');
   expect(links[0].href).toContain('space=demo#drafts');
-  expect(links[1].textContent).toBe('Open Attitudes');
+  expect(links[1].textContent).toBe('Clear this stance in Attitudes');
+  expect(links[1].href).toContain('subject=local%2Fdeliberation%23deliberation.claim%3A42');
+  expect(links[1].href).toContain('kind=local%2Fdeliberation%23deliberation.stance');
   expect(links[1].href).not.toContain('#drafts');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear your confirmed stance in Attitudes');
 });

@@ -5,6 +5,7 @@ import { AggregateValue, AuthorVoice, LensSwitch, VoiceMark, Worklist, type Atti
 import { readableError } from './readableError';
 import Proposals, { type ProposalRecord } from './Proposals';
 import Explore, { asExploration, type Exploration, type Steer } from './Explore';
+import Transcript, { type TranscriptRecord } from './Transcript';
 import './Map.css';
 
 type Result<T> = { ok: T } | { err: string };
@@ -33,6 +34,7 @@ const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (entry.kind.endsWith('deliberation.raise')) {
+    if (source.includes(';operation:transcript:')) return 'Extractor';
     if (source === 'recorded') return 'proposer (recorded demo)';
     const caller = source.match(/^caller:([^;]+);/)?.[1];
     if (entry.voice === 'self') return 'you';
@@ -75,11 +77,12 @@ const provenanceLabel = (entry: Entry, space: string) => {
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space) === 'recorded') &&
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space).startsWith('judge:jev;'));
-const attitudesUrl = (space: string, drafts = true) => {
+const attitudesUrl = (space: string, drafts = true, target?: { subject: string; kind: string } | null) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
   url.pathname = '/';
   url.search = `?space=${encodeURIComponent(space)}`;
+  if (target) { url.searchParams.set('subject', target.subject); url.searchParams.set('kind', target.kind); }
   url.hash = drafts ? '#drafts' : '';
   return url.toString();
 };
@@ -108,6 +111,9 @@ export default function Map(props: { space: string; question: string; state?: st
   const [prior, setPrior] = createSignal<Record<string, number>>({});
   const [arrived, setArrived] = createSignal<Record<string, true>>({});
   const [detail, setDetail] = createSignal<Detail | null>(null);
+  const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
+  const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
+  const [utterances, setUtterances] = createSignal<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>([]);
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [drafted, setDrafted] = createSignal(false);
@@ -169,6 +175,7 @@ export default function Map(props: { space: string; question: string; state?: st
       if (current !== request) return;
       setSways(Object.fromEntries((Array.isArray(swayRows) ? swayRows : []).map(row => [row.node, row])));
       setExploration(asExploration(plan));
+      try { setTranscripts(await api<TranscriptRecord[]>('transcripts', { space: props.space, question: props.question })); } catch { setTranscripts([]); }
       const details = await Promise.all(map.nodes.map(async node => {
         try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
         catch { return null; }
@@ -178,7 +185,7 @@ export default function Map(props: { space: string; question: string; state?: st
     } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   const inspect = async (id: string) => {
-    try { setDetail(await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() })); setError(''); }
+    try { setDetail(await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() })); setAttitudeTarget(await api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null)); setUtterances(await api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => [])); setError(''); }
     catch (reason) { setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
@@ -289,7 +296,9 @@ export default function Map(props: { space: string; question: string; state?: st
           <Show when={takenDrafted() === item().node}><p role="status">Your stance is a draft. It counts after you confirm it. <a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></p></Show>
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
-      <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show></div>
+      <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} selected={detail()?.id} onOpen={id => void inspect(id)} onImport={async (text, speakers, quotes, agent) => { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); await refresh(); }} />
+    </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
       {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
@@ -303,8 +312,9 @@ export default function Map(props: { space: string; question: string; state?: st
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
         <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
-        <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false)}>Open Attitudes</a></Show>
+        <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false, attitudeTarget())}>Clear this stance in Attitudes</a></Show>
       </> : undefined }))} /></div>
+      <Show when={utterances().length}><h4>From the transcript</h4><ul><For each={utterances()}>{line => <li>Transcript {line.transcript.slice(0, 12)}, turn {line.turn}, {line.speaker}<Show when={line.quote}>: “{line.quote}”</Show></li>}</For></ul></Show>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
       <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul>
