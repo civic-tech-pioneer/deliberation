@@ -501,7 +501,7 @@ def main():
         assert page_error(port, 'deliberation', 'api.raise-edge', {
             'space': SPACE, 'question': second, 'polarity': 'support',
             'source': 'unknown-node', 'target': no, 'mode': 'own',
-        }) in ('unknown_node', 'node_missing')  # F-USE-4: no out-of-map write
+        }) == 'node_missing'  # F-USE-4: a nonexistent node is refused
         assert page_error(port, 'deliberation', 'api.impression', {**impression, 'per-mille': 1001}) == 'impression_out_of_range'
         # F-USE-1, F-JDG-1: the impression through C4 is stored as an assessment naming its judge.
         page(port, 'deliberation', 'api.impression', impression)

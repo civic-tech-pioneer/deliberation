@@ -73,6 +73,42 @@ fn judge_enabled(source: &str, judges: &[String]) -> bool {
     judges.iter().any(|enabled| enabled == judge)
 }
 
+fn counted_stances(
+    current: &[Attitude],
+    stance_kind: &str,
+    impression_kind: &str,
+    active: &BTreeSet<String>,
+    lens: &Lens,
+    judges: &[String],
+    mut resolve: impl FnMut(&str) -> Option<String>,
+) -> Vec<answer::Stance> {
+    current
+        .iter()
+        .filter(|a| a.kind == stance_kind || a.kind == impression_kind)
+        .filter_map(|a| {
+            let node = resolve(&a.subject)?;
+            if !active.contains(&node) || !attitude_lens(a, &node, lens) {
+                return None;
+            }
+            if a.kind == impression_kind && !judge_enabled(&a.prov.source, judges) {
+                return None;
+            }
+            Some(answer::Stance {
+                node,
+                author: a.author.clone(),
+                voice: a.voice.clone(),
+                basis: if a.basis == "assessment" {
+                    BasisSelection::Assessment
+                } else {
+                    BasisSelection::Opinion
+                },
+                per_mille: decode(&a.value)?,
+                impression: a.kind == impression_kind,
+            })
+        })
+        .collect()
+}
+
 struct Computed {
     question: String,
     roots: Vec<String>,
@@ -165,31 +201,15 @@ fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String
             });
         }
     }
-    let stances = current
-        .iter()
-        .filter(|a| a.kind == kinds[1] || a.kind == kinds[2])
-        .filter_map(|a| {
-            let node = open::public_for(space, &a.subject).ok().flatten()?;
-            if !active.contains(&node) || !attitude_lens(a, &node, &effective_lens) {
-                return None;
-            }
-            if a.kind == kinds[2] && !judge_enabled(&a.prov.source, &governance.judges) {
-                return None;
-            }
-            Some(answer::Stance {
-                node,
-                author: a.author.clone(),
-                voice: a.voice.clone(),
-                basis: if a.basis == "assessment" {
-                    BasisSelection::Assessment
-                } else {
-                    BasisSelection::Opinion
-                },
-                per_mille: decode(&a.value)?,
-                impression: a.kind == kinds[2],
-            })
-        })
-        .collect::<Vec<_>>();
+    let stances = counted_stances(
+        &current,
+        &kinds[1],
+        &kinds[2],
+        &active,
+        &effective_lens,
+        &governance.judges,
+        |subject| open::public_for(space, subject).ok().flatten(),
+    );
     let judge_voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
     let answer_lens = answer::Lens {
         voices: match effective_lens.voices {
@@ -778,21 +798,37 @@ mod tests {
     #[test]
     fn s365_ac1_f_del_5_answer_drops_and_restores_disabled_judge() {
         let nodes = ["root".to_string()].into();
-        let impression = answer::Stance {
-            node: "root".into(),
+        let impression = Attitude {
+            id: "a1".into(),
+            space: "s".into(),
             author: "judge".into(),
             voice: "agent:local/deliberation".into(),
-            basis: BasisSelection::Assessment,
-            per_mille: 900,
-            impression: true,
+            subject: "physical-root".into(),
+            kind: owned_kind("deliberation.impression"),
+            value: 900_u16.to_le_bytes().to_vec(),
+            basis: "assessment".into(),
+            prov: api::Provenance {
+                capability: "local/deliberation".into(),
+                space: "s".into(),
+                source: "caller:page;operation:impression;judge:caller:page".into(),
+            },
+            seq: 1,
+            state: "stated".into(),
         };
-        let source = "caller:page;operation:impression;judge:caller:page";
         let result = |judges: &[String]| {
-            let stances = if judge_enabled(source, judges) {
-                vec![impression.clone()]
-            } else {
-                vec![]
-            };
+            let stances = counted_stances(
+                std::slice::from_ref(&impression),
+                &owned_kind("deliberation.stance"),
+                &owned_kind("deliberation.impression"),
+                &nodes,
+                &Lens {
+                    voices: Voices::Both,
+                    basis: Bases::Both,
+                    dropped: vec![],
+                },
+                judges,
+                |subject| (subject == "physical-root").then(|| "root".into()),
+            );
             answer::compute(
                 &nodes,
                 &nodes,

@@ -975,9 +975,9 @@ mod tests {
         let (mut map, snapshot) = ctx_parts();
         map.nodes.push(MapNode {
             id: "edge-old".into(),
-            text: "support".into(),
+            text: "attack".into(),
             kind: "edge".into(),
-            polarity: Some(Polarity::Support),
+            polarity: Some(Polarity::Attack),
             source: Some("old".into()),
             target: Some("root".into()),
             credence: 500,
@@ -1017,13 +1017,13 @@ mod tests {
             (
                 round::Outcome::Replace,
                 Some("old"),
-                Some(("new", "root", "support")),
+                Some(("new", "root", "attack")),
                 vec!["edge-old", "old"],
             ),
             (
                 round::Outcome::Merge,
                 Some("old"),
-                Some(("new", "root", "support")),
+                Some(("new", "root", "attack")),
                 vec!["edge-old", "old"],
             ),
         ] {
