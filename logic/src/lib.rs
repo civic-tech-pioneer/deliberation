@@ -68,7 +68,7 @@ impl Guest for Mod {
         Ok(())
     }
     fn pause(space: String, question: String) -> Result<(), String> {
-        jobs::pause(&space, &question)?;
+        jobs::pause(&space, &question, runner::in_flight(&space, &question)?)?;
         changes::changed(&space, &question);
         Ok(())
     }
@@ -78,12 +78,12 @@ impl Guest for Mod {
         Ok(())
     }
     fn stop(space: String, question: String) -> Result<(), String> {
-        jobs::stop(&space, &question)?;
+        jobs::stop(&space, &question, runner::in_flight(&space, &question)?)?;
         changes::changed(&space, &question);
         Ok(())
     }
     fn archive(space: String, question: String) -> Result<(), String> {
-        jobs::archive(&space, &question)?;
+        jobs::archive(&space, &question, runner::in_flight(&space, &question)?)?;
         changes::changed(&space, &question);
         Ok(())
     }

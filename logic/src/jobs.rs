@@ -264,7 +264,13 @@ pub(crate) fn reschedule(space: &str, question: &str) -> Result<(), String> {
     reschedule_after(space, question, FIRST_TICK_MS)
 }
 
-fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {
+/// Whether the question keeps a timer after moving to `to`: while exploring, or while a round
+/// is in flight and must finish (F-DEL-4).
+fn keeps_timer(to: &str, finishing: bool) -> bool {
+    to == "exploring" || finishing
+}
+
+fn transition(space: &str, question: &str, to: &str, finishing: bool) -> Result<(), String> {
     let mut data = load()?;
     let row = entry(&data, space, question)?;
     creator_check(row, &caller::identity())?;
@@ -272,27 +278,37 @@ fn transition(space: &str, question: &str, to: &str) -> Result<(), String> {
     if !valid_transition(from, to) {
         return Err(format!("invalid_transition:{from}:{to}"));
     }
-    if to != "exploring" {
-        unschedule(&mut data, space, question);
-    }
+    unschedule(&mut data, space, question);
     data["questions"][space][question]["state"] = json!(to);
-    if to == "exploring" {
+    if keeps_timer(to, finishing) {
         schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
     save(&data)
 }
 
-pub(crate) fn pause(space: &str, question: &str) -> Result<(), String> {
-    transition(space, question, "paused")
+/// Pause: no new round; a round in flight (`finishing`) still finishes (F-DEL-4).
+pub(crate) fn pause(space: &str, question: &str, finishing: bool) -> Result<(), String> {
+    transition(space, question, "paused", finishing)
 }
 pub(crate) fn resume(space: &str, question: &str) -> Result<(), String> {
-    transition(space, question, "exploring")
+    transition(space, question, "exploring", false)
 }
-pub(crate) fn stop(space: &str, question: &str) -> Result<(), String> {
-    transition(space, question, "stopped")
+/// Stop cancels queued rounds; a round in flight (`finishing`) still finishes (F-DEL-4).
+pub(crate) fn stop(space: &str, question: &str, finishing: bool) -> Result<(), String> {
+    transition(space, question, "stopped", finishing)
 }
-pub(crate) fn archive(space: &str, question: &str) -> Result<(), String> {
-    transition(space, question, "archived")
+pub(crate) fn archive(space: &str, question: &str, finishing: bool) -> Result<(), String> {
+    transition(space, question, "archived", finishing)
+}
+
+/// Keep ticking a question that is not exploring while its round in flight finishes (F-DEL-4).
+pub(crate) fn keep_finishing(space: &str, question: &str, delay_ms: u64) -> Result<(), String> {
+    let mut data = load()?;
+    if entry(&data, space, question)?["timer"].is_null() {
+        schedule(&mut data, space, question, delay_ms)?;
+        save(&data)?;
+    }
+    Ok(())
 }
 
 /// A durable firing releases its id. The caller decides which job to run next.
@@ -309,7 +325,8 @@ pub(crate) fn fired(id: &str) -> Result<Option<(String, String)>, String> {
         .as_object_mut()
         .map(|timers| timers.remove(id));
     let row = &mut data["questions"][&space][&question];
-    if row["timer"] != id || row["state"] != "exploring" {
+    // Any state: the runner decides whether a round in flight still has work (F-DEL-4).
+    if row["timer"] != id {
         save(&data)?;
         return Ok(None);
     }
@@ -360,5 +377,15 @@ mod tests {
         assert!(valid_transition("stopped", "archived"));
         assert!(!valid_transition("stopped", "exploring"));
         assert!(!valid_transition("archived", "paused"));
+    }
+
+    #[test]
+    fn f_del_4_ac1_a_round_in_flight_keeps_the_timer_after_pause_or_stop() {
+        // F-DEL-4: stop cancels queued rounds; a round in flight keeps its ticks and finishes.
+        for to in ["paused", "stopped", "archived"] {
+            assert!(keeps_timer(to, true));
+            assert!(!keeps_timer(to, false));
+        }
+        assert!(keeps_timer("exploring", false));
     }
 }

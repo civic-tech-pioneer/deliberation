@@ -782,7 +782,9 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
 /// One timer firing performs bounded calls and schedules another for pending or retryable work.
 pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let governance = jobs::view(space, question)?;
-    if governance.state != "exploring" {
+    let exploring = governance.state == "exploring";
+    if !exploring && !in_flight(space, question)? {
+        // Paused, stopped or archived with nothing in flight: nothing more is added (F-DEL-4).
         return Ok(());
     }
     let map = read::map(space, question, &both())?;
@@ -821,6 +823,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             .as_str()
             .map(str::to_string);
         let next = match status.as_deref() {
+            _ if !exploring => None,
             None => Some(root.clone()),
             Some("done") => {
                 let (voi, claims_used) = read::exploration_reads(space, question)?;
@@ -911,11 +914,21 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             }
         }
     }
+    let finishing = !data["questions"][space][question]["round"].is_null();
     save(&data)?;
     if let Some(ms) = delay {
-        jobs::reschedule_after(space, question, ms)?;
+        if exploring {
+            jobs::reschedule_after(space, question, ms)?;
+        } else if finishing {
+            jobs::keep_finishing(space, question, ms)?;
+        }
     }
     Ok(())
+}
+
+/// Whether a round is in flight on the question: started, not yet applied (F-DEL-4).
+pub(crate) fn in_flight(space: &str, question: &str) -> Result<bool, String> {
+    Ok(!load()?["questions"][space][question]["round"].is_null())
 }
 
 #[cfg(test)]
@@ -1031,6 +1044,25 @@ mod tests {
             sorter["questions"]["s"]["q"]["issues"],
             json!(["sorter skipped: invalid_sort"])
         );
+    }
+
+    #[test]
+    fn f_del_4_ac3_after_stop_a_failed_step_is_not_retried() {
+        // F-DEL-4: the round in flight finishes with what it has; nothing waits or retries.
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: true,
+        };
+        for cause in ["session_refused", "role_disabled"] {
+            let mut data = round_data();
+            assert_eq!(step_failed(&mut data, &ctx, "proposer", cause), None);
+            assert_eq!(data["questions"]["s"]["q"]["round"]["turn"], 1);
+        }
     }
 
     #[test]
