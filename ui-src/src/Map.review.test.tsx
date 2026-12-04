@@ -86,9 +86,9 @@ it('s309_draft_drop_link_appears_only_for_page_draft', async () => {
   ]);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.map-attitude-values')).not.toBeNull());
-  expect(host.querySelectorAll('.map-attitude-values a')).toHaveLength(1);
-  expect(host.querySelector('.map-attitude-values a')?.textContent).toBe('Drop this draft in Attitudes');
+  await vi.waitFor(() => expect(host.querySelector('.map-detail-attitudes')).not.toBeNull());
+  expect(host.querySelectorAll('.map-detail-attitudes a')).toHaveLength(1);
+  expect(host.querySelector('.map-detail-attitudes a')?.textContent).toBe('Drop this draft in Attitudes');
 });
 
 it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {

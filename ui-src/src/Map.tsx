@@ -1,7 +1,7 @@
 /** Live argument map and participation, owned by design/TECHNICAL.md sections 5–6. */
 import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { AttitudeTable, LensSwitch, VoiceMark, type Lens } from './kit';
+import { AuthorVoice, LensSwitch, VoiceMark, type AttitudeRow, type Lens } from './kit';
 import { readableError } from './readableError';
 import './Map.css';
 
@@ -81,6 +81,12 @@ const attitudesUrl = (space: string, drafts = true) => {
   return url.toString();
 };
 
+/** The detail's attitudes (F-CRD-5): the kit table's markup and classes, each row with its own actions; the Actions column shows only when a row has one. */
+function DetailAttitudes(props: { rows: (AttitudeRow & { actions?: JSX.Element })[] }) {
+  const actions = () => props.rows.some(row => row.actions);
+  return <div class="kit-table-scroll"><table><caption>Attitudes</caption><thead><tr><th>Value</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th><th>History</th><Show when={actions()}><th>Actions</th></Show></tr></thead>
+    <tbody><For each={props.rows}>{row => <tr><td>{row.subject}</td><td><AuthorVoice author={row.author} voice={row.voice} /></td><td>{row.basis}</td><td>{row.state}</td><td>{row.provenance}</td><td>{row.history ?? '—'}</td><Show when={actions()}><td class="map-row-actions">{row.actions}</td></Show></tr>}</For></tbody></table></div>;
+}
 export default function Map(props: { space: string; question: string; state?: string }) {
   const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
   const [dropped, setDropped] = createSignal<string[]>([]);
@@ -155,6 +161,9 @@ export default function Map(props: { space: string; question: string; state?: st
   /** One end of a link: a disputed link reads in brackets, "X argues against [Y supports Z]" (#88). */
   const presentPart = (id: string, seen = new Set<string>()): string => nodes.find(row => row.id === id)?.kind === 'edge' && !seen.has(id) ? `[${present(id, seen)}]` : present(id, seen);
   const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
+  /** A row's own actions in the detail (F-CRD-5): drop a page draft, or open your stance in Attitudes. */
+  const canDrop = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;');
+  const canOpen = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self';
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   const isRaiser = (entry: Entry) => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:') && !entry.voice.includes('/proposer-');
   const raisers = (id: string) => summaries()[id]?.entries.filter(isRaiser) ?? [];
@@ -204,12 +213,11 @@ export default function Map(props: { space: string; question: string; state?: st
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
     <Show when={detail()}>{value => <section class="map-detail" aria-label="Node detail"><h3>Inside {present(value().id)}</h3><p>Base {percent(value().base)} · Credence {percent(value().credence)} · {value().settled ? 'Settled' : 'Still changing'} · {value().semantics}</p><p>Current entries only. Earlier attitudes are not available here.</p>
       <Show when={hasRecordedAndLiveJudge(value().entries, props.space)}><p>Recorded demo and live judge assessments are separate current entries.</p></Show>
-      <ul class="map-attitude-values"><For each={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise'))}>{entry => <li><VoiceMark voice={entry.voice} /> {judgeLabel(entry, props.space)}: {percent(entry['per-mille'])} · {entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'} · {entry.basis} · {entry.state}
-        <Show when={entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;')}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
-        <Show when={entry.kind.endsWith('deliberation.stance') && entry.voice === 'self'}><a href={attitudesUrl(props.space, false)}>Open Attitudes</a></Show>
-      </li>}</For></ul>
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
-      <div class="map-detail-attitudes"><AttitudeTable subjectHeading="Value" rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only' }))} /></div>
+      <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
+        <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
+        <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false)}>Open Attitudes</a></Show>
+      </> : undefined }))} /></div>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
       <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul></section>}</Show>

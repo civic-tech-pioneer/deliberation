@@ -30,8 +30,12 @@
 .map-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .live-map ol { padding-left: 1.5rem; }
 .live-map ol li { display: flex; flex-wrap: wrap; gap: .5rem; }
-.map-detail { border-top: 1px solid var(--kit-border); padding-top: 1rem; }
-.map-attitude-values li, .map-raiser-values li { display: flex; align-items: flex-start; gap: .35rem; }
+.map-detail { border-top: 1px solid var(--kit-border); padding-top: 1rem; padding-inline: 16px; }
+/* The detail's text sits at the inset of the kit table card (16px padding); the card itself spans the column. */
+.map-detail-attitudes { margin-inline: -16px; }
+.map-detail a { overflow-wrap: anywhere; }
+.map-row-actions a { display: block; margin-block: .2rem; }
+.map-raiser-values li { display: flex; align-items: flex-start; gap: .35rem; }
 .map-raiser-values .kit-voice-mark { flex: 0 0 auto; }
 .map-worklist { margin-block: 1rem; padding: 1rem; border: 1px solid var(--kit-border); border-radius: var(--kit-r); }
 .map-participate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
@@ -49,4 +53,6 @@
   .map-detail-attitudes td:nth-child(4)::before { content: 'State: '; font-weight: 600; }
   .map-detail-attitudes td:nth-child(5)::before { content: 'Provenance: '; font-weight: 600; }
   .map-detail-attitudes td:nth-child(6)::before { content: 'History: '; font-weight: 600; }
+  .map-detail-attitudes td:nth-child(7)::before { content: 'Actions: '; font-weight: 600; }
+  .map-detail-attitudes td.map-row-actions:empty { display: none; }
 }
