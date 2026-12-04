@@ -779,6 +779,28 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
     Ok(())
 }
 
+/// The judge work one tick does for a node (TECHNICAL 4, F-DEL-4).
+#[derive(Debug, PartialEq, Eq)]
+enum JudgeStep {
+    /// Ask the judge, first or again after a retryable failure.
+    Start,
+    /// Poll the request in flight.
+    Poll,
+}
+
+/// What a tick does for one node's judge row: nothing unless the question is exploring, since a
+/// paused or stopped question only finishes its round in flight (F-DEL-4).
+fn judge_step(exploring: bool, row: &Value) -> Option<JudgeStep> {
+    if !exploring {
+        return None;
+    }
+    match row["state"].as_str() {
+        None | Some("failed") if can_retry(row) => Some(JudgeStep::Start),
+        Some("pending") => Some(JudgeStep::Poll),
+        _ => None,
+    }
+}
+
 /// One timer firing performs bounded calls and schedules another for pending or retryable work.
 pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let governance = jobs::view(space, question)?;
@@ -860,13 +882,9 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     }
     if governance.judges.iter().any(|name| name == "jev") {
         for node in map.nodes {
-            let status = data["questions"][space][question]["judges"][&node.id]["state"]
-                .as_str()
-                .map(str::to_string);
-            match status.as_deref() {
-                None | Some("failed")
-                    if can_retry(&data["questions"][space][question]["judges"][&node.id]) =>
-                {
+            let row = &data["questions"][space][question]["judges"][&node.id];
+            match judge_step(exploring, row) {
+                Some(JudgeStep::Start) => {
                     let subject = snapshot
                         .subjects
                         .iter()
@@ -889,7 +907,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                         schedule(wait);
                     }
                 }
-                Some("pending") => {
+                Some(JudgeStep::Poll) => {
                     let id = data["questions"][space][question]["judges"][&node.id]["request"]
                         .as_str()
                         .ok_or("corrupt_runner_store")?
