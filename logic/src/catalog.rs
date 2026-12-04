@@ -230,4 +230,97 @@ mod tests {
         });
         assert!(solve(&bases, &edges, &BTreeMap::new()).is_none());
     }
+
+    #[test]
+    fn s369_3_ac1_f_crd_7_support_and_attack_pin_layers_consensus_and_spread() {
+        let bases = BTreeMap::from([
+            ("root".into(), 0.5),
+            ("s1".into(), 0.8),
+            ("e1".into(), 0.9),
+            ("s2".into(), 0.7),
+            ("e2".into(), 0.6),
+        ]);
+        let edge = |id: &str, source: &str, supports| Argument {
+            id: id.into(),
+            source: source.into(),
+            target: "root".into(),
+            supports,
+        };
+        let edges = [edge("e1", "s1", true), edge("e2", "s2", false)];
+        let dfquad = BTreeMap::from([("root".into(), 0.6)]);
+        let all = solve(&bases, &edges, &dfquad).expect("acyclic");
+        assert!(all.values().all(|r| r.values.len() == 4));
+        let r = &all["root"];
+        for (layer, expected) in [
+            ("wlo", 0.6875736882197365),
+            ("jnb", 0.6463434015521254),
+            ("woe", 0.6880663472874703),
+            ("glo", 0.8309571275263761),
+        ] {
+            assert!((r.values[layer] - expected).abs() < 1e-12, "{layer}");
+        }
+        assert!((r.consensus - 0.6742856860871851).abs() < 1e-12);
+        assert_eq!(r.low, 0.6);
+        assert_eq!(r.high, r.values["glo"]);
+    }
+
+    #[test]
+    fn s369_3_ac1_f_crd_7_base_is_clamped_to_0_01_and_0_99() {
+        let bases = BTreeMap::from([("hi".into(), 1.0), ("lo".into(), 0.0)]);
+        let all = solve(&bases, &[], &BTreeMap::new()).expect("acyclic");
+        for layer in LAYERS {
+            assert!((all["hi"].values[layer] - 0.99).abs() < 1e-12, "{layer}");
+            assert!((all["lo"].values[layer] - 0.01).abs() < 1e-12, "{layer}");
+        }
+    }
+
+    #[test]
+    fn s369_3_ac2_f_crd_7_cycle_keeps_dfquad() {
+        let bases = BTreeMap::from([
+            ("a".into(), 0.6),
+            ("b".into(), 0.7),
+            ("ab".into(), 0.8),
+            ("ba".into(), 0.8),
+        ]);
+        let edges = [
+            Argument {
+                id: "ab".into(),
+                source: "a".into(),
+                target: "b".into(),
+                supports: true,
+            },
+            Argument {
+                id: "ba".into(),
+                source: "b".into(),
+                target: "a".into(),
+                supports: false,
+            },
+        ];
+        assert!(solve(&bases, &edges, &BTreeMap::new()).is_none());
+        let dfquad = crate::credence::solve(&bases, &edges);
+        assert_eq!(dfquad.len(), 4);
+        assert!(dfquad.values().all(|c| c.value.is_finite()));
+    }
+
+    #[test]
+    fn s369_3_ac1_f_crd_7_consensus_clamps_each_layer_to_0_001_0_999() {
+        // Strong support drives wlo, jnb and woe above 0.999; the clamp caps
+        // each before the logit mean, so consensus is exactly 0.999.
+        let mut bases = BTreeMap::from([("root".to_string(), 0.99), ("s".to_string(), 0.99)]);
+        let mut edges = Vec::new();
+        for k in 0..6 {
+            bases.insert(format!("e{k}"), 0.99);
+            edges.push(Argument {
+                id: format!("e{k}"),
+                source: "s".into(),
+                target: "root".into(),
+                supports: true,
+            });
+        }
+        let r = &solve(&bases, &edges, &BTreeMap::new()).expect("acyclic")["root"];
+        for layer in ["wlo", "jnb", "woe"] {
+            assert!(r.values[layer] > 0.999, "{layer}");
+        }
+        assert!((r.consensus - 0.999).abs() < 1e-12);
+    }
 }
