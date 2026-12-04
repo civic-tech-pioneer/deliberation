@@ -90,13 +90,28 @@ the root's credence under the reader's lens with J's impressions taken out
 of every base, against J's impression of r; opposite sides of one half are
 flagged.
 
-**Catalog** (step 4; CRED-04, CRED-05), one aggregate each, same base:
-`wlo` σ(α·logit b + k(‖S^γ‖ₚ − ‖A^γ‖ₚ)), α 1, k 2.4, p 2, γ 1.3; `jnb`
-Jeffrey / naive Bayes, strength and source apart; `woe` DF-QuAD in log-odds,
-−ln(1 − e); `euler`, `qe`, `mlp`; `glo`, a source at or below ½ inert. A
-node's **credence vector** is its value per layer. Consensus: σ(mean logit
-cᵢ over `wlo`, `jnb`, `woe`), cᵢ in [0.001, 0.999]; spread: [min, max].
-Consensus feeds nothing inside; cycles are specified for `dfquad` only.
+**Catalog** (step 4; CRED-04, CRED-05): four additional layers on the
+same base b, clamped to [0.01, 0.99]. Each argument has strength s (the
+credence of its edge node in this layer) and source credence c (in this
+layer). Let ‖·‖ be the 2-norm, σ the logistic function and lg the logit.
+For each layer, support and attack contributions form vectors S and A:
+
+- `wlo` = σ(lg b + 2.4·(‖g(S)‖ − ‖g(A)‖)), g(s,c) = clamp(s·c, 0, 1)^1.3.
+- `jnb` = σ(lg b + ‖e(S)‖ − ‖e(A)‖), e(s,c) = ln(c·LR + (1−c)),
+  LR = ((1+s′)/(1−s′))^0.7, s′ = clamp(s, 0, 0.8).
+- `woe` = σ(lg b + 1.2·(‖w(S)‖ − ‖w(A)‖)),
+  w(s,c) = −ln(1−clamp(s·c, 0, 0.7)).
+- `glo` = σ(lg b + ‖h(S)‖ − ‖h(A)‖),
+  h(s,c) = 2·atanh(min(s·u(c), 0.999)),
+  u(c) = max(0, 2·σ(5·lg c)−1).
+
+An edge node gets its own value from its base and edges targeting it,
+recursively in the same layer. The catalog is available on acyclic maps;
+cyclic maps report it unavailable, while DF-QuAD still solves them. A node's
+credence vector contains DF-QuAD and the four catalog layers. Consensus is
+σ(mean(lg(clamp(c, 0.001, 0.999))) for `wlo`, `jnb`, `woe`); spread is
+[min, max] across all five built layers. Consensus feeds nothing inside.
+`euler`, `qe` and `mlp` await pinned formulas (issue #112).
 
 ## 3. Value of information, cruxes, sway
 
