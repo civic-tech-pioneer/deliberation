@@ -25,3 +25,23 @@ test('ac2_f_trn_5_shows_source_line_and_rejection', () => {
   expect(host.querySelector('.map-transcript-selected')).not.toBeNull();
   (host.querySelector('article button') as HTMLButtonElement).click(); expect(opened).toHaveBeenCalledWith('n1');
 });
+
+test('regress_S343_unlinked_transcript_claim_can_be_opened', () => {
+  // F-TRN-5: a transcript node can open its detail before it reaches a root.
+  const opened = vi.fn(); const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [{ turn: 12, speaker: 'Eve', text: null, claims: ['Roots crack the sidewalks'], nodes: ['n1'] }], rejected: [] }]} mapNodes={['root']} onImport={async () => {}} onOpen={opened} />, host);
+  const button = host.querySelector('article li button') as HTMLButtonElement;
+  expect(button).not.toBeNull();
+  button.click(); expect(opened).toHaveBeenCalledWith('n1');
+});
+
+test('ac2_f_trn_5_quote_and_agent_consent_reach_import', async () => {
+  // F-TRN-2, F-TRN-5: consent reaches C4 explicitly.
+  const imported = vi.fn(async () => {}); const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[]} onImport={imported} onOpen={() => {}} />, host);
+  const textarea = host.querySelector('textarea')!; textarea.value = 'Eve: Bus fares rise.'; textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  const boxes = host.querySelectorAll('input[type=checkbox]') as NodeListOf<HTMLInputElement>;
+  boxes[0].click(); boxes[1].click();
+  (host.querySelector('button[type=submit]') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(imported).toHaveBeenCalledWith('Eve: Bus fares rise.', [{ speaker: 'Eve', target: 'nobody' }], true, true));
+});
