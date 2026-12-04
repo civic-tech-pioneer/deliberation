@@ -120,6 +120,8 @@ mod tests {
     fn s369_2_ac3_f_map_4_other_authors_words_never_change_a_claim() {
         // F-MAP-4: the key derives from the words alone; author B's changed words are a new
         // claim, and author A's claim keeps its key. No operation edits a claim in place.
+        // The write boundary itself (author B writes, A's node unchanged) is the F-MAP-4 block
+        // of scripts/c4_contracts.py.
         let a = claim_key("Trees cool streets");
         let b = claim_key("Trees cool streets a lot");
         assert_ne!(a, b);
