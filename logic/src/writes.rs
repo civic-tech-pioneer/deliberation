@@ -5,6 +5,10 @@ use crate::{BasisKind, Polarity, WriteMode, open};
 
 const RAISE: &str = "deliberation.raise";
 const STANCE: &str = "deliberation.stance";
+const IMPRESSION: &str = "deliberation.impression";
+/// What "outside my knowledge" counts as (F-JDG-3).
+const OUTSIDE_KNOWLEDGE: u16 = 500;
+const MODEL_MAX_BYTES: usize = 200;
 
 fn voice() -> String {
     format!("agent:{}", crate::CAPABILITY_IDENTITY)
@@ -25,10 +29,7 @@ fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> S
     };
     let mut provenance = format!("caller:{caller};operation:{source}");
     if let Some(result) = role_result {
-        provenance.push_str(&format!(
-            ";role-result:{}",
-            result.replace('%', "%25").replace(';', "%3B")
-        ));
+        provenance.push_str(&format!(";role-result:{}", escape(result)));
     }
     provenance
 }
@@ -42,15 +43,26 @@ fn write(
     mode: WriteMode,
     provenance_details: (&str, Option<&str>),
 ) -> Result<String, String> {
+    let source = provenance_source(
+        provenance_details.0,
+        &caller::identity(),
+        provenance_details.1,
+    );
+    store(space, node, kind, value, basis, mode, source)
+}
+
+fn store(
+    space: &str,
+    node: &str,
+    kind: &str,
+    value: Vec<u8>,
+    basis: &str,
+    mode: WriteMode,
+    source: String,
+) -> Result<String, String> {
     open::declare()?;
     let physical = open::physical(space, node)?;
-    let provenance = SourceProvenance {
-        source: provenance_source(
-            provenance_details.0,
-            &caller::identity(),
-            provenance_details.1,
-        ),
-    };
+    let provenance = SourceProvenance { source };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     dispatch(
@@ -282,6 +294,82 @@ pub(crate) fn stance_with_source(
     )
 }
 
+fn escape(value: &str) -> String {
+    value.replace('%', "%25").replace(';', "%3B")
+}
+
+/// The provenance of an outside judge's impression (TECHNICAL 5): the caller is the judge, the
+/// question's creator the participant it judges for.
+fn impression_source(
+    caller: &str,
+    participant: &str,
+    per_mille: Option<u16>,
+    model: &str,
+) -> String {
+    let mut source = format!(
+        "{};judge:caller:{caller};participant:{participant};model:{}",
+        provenance_source("impression", caller, None),
+        escape(model)
+    );
+    if per_mille.is_none() {
+        source.push_str(";outside-knowledge");
+    }
+    source
+}
+
+/// The checks of an impression that need no store (F-JDG-1): the caller is an enabled judge of
+/// the question, the value is a per-mille and the model is named.
+fn check_impression(
+    caller: &str,
+    judges: &[String],
+    per_mille: Option<u16>,
+    model: &str,
+) -> Result<u16, String> {
+    if !judges
+        .iter()
+        .any(|judge| judge == &format!("caller:{caller}"))
+    {
+        return Err("judge_not_enabled".into());
+    }
+    let value = per_mille.unwrap_or(OUTSIDE_KNOWLEDGE);
+    if value > 1000 {
+        return Err("impression_out_of_range".into());
+    }
+    if model.trim().is_empty() || model.len() > MODEL_MAX_BYTES {
+        return Err("invalid_model".into());
+    }
+    Ok(value)
+}
+
+/// An outside judge's impression on a node of `question`, as an assessment in deliberation's
+/// capability voice with the caller in provenance (S360 voice ruling).
+pub(crate) fn impression(
+    space: &str,
+    question: &str,
+    node: &str,
+    per_mille: Option<u16>,
+    model: &str,
+) -> Result<String, String> {
+    checked_question(space, question)?;
+    checked_node(space, node)?;
+    let caller = caller::identity();
+    let governance = crate::jobs::view(space, question)?;
+    let value = check_impression(&caller, &governance.judges, per_mille, model)?;
+    if !crate::read::in_map(space, question, node)? {
+        return Err("node_not_in_question".into());
+    }
+    let source = impression_source(&caller, &governance.creator, per_mille, model);
+    store(
+        space,
+        node,
+        IMPRESSION,
+        value.to_le_bytes().to_vec(),
+        "assessment",
+        WriteMode::Own,
+        source,
+    )
+}
+
 pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> Result<(), String> {
     open::declare()?;
     checked_node(space, node)?;
@@ -324,6 +412,53 @@ mod tests {
         assert_ne!(
             provenance_source("raise-claim", "host", Some("a;b")),
             provenance_source("raise-claim", "host", Some("a%3Bb"))
+        );
+    }
+
+    #[test]
+    fn s360_1_ac1_impression_provenance_names_judge_participant_and_model() {
+        // F-USE-1, F-JDG-1: an outside caller's impression names it as judge, with the participant.
+        assert_eq!(
+            impression_source("local/agent", "alice", Some(720), "m;1"),
+            "caller:local/agent;operation:impression;judge:caller:local/agent;\
+             participant:alice;model:m%3B1"
+        );
+        // F-JDG-3: "outside my knowledge" is marked and counts one half.
+        assert!(
+            impression_source("local/agent", "alice", None, "m")
+                .ends_with(";model:m;outside-knowledge")
+        );
+        let judges = vec!["caller:local/agent".to_string()];
+        assert_eq!(check_impression("local/agent", &judges, None, "m"), Ok(500));
+        assert_eq!(
+            check_impression("local/agent", &judges, Some(720), "m"),
+            Ok(720)
+        );
+    }
+
+    #[test]
+    fn s360_1_ac2_impression_refuses_disabled_judges_and_bad_values() {
+        // F-JDG-1: only a judge the creator enabled gives impressions.
+        let judges = vec!["jev".to_string(), "caller:local/agent".to_string()];
+        assert_eq!(
+            check_impression("local/other", &judges, Some(1), "m"),
+            Err("judge_not_enabled".into())
+        );
+        assert_eq!(
+            check_impression("jev", &judges, Some(1), "m"),
+            Err("judge_not_enabled".into())
+        );
+        assert_eq!(
+            check_impression("local/agent", &judges, Some(1001), "m"),
+            Err("impression_out_of_range".into())
+        );
+        assert_eq!(
+            check_impression("local/agent", &judges, Some(1), " "),
+            Err("invalid_model".into())
+        );
+        assert_eq!(
+            check_impression("local/agent", &judges, Some(1), &"m".repeat(201)),
+            Err("invalid_model".into())
         );
     }
 

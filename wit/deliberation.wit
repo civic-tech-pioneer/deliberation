@@ -37,6 +37,8 @@ interface api {
   raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
   stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
   retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+  /// S360: an enabled outside judge's impression; none is "outside my knowledge" (counts 500).
+  impression: func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
   record speaker-mapping { speaker: string, target: string }
   record transcript-line { turn: u32, speaker: string, text: option<string>, claims: list<string>, nodes: list<string> }
   record transcript-rejection { turn: u32, reason: string }
