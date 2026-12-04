@@ -187,7 +187,8 @@ export default function Map(props: { space: string; question: string; state?: st
         api<TranscriptNode[]>('transcript-nodes', { space: props.space, question: props.question }).catch(() => []),
       ]);
       if (current !== request) return;
-      setTranscripts(transcriptRows); setTranscriptNodes(importedNodes);
+      setTranscripts(Array.isArray(transcriptRows) ? transcriptRows : []);
+      setTranscriptNodes(Array.isArray(importedNodes) ? importedNodes : []);
       const details = await Promise.all(map.nodes.map(async node => {
         try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
         catch { return null; }
