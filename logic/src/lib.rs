@@ -6,6 +6,7 @@ pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
 
 mod answer;
 pub mod attitudes_agg;
+mod catalog;
 mod credence;
 mod crux;
 mod demo;
@@ -24,8 +25,9 @@ mod writes;
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
     AttitudeTarget, BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens,
-    MapView, NodeDetail, NodeSway, Polarity, ProposalRecord, RootCredence, SpeakerMapping,
-    SteerMode, TranscriptNode, TranscriptRecord, UtteranceRecord, WorkItem, WriteMode,
+    MapView, NodeDetail, NodeSway, Polarity, ProposalRecord, ResearchNode, RootCredence,
+    SpeakerMapping, SteerMode, TranscriptNode, TranscriptRecord, UtteranceRecord, WorkItem,
+    WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -99,6 +101,9 @@ impl Guest for Mod {
         semantics: Option<String>,
     ) -> Result<Vec<RootCredence>, String> {
         read::answer(&space, &question, &lens, semantics.as_deref())
+    }
+    fn research(space: String, question: String, lens: Lens) -> Result<Vec<ResearchNode>, String> {
+        read::research(&space, &question, &lens)
     }
     fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
         read::cruxes(&space, &question, &lens)

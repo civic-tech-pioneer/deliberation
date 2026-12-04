@@ -6,10 +6,10 @@ use crate::attitudes_agg::{self, Attitude as AggregateAttitude};
 use crate::credence::{self, Argument as SolvedArgument};
 use crate::exports::mods::deliberation::api::{
     Argument, AttitudeEntry, Bases, Crux, DeliberationRecord, Lens, MapNode, MapView, NodeDetail,
-    NodeSway, Polarity, RootCredence, Voices, WorkItem,
+    NodeSway, Polarity, ResearchNode, RootCredence, SemanticsReading, Voices, WorkItem,
 };
 use crate::mods::attitudes::api::{self, Attitude};
-use crate::{crux, jobs, open, transcript};
+use crate::{catalog, crux, jobs, open, transcript};
 
 fn owned_kind(name: &str) -> String {
     format!("{}#{name}", crate::CAPABILITY_IDENTITY)
@@ -271,26 +271,88 @@ pub(crate) fn map(space: &str, question: &str, lens: &Lens) -> Result<MapView, S
     })
 }
 
+fn catalog_readings(data: &Computed) -> Option<BTreeMap<String, catalog::Reading>> {
+    let bases = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.base))
+        .collect();
+    let dfquad = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.value))
+        .collect();
+    catalog::solve(&bases, &data.arguments, &dfquad)
+}
+
 pub(crate) fn answer(
     space: &str,
     question: &str,
     lens: &Lens,
     semantics: Option<&str>,
 ) -> Result<Vec<RootCredence>, String> {
-    if semantics.is_some_and(|s| s != "dfquad-1") {
+    let layer = semantics.unwrap_or("dfquad-1");
+    if layer != "dfquad-1" && !catalog::LAYERS.contains(&layer) {
         return Err("unsupported_semantics".into());
     }
     let data = computed(space, question, lens)?;
+    let catalog = if layer == "dfquad-1" {
+        None
+    } else {
+        Some(catalog_readings(&data).ok_or("semantics_unavailable")?)
+    };
     Ok(data
         .report
         .roots
         .into_iter()
         .map(|root| RootCredence {
+            per_mille: catalog.as_ref().map_or(root.per_mille, |values| {
+                credence::per_mille(values[&root.root].values[layer])
+            }),
             root: root.root,
-            per_mille: root.per_mille,
-            semantics: "dfquad-1".into(),
+            semantics: layer.into(),
             settled: root.settled,
-            judge_disagrees: root.judge_disagrees,
+            judge_disagrees: if layer == "dfquad-1" {
+                root.judge_disagrees
+            } else {
+                false
+            },
+        })
+        .collect())
+}
+
+/// F-CRD-7 and F-CRD-8: all active nodes under one lens. Cyclic catalog
+/// layers have absent values, while the default DF-QuAD reading remains.
+pub(crate) fn research(
+    space: &str,
+    question: &str,
+    lens: &Lens,
+) -> Result<Vec<ResearchNode>, String> {
+    let data = computed(space, question, lens)?;
+    let catalog = catalog_readings(&data);
+    Ok(data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, dfquad)| {
+            let reading = catalog.as_ref().and_then(|values| values.get(id));
+            let mut readings = vec![SemanticsReading {
+                semantics: "dfquad-1".into(),
+                per_mille: Some(credence::per_mille(dfquad.value)),
+            }];
+            readings.extend(catalog::LAYERS.into_iter().map(|layer| SemanticsReading {
+                semantics: layer.into(),
+                per_mille: reading.map(|row| credence::per_mille(row.values[layer])),
+            }));
+            ResearchNode {
+                node: id.clone(),
+                readings,
+                consensus: reading.map(|row| credence::per_mille(row.consensus)),
+                spread_low: reading.map(|row| credence::per_mille(row.low)),
+                spread_high: reading.map(|row| credence::per_mille(row.high)),
+            }
         })
         .collect())
 }
