@@ -10,6 +10,8 @@ const OUTCOMES: Record<string, string> = {
 };
 /** The outcome in words; an outcome this page does not know is shown as it came. */
 export const outcomeWords = (outcome: string) => OUTCOMES[outcome] ?? outcome;
+/** A governed role name in words: `proposer-2` is "Proposer 2". */
+export const roleWords = (role: string) => role.replace(/^(\w)/, first => first.toUpperCase()).replace(/-(\d+)$/, ' $1');
 
 export default function Proposals(props: { node: string; load: (node: string) => Promise<ProposalRecord[]>; present: (id: string) => string; onOpen: (node: string) => void }) {
   const [rows, setRows] = createSignal<ProposalRecord[] | null>(null);
@@ -26,7 +28,7 @@ export default function Proposals(props: { node: string; load: (node: string) =>
     <Show when={error()}><p role="alert">{error()}</p></Show>
     <Show when={!error() && rows() !== null && rows()!.length === 0}><p>No proposals were sorted here yet.</p></Show>
     <Show when={!error() && rows() && rows()!.length > 0}><ul class="map-proposal-list"><For each={rows()!}>{row => <li>
-      <span class="map-proposal-who">{row.proposer} · {row.polarity === 'attack' ? 'against' : 'for'}</span> <q>{row.text}</q> <span class="map-proposal-outcome">→ {outcomeWords(row.outcome)}</span>
+      <span class="map-proposal-who">{roleWords(row.proposer)} · {row.polarity === 'attack' ? 'against' : 'for'}</span> <q>{row.text}</q> <span class="map-proposal-outcome">→ {outcomeWords(row.outcome)}</span>
       <Show when={row.node}>{target => <> <button class="map-link" title={props.present(target())} onClick={() => props.onOpen(target())}>{props.present(target())}</button></>}</Show>
       <Show when={row.note}><small class="map-proposal-note"> {row.note}</small></Show>
     </li>}</For></ul></Show>
