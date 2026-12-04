@@ -117,6 +117,17 @@ mod tests {
         );
     }
     #[test]
+    fn s369_2_ac3_f_map_4_other_authors_words_never_change_a_claim() {
+        // F-MAP-4: the key derives from the words alone; author B's changed words are a new
+        // claim, and author A's claim keeps its key. No operation edits a claim in place.
+        let a = claim_key("Trees cool streets");
+        let b = claim_key("Trees cool streets a lot");
+        assert_ne!(a, b);
+        assert_eq!(a, claim_key("Trees cool streets"));
+        // The edge key of A's claim is likewise untouched by B's claim.
+        assert_ne!(edge_key("support", &a, "t"), edge_key("support", &b, "t"));
+    }
+    #[test]
     fn ac1_same_subject_has_stable_question_key() {
         assert_eq!(question_key("external:42"), question_key("external:42"));
         assert_ne!(question_key("external:42"), question_key("external:43"));

@@ -120,6 +120,8 @@ fn prepare_claim_target(
     Ok(())
 }
 
+type Details<'a> = (&'a str, Option<&'a str>);
+
 pub(crate) fn raise_claim(
     space: &str,
     question: &str,
@@ -140,22 +142,10 @@ pub(crate) fn raise_claim_with_source(
     mode: WriteMode,
     source: &str,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
-    let claim = open::claim(space, text)?;
-    write(
-        space,
-        &claim,
-        RAISE,
-        vec![],
-        "opinion",
-        mode,
-        (source, None),
-    )?;
-    if let (Some(target), Some(polarity)) = (target, polarity) {
-        raise_edge_with_source(space, question, polarity, &claim, target, mode, source)?;
-    }
-    Ok(claim)
+    let details = (source, None);
+    raise_claim_with(
+        space, question, text, target, polarity, mode, details, details,
+    )
 }
 
 pub(crate) fn raise_edge_with_source(
@@ -167,20 +157,15 @@ pub(crate) fn raise_edge_with_source(
     mode: WriteMode,
     provenance: &str,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    checked_node(space, source)?;
-    checked_node(space, target)?;
-    let edge = open::edge(space, polarity_name(polarity), source, target)?;
-    write(
+    raise_edge_with(
         space,
-        &edge,
-        RAISE,
-        vec![],
-        "opinion",
+        question,
+        polarity,
+        source,
+        target,
         mode,
         (provenance, None),
-    )?;
-    Ok(edge)
+    )
 }
 
 pub(crate) fn raise_claim_with_role_result(
@@ -192,22 +177,16 @@ pub(crate) fn raise_claim_with_role_result(
     mode: WriteMode,
     role_result: Option<&str>,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
-    let claim = open::claim(space, text)?;
-    write(
+    raise_claim_with(
         space,
-        &claim,
-        RAISE,
-        vec![],
-        "opinion",
+        question,
+        text,
+        target,
+        polarity,
         mode,
         ("raise-claim", role_result),
-    )?;
-    if let (Some(target), Some(polarity)) = (target, polarity) {
-        raise_edge_with_role_result(space, question, polarity, &claim, target, mode, role_result)?;
-    }
-    Ok(claim)
+        ("raise-edge", role_result),
+    )
 }
 
 pub(crate) fn raise_edge(
@@ -218,31 +197,62 @@ pub(crate) fn raise_edge(
     target: &str,
     mode: WriteMode,
 ) -> Result<String, String> {
-    raise_edge_with_role_result(space, question, polarity, source, target, mode, None)
+    raise_edge_with(
+        space,
+        question,
+        polarity,
+        source,
+        target,
+        mode,
+        ("raise-edge", None),
+    )
 }
 
-fn raise_edge_with_role_result(
+/// The one claim path: `claim_details` is the claim's provenance pair, `edge_details` the edge's.
+#[expect(clippy::too_many_arguments, reason = "the callers' signatures stay")]
+fn raise_claim_with(
+    space: &str,
+    question: &str,
+    text: &str,
+    target: Option<&str>,
+    polarity: Option<Polarity>,
+    mode: WriteMode,
+    claim_details: Details,
+    edge_details: Details,
+) -> Result<String, String> {
+    checked_question(space, question)?;
+    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
+    let claim = open::claim(space, text)?;
+    write(space, &claim, RAISE, vec![], "opinion", mode, claim_details)?;
+    if let (Some(target), Some(polarity)) = (target, polarity) {
+        raise_edge_with(
+            space,
+            question,
+            polarity,
+            &claim,
+            target,
+            mode,
+            edge_details,
+        )?;
+    }
+    Ok(claim)
+}
+
+/// The one edge path, with the provenance pair the caller names.
+fn raise_edge_with(
     space: &str,
     question: &str,
     polarity: Polarity,
     source: &str,
     target: &str,
     mode: WriteMode,
-    role_result: Option<&str>,
+    details: Details,
 ) -> Result<String, String> {
     checked_question(space, question)?;
     checked_node(space, source)?;
     checked_node(space, target)?;
     let edge = open::edge(space, polarity_name(polarity), source, target)?;
-    write(
-        space,
-        &edge,
-        RAISE,
-        vec![],
-        "opinion",
-        mode,
-        ("raise-edge", role_result),
-    )?;
+    write(space, &edge, RAISE, vec![], "opinion", mode, details)?;
     Ok(edge)
 }
 
@@ -253,23 +263,11 @@ pub(crate) fn stance(
     basis: BasisKind,
     mode: WriteMode,
 ) -> Result<String, String> {
-    checked_node(space, node)?;
-    if per_mille > 1000 {
-        return Err("stance_out_of_range".into());
-    }
     let basis = match basis {
         BasisKind::Opinion => "opinion",
         BasisKind::Assessment => "assessment",
     };
-    write(
-        space,
-        node,
-        STANCE,
-        per_mille.to_le_bytes().to_vec(),
-        basis,
-        mode,
-        ("stance", None),
-    )
+    stance_with(space, node, per_mille, basis, mode, ("stance", None))
 }
 
 pub(crate) fn stance_with_source(
@@ -278,6 +276,17 @@ pub(crate) fn stance_with_source(
     per_mille: u16,
     mode: WriteMode,
     source: &str,
+) -> Result<String, String> {
+    stance_with(space, node, per_mille, "opinion", mode, (source, None))
+}
+
+fn stance_with(
+    space: &str,
+    node: &str,
+    per_mille: u16,
+    basis: &str,
+    mode: WriteMode,
+    details: Details,
 ) -> Result<String, String> {
     checked_node(space, node)?;
     if per_mille > 1000 {
@@ -288,9 +297,9 @@ pub(crate) fn stance_with_source(
         node,
         STANCE,
         per_mille.to_le_bytes().to_vec(),
-        "opinion",
+        basis,
         mode,
-        (source, None),
+        details,
     )
 }
 
@@ -403,15 +412,10 @@ mod tests {
 
     #[test]
     fn s365_r2_existing_space_node_outside_question_is_refused() {
-        // checked_node found both nodes in this space; only root reaches this question's map.
-        let space_nodes = ["root", "other"]
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>();
+        // Both nodes exist in this space; only root reaches this question's map.
         let question_map = ["root"]
             .into_iter()
             .collect::<std::collections::BTreeSet<_>>();
-        assert!(space_nodes.contains("other"));
-        assert!(!question_map.contains("other"));
         let judges = ["caller:page".into()];
         assert_eq!(
             check_impression_in_question("page", &judges, Some(900), "m", || Ok(
@@ -424,6 +428,25 @@ mod tests {
                 question_map.contains("root")
             )),
             Ok(900)
+        );
+    }
+
+    #[test]
+    fn s369_2_ac2_f_map_1_f_jdg_1_node_outside_question_map_is_refused_in_map_passes() {
+        let judges = ["caller:page".to_string()];
+        let in_map = |present: bool| move || Ok(present);
+        assert_eq!(
+            check_impression_in_question("page", &judges, Some(1), "m", in_map(false)),
+            Err("node_not_in_question".into())
+        );
+        assert_eq!(
+            check_impression_in_question("page", &judges, None, "m", in_map(true)),
+            Ok(500)
+        );
+        // A failing map read is an error, not a pass.
+        assert_eq!(
+            check_impression_in_question("page", &judges, Some(1), "m", || Err("read".into())),
+            Err("read".into())
         );
     }
 
