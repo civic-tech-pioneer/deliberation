@@ -110,6 +110,11 @@ mod tests {
         assert_eq!(claim_key("  Café  is good. "), claim_key("café is good"));
         assert_ne!(claim_key("Is it good?"), claim_key("Is it good."));
         assert_ne!(claim_key("a!"), claim_key("a"));
+        // F-MAP-4: other words are a new claim; the key derives from the text, so no edit exists.
+        assert_ne!(
+            claim_key("Trees cool streets"),
+            claim_key("Trees cool streets a lot")
+        );
     }
     #[test]
     fn ac1_same_subject_has_stable_question_key() {
