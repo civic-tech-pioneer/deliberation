@@ -133,10 +133,19 @@ export default function Map(props: { space: string; question: string; state?: st
   const [arrived, setArrived] = createSignal<Record<string, true>>({});
   const [detail, setDetail] = createSignal<Detail | null>(null);
   const [fromLine, setFromLine] = createSignal<string[]>([]);
+  const [selectedLine, setSelectedLine] = createSignal<{ transcript: string; turn: number } | null>(null);
   const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
   const [transcriptNodes, setTranscriptNodes] = createSignal<TranscriptNode[]>([]);
   const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
   const [utterances, setUtterances] = createSignal<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>([]);
+  const showTranscriptLine = (line: { transcript: string; turn: number }) => {
+    setSelectedLine({ transcript: line.transcript, turn: line.turn });
+    queueMicrotask(() => {
+      const target = document.getElementById(`transcript-line-${line.transcript}-${line.turn}`);
+      target?.scrollIntoView?.({ block: 'center' });
+      target?.focus();
+    });
+  };
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [drafted, setDrafted] = createSignal(false);
@@ -330,10 +339,10 @@ export default function Map(props: { space: string; question: string; state?: st
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={research().find(row => row.node === root().root)}>{row => <p class="map-consensus">Consensus {row().consensus === null ? 'unavailable' : percent(row().consensus!)} · Spread {row()['spread-low'] === null || row()['spread-high'] === null ? 'unavailable' : `${percent(row()['spread-low']!)}–${percent(row()['spread-high']!)}`}</p>}</Show><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
-    <details class="map-research" aria-label="Research view"><summary>Research view · compare semantics</summary>
+    <details class="map-research" aria-label="Research view" onToggle={event => { if (event.currentTarget.open) { event.currentTarget.scrollIntoView?.({ block: 'start' }); event.currentTarget.querySelector('summary')?.focus(); } }}><summary tabindex="0">Research view · compare semantics</summary>
       <p>These are readings under the current lens. Consensus combines WLO, JNB and WOE. Spread spans all five methods.</p>
       <For each={research().filter(row => roots().some(root => root.root === row.node) || detail()?.id === row.node)}>{row => <article>
-        <h4>{present(row.node)}</h4><p>Consensus: {row.consensus === null ? 'Unavailable' : percent(row.consensus)} · Spread: {row['spread-low'] === null || row['spread-high'] === null ? 'Unavailable' : `${percent(row['spread-low'])}–${percent(row['spread-high'])}`}</p>
+        <h4>{present(row.node)}{detail()?.id === row.node ? ' (selected node)' : ''}</h4><p>Consensus: {row.consensus === null ? 'Unavailable' : percent(row.consensus)} · Spread: {row['spread-low'] === null || row['spread-high'] === null ? 'Unavailable' : `${percent(row['spread-low'])}–${percent(row['spread-high'])}`}</p>
         <div class="map-research-table"><table><thead><tr><th scope="col">Semantics</th><th scope="col">Credence</th></tr></thead><tbody><For each={row.readings}>{reading => <tr><th scope="row">{reading.semantics}</th><td>{reading['per-mille'] === null ? 'Unavailable' : percent(reading['per-mille'])}</td></tr>}</For></tbody></table></div>
       </article>}</For>
     </details>
@@ -348,13 +357,14 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onShow={setFromLine} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} selectedLine={selectedLine()} onShow={setFromLine} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
       {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
       <strong><Glide value={node.credence} previous={prior()[node.id]} label={`${node.text} credence`} /></strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
+      <Show when={transcripts().some(record => record.lines.some(line => line.nodes.includes(node.id)))}><button class="map-link" type="button" onClick={() => { const record = transcripts().find(record => record.lines.some(line => line.nodes.includes(node.id)))!; showTranscriptLine({ transcript: record.id, turn: record.lines.find(line => line.nodes.includes(node.id))!.turn }); }}>Show source lines</button></Show>
       <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderCount(node.id)}{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>
     </article>}</For></section></div>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
@@ -365,7 +375,7 @@ export default function Map(props: { space: string; question: string; state?: st
         <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
         <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false, attitudeTarget())}>{attitudeTarget() ? 'Clear this stance in Attitudes' : 'Open Attitudes'}</a></Show>
       </> : undefined }))} /></div>
-      <Show when={utterances().length}><h4>From the transcript</h4><ul><For each={utterances()}>{line => <li>Transcript {line.transcript.slice(0, 12)}, turn {line.turn}, {line.speaker}<Show when={line.quote}>: “{line.quote}”</Show></li>}</For></ul></Show>
+      <Show when={utterances().length}><h4>From the transcript</h4><ul><For each={utterances()}>{line => <li><button type="button" class="map-link" onClick={() => showTranscriptLine(line)}>Transcript {line.transcript.slice(0, 12)}, turn {line.turn}, {line.speaker}</button><Show when={line.quote}>: “{line.quote}”</Show></li>}</For></ul></Show>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
       <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:') && !entrySource(entry, props.space).includes(';operation:transcript:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul>
