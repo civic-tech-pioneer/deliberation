@@ -22,7 +22,7 @@ mod writes;
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
     BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens, MapView,
-    NodeDetail, NodeSway, Polarity, RootCredence, SteerMode, WorkItem, WriteMode,
+    NodeDetail, NodeSway, Polarity, ProposalRecord, RootCredence, SteerMode, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -43,6 +43,7 @@ impl Guest for Mod {
         if opened.created {
             proposer::declare("proposer")?;
             proposer::declare_demo_judge()?;
+            proposer::declare_rounds()?;
             jobs::initialize(
                 &space,
                 &opened.question_id,
@@ -61,6 +62,7 @@ impl Guest for Mod {
         muted: Option<Vec<String>>,
     ) -> Result<(), String> {
         jobs::govern(&space, &question, budget, roles, judges, muted)?;
+        proposer::declare_rounds()?;
         changes::changed(&space, &question);
         Ok(())
     }
@@ -115,6 +117,13 @@ impl Guest for Mod {
         })?;
         changes::changed(&space, &question);
         Ok(())
+    }
+    fn proposals(
+        space: String,
+        question: String,
+        node: String,
+    ) -> Result<Vec<ProposalRecord>, String> {
+        runner::proposals(&space, &question, &node)
     }
     fn worklist(space: String, question: String, lens: Lens) -> Result<Vec<WorkItem>, String> {
         read::worklist(&space, &question, &lens)

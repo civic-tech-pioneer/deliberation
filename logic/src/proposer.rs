@@ -59,6 +59,39 @@ pub(crate) fn declare(profile: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The roles a creator can govern, each with its C1 role on deliberation's round items
+/// (`deliberation.worklist` subjects). The governance name is also the agent profile (F-ROL-1).
+pub(crate) const ROUND_ROLES: [(&str, &str); 3] = [
+    ("proposer", "proposer-round"),
+    ("proposer-2", "proposer-2-round"),
+    ("sorter", "sorter-round"),
+];
+
+/// The C1 role that runs a governed role's round items, if it is one (F-ROL-1).
+pub(crate) fn round_role(name: &str) -> Option<&'static str> {
+    ROUND_ROLES
+        .iter()
+        .find(|(governed, _)| *governed == name)
+        .map(|(_, role)| *role)
+}
+
+/// Declare every round role, so the owner can enable it in Attitudes before a round asks it.
+pub(crate) fn declare_rounds() -> Result<(), String> {
+    open::declare()?;
+    for (profile, role) in ROUND_ROLES {
+        api::declare_role(
+            role,
+            profile,
+            &scoped("deliberation.worklist"),
+            &scoped("deliberation.worklist"),
+            &scoped("deliberation.raise"),
+            "opinion",
+            "stated",
+        )?;
+    }
+    Ok(())
+}
+
 /// C1 owner replay uses this checked role only for a recorded Jev demo answer.
 /// Live C8 verdicts continue through `judge::poll` in the capability voice.
 pub(crate) fn declare_demo_judge() -> Result<(), String> {
@@ -207,6 +240,17 @@ pub(crate) fn failure(space: &str, question: &str, target: &str) -> Result<Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f_rol_1_each_governed_role_has_its_own_round_role() {
+        // F-ROL-1: each role takes only items run under its own C1 role.
+        assert_eq!(round_role("proposer"), Some("proposer-round"));
+        assert_eq!(round_role("proposer-2"), Some("proposer-2-round"));
+        assert_eq!(round_role("sorter"), Some("sorter-round"));
+        assert_eq!(round_role("extractor"), None);
+        let roles = ROUND_ROLES.map(|(_, role)| role);
+        assert!(roles.iter().all(|role| role.contains("-round")));
+    }
 
     #[test]
     fn regress_s269_role_result_is_passed_to_raise_provenance() {

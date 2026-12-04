@@ -44,6 +44,8 @@ interface api {
   record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
   exploration: func(space: string, question: string) -> result<exploration-record, string>;
   steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+  record proposal-record { round: u32, proposer: string, text: string, polarity: polarity, outcome: string, node: option<string>, note: string }
+  proposals: func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.
