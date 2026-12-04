@@ -105,7 +105,10 @@ Node `n` with credence `q`; root at `R`, and at `R₀`, `R₁` with `n` pinned t
 Cruxes: top three by VoI, ties by id. Sway: `R₁ − R₀` for the root of largest
 VoI. Exploration reads the lens `both` voices, `both` bases, as a fresh map
 has no person stances; a reader's cruxes use their lens. Pins are aggregate
-parameters, not attitudes. **Whom to ask** (step 5): for person P and each
+parameters, not attitudes. **Sway on any node** (S331, F-SHW-D4): `sways`
+gives every node of the map its VoI and, for its root of largest VoI, the
+answer with the node pinned true (`if-true`) and false (`if-false`) in per
+mille; the direction is the sign of `if-true − if-false`. **Whom to ask** (step 5): for person P and each
 of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 + (1 − q)·|R⁻ − R|`, with P's stance added at 1000 or 0.
 
@@ -151,6 +154,19 @@ through the toolset, claiming them as a role does (F-WRK-3).
   claim), latest turn. `prov`: transcript, turn, speaker, quote ≤ 280 bytes.
 - **Facilitator** takes `ask`: a `suggest` to P, never a stance.
 
+**Exploration plan** (S331, F-EXP-6, F-EXP-7, F-SHW-D5). Under the lens
+`both`, each node of the map has priority `VoI × 0.5^rounds`, where `rounds`
+counts the proposer rounds started on it. A creator's steer per node is
+`auto` (the rule), `expand` (next, whatever its priority; used up when its
+round starts) or `stop` (never). The queue is every node, expanded first,
+then by priority, ties by id, stopped last. A round starts when the
+previous one is done, on the first node that is expanded or has priority
+≥ `voi-eps`. Rounds used are the rounds started; claims used are the claim
+nodes of the map other than the positions. Exploration stops, and says
+which: `creator` (stopped or archived), `budget` (rounds used ≥ rounds, or
+claims used ≥ claims), or `threshold` (no node left to explore). With the
+default budget of one round, the root's round is the only one, as before.
+
 Starting values (`demo/deliberate/CALIBRATION.md`, to measure again):
 saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions.
 
@@ -183,6 +199,25 @@ demo-item: func(space: string, node: string) -> result<string, string>;
 run-demo: func(space: string) -> result<string, string>;
 ```
 
+S331 adds, compatibly (section 3, section 4 exploration plan):
+
+```wit
+enum steer-mode { auto, expand, stop }
+record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
+record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
+record exploration { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
+sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
+exploration: func(space: string, question: string) -> result<exploration, string>;
+steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+```
+
+`sways` lists every node of the reader's map, by node id. `exploration`
+reads under the lens `both`: `now` is the node of the round in flight,
+`next` the node the next round takes, `stopped` is `creator`, `budget` or
+`threshold` (none while a round is in flight or the question is paused).
+`steer` is the creator's, like `govern`; it refuses an unknown node
+(`unknown_node`) and an archived question.
+
 `claim-id(text)` derives the shared claim key only. A position also needs its
 question key, so callers obtain its id from the `roots` of the question's
 `list` record rather than using `claim-id(text)`.
@@ -205,8 +240,11 @@ Raises are for VoiceMark attribution and retraction controls, not percentages.
 **Known limit:** C1 has no history read (attitudes#29); `inspect` returns
 current entries only, and the page says so. `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
-ordered by descending VoI then node id. `work-item` in this slice names
-crux, stance and impression needs.
+ordered by descending VoI then node id. `work-item` names crux, stance,
+impression, confirm and failure needs; since S331 a `crux` item appears only
+while the reader has no stance on it (voice `self`, stated or draft) and a
+`stance` item only while the node has no person's stance (any voice not
+`agent:`).
 
 `write-mode` is `own` or `draft`. In S269 a person's page stance is a
 `draft` for the participant to confirm. The page shows its pending state and a
@@ -312,6 +350,22 @@ it claims (F-APP-5).
   **Known limit A1.1:** the shared kit shows a question's subject ID behind the
   "Question subject ID" disclosure in the management list. It can be copied into the approved subject
   field; it is not an issue or refusal.
+- **What to look at next** (S331). The worklist sits beside the map (above
+  it at phone width) and is always visible: cruxes without your stance,
+  claims without a person's stance and your unconfirmed drafts, each with its
+  action taken in place (a stance item opens a stance control inside the
+  worklist; a draft links to Attitudes) (F-SHW-5, F-WLS-1). Each node shows
+  its sway on hover or focus: the answer if it is true and if it is false,
+  with an arrow for the direction (F-SHW-D4). The exploration panel shows the
+  "now" line (the round in flight, or the next node), the queue with Auto,
+  Expand and Stop per node for the creator, why exploration stopped and the
+  budget used (F-SHW-D5, F-EXP-7, F-DEL-3).
+- **What moved** (S331, F-SHW-D1, F-SHW-2). A node that arrives after the
+  first read lands with a short motion and a "New" mark; a node whose
+  credence moved by 10 points or more keeps a "Moved" mark with the change
+  for eight seconds; the answer and each node's percentage glide through the
+  kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
+  as text.
 - **Demo seed.** The page calls `run-demo` once to open the shipped shade-tree question in the dedicated `demo` space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its live map. The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1 (F-PAG-6, F-SHW-1).
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
