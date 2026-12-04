@@ -335,7 +335,11 @@ pub(crate) fn answer(
     if layer != "dfquad-1" && !catalog::LAYERS.contains(&layer) {
         return Err("unsupported_semantics".into());
     }
-    let data = computed(space, question, lens)?;
+    answer_from(computed(space, question, lens)?, layer)
+}
+
+/// The answer under one supported layer; a cyclic map has no catalog layer (F-CRD-7).
+fn answer_from(data: Computed, layer: &str) -> Result<Vec<RootCredence>, String> {
     let catalog = if layer == "dfquad-1" {
         None
     } else {
@@ -1051,8 +1055,19 @@ mod tests {
     #[test]
     fn s369_1_ac4_f_crd_7_cycle_has_no_catalog_reading() {
         let data = s369_support_data(true);
-        // `answer` turns this `None` into `semantics_unavailable`.
         assert!(catalog_readings(&data).is_none());
+        // #123 F1.2: the answer path refuses every catalog layer of a cyclic map...
+        for layer in catalog::LAYERS {
+            assert_eq!(
+                answer_from(s369_support_data(true), layer).map(|_| ()),
+                Err("semantics_unavailable".into())
+            ); // F-CRD-7
+        }
+        // ...while DF-QuAD still answers it, and the acyclic map has every layer.
+        let dfquad = answer_from(s369_support_data(true), "dfquad-1").expect("dfquad answers");
+        assert_eq!(dfquad.len(), 1);
+        let wlo = answer_from(s369_support_data(false), "wlo").expect("acyclic layer");
+        assert_eq!(wlo[0].per_mille, 827);
         let rows = research_rows(&data);
         assert!(rows.iter().all(|row| {
             row.readings[0].per_mille.is_some()
