@@ -307,9 +307,11 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
   await vi.waitFor(() => expect(host.querySelector('.map-consensus')?.textContent).toContain('70.3%'));
   expect(host.querySelector('.map-consensus')?.textContent).toContain('66.0%–72.0%');
   (host.querySelector('.map-research summary') as HTMLElement).click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.map-research summary')));
   expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(5);
   const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
   (shade.querySelector('button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(10));
+  expect(host.querySelector('.map-research')?.textContent).toContain('Shade (selected node)');
   expect(window.watane.call).toHaveBeenCalledWith('api.research', expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
 });
