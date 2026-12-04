@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S369 deliberation upkeep: logic pins and refusal tests, map writes per sorter outcome, browser-measured layout (upkeep lane)
+Sketched 2026-12-04 21:15 UTC by Deputy Scissors. Upkeep slice (exempt from the size rule). Builder Claude (rule 3: S367 and S368 are Codex), reviewer Codex. Issues, core first: #109 (core), #121, #117, #114, #106, #103, #91 (polish). The build team closes any one already fixed on main with the commit that fixed it, and lists `Fixes #<n>` for each other one.
+1. #109: P2.8 the duplicated `*_with_source` helpers are consolidated if it stays small, else the PR body says why not; P2.7 (rough transcript panel and detail) is cut to a design question in the PR body, not built. F-TRN-1 waits for VISION step 5, as the issue says.
+2. #121, #117, #114, #106: each listed test exists beside the code it pins (counted_stances' active-node step; direct out-of-map refusal; computed results with judges off and back on; F-MAP-4 cross-author edit refused; catalog AC1/AC2 and read.rs tests; each sorter outcome's map writes and retractions; all declared role fields and the empty and unknown-question `api.proposals` paths); the two self-checking asserts of writes.rs:409-414 are gone; design/TECHNICAL 5 records the S352 WIT.
+3. #103, #91: one browser layout test in Chromium at 375 and 1280 measures, rather than models, that every argument card's text box at six reply levels is at least 200 px wide and that the edge-crux clamp is two lines; it runs in CI. The reduced-motion path is exercised by a test. Tall argument cards (#91's first point) are a design question in the PR body, not built.
+- Touches: logic/ (tests, the helpers), ui-src/ (tests, a browser test runner), ui/ (rebuilt only if ui-src changes), tests/, design/TECHNICAL.md 5, CI workflow for the browser test. Interfaces: none change.
+- Leaves out: #72, #33, #34 (parity, need FUNCTIONAL rules); requirement issues #94, #96, #100, #102, #112.
+- Guards: none open.
+
 ## Done
 
 ## Deputy decisions
