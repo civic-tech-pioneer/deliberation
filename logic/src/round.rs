@@ -387,19 +387,19 @@ pub(crate) fn decide(
 }
 
 /// A node a person touched: a raise without a role result in its history, a stance in a voice
-/// that is not an agent's, or any draft stance (F-EXP-4).
+/// that is not an agent's, or a draft stance in such a voice (F-EXP-4).
 pub(crate) fn person_touched(
     raise_sources: &[&str],
     stance_voices: &[&str],
-    drafts: usize,
+    draft_voices: &[&str],
 ) -> bool {
-    drafts > 0
+    draft_voices
+        .iter()
+        .chain(stance_voices)
+        .any(|voice| !voice.starts_with("agent:"))
         || raise_sources
             .iter()
             .any(|source| !source.contains(";role-result:"))
-        || stance_voices
-            .iter()
-            .any(|voice| !voice.starts_with("agent:"))
 }
 
 #[cfg(test)]
