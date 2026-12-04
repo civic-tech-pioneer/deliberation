@@ -43,7 +43,7 @@
 .map-participate form { min-width: 0; padding: 1rem; border: 1px solid var(--kit-border); border-radius: 14px; }
 .map-participate label, .map-participate input, .map-participate select { display: block; width: 100%; margin-block: .4rem; }
 @media (max-width: 780px) { .map-arguments, .map-replies, .map-participate { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } .map-mover { box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .map-credence-fill { transition: none; } .map-node-card, .map-edge-card { animation: none; } .map-mover { box-shadow: none; } .map-node-card.map-new, .map-edge-card.map-new { animation: none; } }
 
 .map-detail-attitudes td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) { .map-detail-attitudes .kit-table-scroll { overflow-x: visible; } .map-detail-attitudes table, .map-detail-attitudes tbody, .map-detail-attitudes tr, .map-detail-attitudes td { display: block; width: 100%; } .map-detail-attitudes thead { display: none; } .map-detail-attitudes tr { padding: .5rem 0; border-bottom: 1px solid var(--kit-border); } .map-detail-attitudes td { border: 0; padding: .2rem 0; overflow-wrap: anywhere; } .map-detail-attitudes td:nth-child(2) { min-width: 0; } .map-detail-attitudes .kit-voice strong, .map-detail-attitudes .kit-voice small { white-space: normal; overflow-wrap: anywhere; } }
@@ -86,3 +86,10 @@
 .map-queue-next > span:first-child, .map-queue-now > span:first-child { font-weight: 600; }
 .map-steer { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; border: 0; }
 .map-steer label { display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; font-size: .85rem; }
+
+/* S331: what moved (F-SHW-D1, F-SHW-2). A new node lands; marks are text, so they hold without motion or colour. */
+.map-marks { display: inline-flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; align-self: start; }
+.map-change-mark { flex: 0 0 auto; white-space: nowrap; padding: .15rem .45rem; border: 1px solid var(--kit-accent); border-radius: 999px; color: var(--kit-accent); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-edge-card > .map-change-mark { margin-left: .4rem; }
+.map-node-card.map-new, .map-edge-card.map-new { animation: map-land 600ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes map-land { 0% { opacity: 0; transform: translateY(-12px) scale(.97); } 60% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
