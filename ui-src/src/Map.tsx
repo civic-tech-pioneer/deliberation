@@ -14,6 +14,7 @@ type Polarity = 'support' | 'attack';
 type Node = { id: string; text: string; kind: string; polarity: Polarity | null; source: string | null; target: string | null; credence: number; settled: boolean; raised: boolean };
 type MapView = { question: string; nodes: Node[] };
 type Root = { root: string; 'per-mille': number; semantics: string; settled: boolean; 'judge-disagrees': boolean };
+type ResearchNode = { node: string; readings: { semantics: string; 'per-mille': number | null }[]; consensus: number | null; 'spread-low': number | null; 'spread-high': number | null };
 type Crux = { node: string; voi: number; sway: number };
 type Sway = { node: string; root: string; voi: number; 'if-true': number; 'if-false': number };
 type WorkItem = { kind: string; node: string; priority: number; detail: string };
@@ -108,6 +109,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [dropped, setDropped] = createSignal<string[]>([]);
   const [nodes, setNodes] = createStore<Node[]>([]);
   const [roots, setRoots] = createSignal<Root[]>([]);
+  const [research, setResearch] = createSignal<ResearchNode[]>([]);
   const [cruxes, setCruxes] = createSignal<Crux[]>([]);
   const [failures, setFailures] = createSignal<WorkItem[]>([]);
   const [workItems, setWorkItems] = createSignal<WorkItem[]>([]);
@@ -155,11 +157,12 @@ export default function Map(props: { space: string; question: string; state?: st
     const current = ++request;
     try {
       const args = { space: props.space, question: props.question, lens: lensArg() };
-      const [map, answer, crux, worklist] = await Promise.all([
+      const [map, answer, crux, worklist, researchRows] = await Promise.all([
         api<MapView>('map', args),
         api<Root[]>('answer', { ...args, semantics: null }),
         api<Crux[]>('cruxes', args),
         api<WorkItem[]>('worklist', args),
+        api<ResearchNode[]>('research', args).catch(() => [] as ResearchNode[]),
       ]);
       if (current !== request) return;
       const previous = new globalThis.Map(nodes.map(node => [node.id, node.credence]));
@@ -169,7 +172,7 @@ export default function Map(props: { space: string; question: string; state?: st
       const moved = map.nodes.filter(node => previous.has(node.id) && Math.abs(node.credence - previous.get(node.id)!) >= 100).map(node => [node.id, node.credence - previous.get(node.id)!] as [string, number]);
       const fresh = known ? map.nodes.filter(node => !previous.has(node.id)).map(node => [node.id, true] as [string, true]) : [];
       setPrior(known ? { ...Object.fromEntries(previous), ...Object.fromEntries(roots().map(root => [`answer:${root.root}`, root['per-mille']])) } : {});
-      setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux);
+      setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux); setResearch(Array.isArray(researchRows) ? researchRows : []);
       if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
@@ -312,7 +315,14 @@ export default function Map(props: { space: string; question: string; state?: st
     <Show when={props.state === 'exploring' && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
-    <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
+    <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={research().find(row => row.node === root().root)}>{row => <p class="map-consensus">Consensus {row().consensus === null ? 'unavailable' : percent(row().consensus!)} · Spread {row()['spread-low'] === null || row()['spread-high'] === null ? 'unavailable' : `${percent(row()['spread-low']!)}–${percent(row()['spread-high']!)}`}</p>}</Show><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
+    <details class="map-research" aria-label="Research view"><summary>Research view · compare semantics</summary>
+      <p>These are readings under the current lens. Consensus combines WLO, JNB and WOE. Spread spans all five methods.</p>
+      <For each={research().filter(row => roots().some(root => root.root === row.node) || detail()?.id === row.node)}>{row => <article>
+        <h4>{present(row.node)}</h4><p>Consensus: {row.consensus === null ? 'Unavailable' : percent(row.consensus)} · Spread: {row['spread-low'] === null || row['spread-high'] === null ? 'Unavailable' : `${percent(row['spread-low'])}–${percent(row['spread-high'])}`}</p>
+        <div class="map-research-table"><table><thead><tr><th scope="col">Semantics</th><th scope="col">Credence</th></tr></thead><tbody><For each={row.readings}>{reading => <tr><th scope="row">{reading.semantics}</th><td>{reading['per-mille'] === null ? 'Unavailable' : percent(reading['per-mille'])}</td></tr>}</For></tbody></table></div>
+      </article>}</For>
+    </details>
     <div class="map-board"><div class="map-side"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
