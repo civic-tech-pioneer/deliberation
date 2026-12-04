@@ -313,6 +313,51 @@ pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Cru
         .collect())
 }
 
+/// Every node's VoI under the lens `both` and the claim nodes used besides the
+/// positions: the reads the exploration plan needs (TECHNICAL 4, F-SHW-D5).
+pub(crate) fn exploration_reads(
+    space: &str,
+    question: &str,
+) -> Result<(BTreeMap<String, f64>, u32), String> {
+    let lens = Lens {
+        voices: Voices::Both,
+        basis: Bases::Both,
+        dropped: vec![],
+    };
+    let data = computed(space, question, &lens)?;
+    let bases = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.base))
+        .collect();
+    let voi = crux::rank(&bases, &data.arguments, &data.roots)
+        .into_iter()
+        .map(|r| (r.node, r.voi))
+        .collect();
+    let claims = data
+        .active
+        .iter()
+        .filter(|id| !data.roots.contains(id))
+        .filter(|id| {
+            data.subjects
+                .get(*id)
+                .is_none_or(|s| s.kind != "deliberation.edge")
+        })
+        .count();
+    Ok((voi, u32::try_from(claims).unwrap_or(u32::MAX)))
+}
+
+/// Whether `node` is in the question's map (any lens that keeps every raised node).
+pub(crate) fn in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
+    let lens = Lens {
+        voices: Voices::Both,
+        basis: Bases::Both,
+        dropped: vec![],
+    };
+    Ok(computed(space, question, &lens)?.active.contains(node))
+}
+
 /// A stance as the worklist sees it: the node it is on and whose voice it is.
 struct Held<'a> {
     node: &'a str,

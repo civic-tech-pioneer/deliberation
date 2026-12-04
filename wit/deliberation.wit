@@ -39,6 +39,11 @@ interface api {
   run-demo: func(space: string) -> result<string, string>;
   record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
   sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
+  enum steer-mode { auto, expand, stop }
+  record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
+  record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
+  exploration: func(space: string, question: string) -> result<exploration-record, string>;
+  steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.

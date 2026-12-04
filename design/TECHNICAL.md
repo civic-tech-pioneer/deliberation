@@ -205,12 +205,13 @@ S331 adds, compatibly (section 3, section 4 exploration plan):
 enum steer-mode { auto, expand, stop }
 record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
 record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
-record exploration { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
+record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
 sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
-exploration: func(space: string, question: string) -> result<exploration, string>;
+exploration: func(space: string, question: string) -> result<exploration-record, string>;
 steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
 ```
 
+The record is `exploration-record` because WIT gives a record and a function one namespace; callers see only its fields.
 `sways` lists every node of the reader's map, by node id. `exploration`
 reads under the lens `both`: `now` is the node of the round in flight,
 `next` the node the next round takes, `stopped` is `creator`, `budget` or
