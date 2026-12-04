@@ -6,16 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S331 deliberation: see what to look at next (worklist in place, sway on any node, why exploration stopped, what moved)
-Sketched 2026-12-04 04:55 UTC by Deputy Rock. Builder Claude (rule 3: S329 and S330 are Codex), reviewer Codex. Issues: #28, #32, #30 (ui-parity, each with spec rules). Parity lane: the main line waits on the human (ST5 signing).
-1. #28: the worklist shows in place on the page: cruxes without your stance, claims without stances and unconfirmed drafts are always visible, each with its action (the kit's Worklist). attitudes F-SHW-5, F-WLS-1. Fixes #28.
-2. #32: sway with its direction on any node, on hover or focus (F-SHW-D4); the exploration queue with a "now" line and Auto / Expand / Stop per claim (F-SHW-D5); why exploration stopped (threshold or budget) and the budget used. Fixes #32.
-3. #30: a new node lands with a short motion, large movers stay marked for a while, numbers glide; none under reduced motion (F-SHW-D1, attitudes F-SHW-2). Fixes #30.
-- Touches: ui-src/ (page, tests), ui/ (rebuilt); logic/ only where a read lacks a field the page needs (additive). Interfaces: C4 `deliberation.wit` additive only; every record other mods import stays as on main.
-- Leaves out: #27 (retract link, after attitudes S329), #72 and #91 card density (need a FUNCTIONAL rule first), #33, #34.
-- `deputy compares` the worklist, a node's sway and the exploration queue at 375 and 1280, light and dark, against the deliberate and agora demos named in the issues.
-
-
 ## Done
 
 ## Deputy decisions

@@ -172,3 +172,14 @@ Sketched 2026-12-04 03:20 UTC by Deputy Scissors. Builder Claude (rule 3: S326 a
 - `deputy compares` a node detail, the map with pros and cons, and the crux list at 375 and 1280, light and dark, against the agora and deliberate demos named in the issues.
 
 Done 2026-12-04 (PR #90, cce3655b): a node's detail shows each stance and impression once, in a table with value, author, voice, basis, state, provenance and history; cards name who raised them with the voice mark; pros and cons sit apart by weight with counts; dark scheme; an edge crux fits two lines at 375. Builder Claude, reviewer Codex, 1 round (0/2) + deputy compare changes(2) answered in r1. ~1.2 h in flight. Polish -> #91. Accepted risk: AR4.1 (page raises in the capability voice).
+
+### S331 deliberation: see what to look at next (worklist in place, sway on any node, why exploration stopped, what moved)
+Sketched 2026-12-04 04:55 UTC by Deputy Rock. Builder Claude (rule 3: S329 and S330 are Codex), reviewer Codex. Issues: #28, #32, #30 (ui-parity, each with spec rules). Parity lane: the main line waits on the human (ST5 signing).
+1. #28: the worklist shows in place on the page: cruxes without your stance, claims without stances and unconfirmed drafts are always visible, each with its action (the kit's Worklist). attitudes F-SHW-5, F-WLS-1. Fixes #28.
+2. #32: sway with its direction on any node, on hover or focus (F-SHW-D4); the exploration queue with a "now" line and Auto / Expand / Stop per claim (F-SHW-D5); why exploration stopped (threshold or budget) and the budget used. Fixes #32.
+3. #30: a new node lands with a short motion, large movers stay marked for a while, numbers glide; none under reduced motion (F-SHW-D1, attitudes F-SHW-2). Fixes #30.
+- Touches: ui-src/ (page, tests), ui/ (rebuilt); logic/ only where a read lacks a field the page needs (additive). Interfaces: C4 `deliberation.wit` additive only; every record other mods import stays as on main.
+- Leaves out: #27 (retract link, after attitudes S329), #72 and #91 card density (need a FUNCTIONAL rule first), #33, #34.
+- `deputy compares` the worklist, a node's sway and the exploration queue at 375 and 1280, light and dark, against the deliberate and agora demos named in the issues.
+
+Done 2026-12-04 06:45 UTC (deliberation#93, rebase). Digest: a person sees what to look at next on the page: the worklist in place with Take item, sway with its direction on any node, the exploration queue with a now line and Auto / Expand / Stop per claim, why exploration stopped and the budget used, and new and moved nodes marked (no motion under reduced motion). Builder Claude, reviewer Codex, 3 rounds (r1 2/1, r2 0/0 + deputy D2.1 nested cards one word wide beside the worklist column, r3 0/1). Deputy compare at 375/1280 light/dark on a stubbed host (Codex user-sim could not open the preview over http). Fixes #28 #30 #32; polish https://github.com/civic-tech-pioneer/deliberation/issues/103. About 2 h in flight.
