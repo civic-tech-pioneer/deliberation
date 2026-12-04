@@ -194,7 +194,7 @@ mod tests {
         ] {
             assert!((reading.values[layer] - expected).abs() < 1e-12, "{layer}");
         }
-        assert!(reading.consensus > 0.5 && reading.consensus < 1.0);
+        assert!((reading.consensus - 0.8114212159653728).abs() < 1e-12); // F-CRD-7
         assert_eq!(reading.high, 0.95);
         assert!(reading.low <= reading.values["wlo"]);
     }
