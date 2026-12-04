@@ -20,8 +20,8 @@ mod writes;
 
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
-    BasisKind, Budget, Crux, DeliberationRecord, Guest, Lens, MapView, NodeDetail, Polarity,
-    RootCredence, WorkItem, WriteMode,
+    BasisKind, Budget, Crux, DeliberationRecord, Guest, Lens, MapView, NodeDetail, NodeSway,
+    Polarity, RootCredence, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -96,6 +96,9 @@ impl Guest for Mod {
     }
     fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
         read::cruxes(&space, &question, &lens)
+    }
+    fn sways(space: String, question: String, lens: Lens) -> Result<Vec<NodeSway>, String> {
+        read::sways(&space, &question, &lens)
     }
     fn worklist(space: String, question: String, lens: Lens) -> Result<Vec<WorkItem>, String> {
         read::worklist(&space, &question, &lens)

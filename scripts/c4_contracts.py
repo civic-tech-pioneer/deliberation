@@ -162,6 +162,13 @@ def main():
         assert {x['root']: x['per-mille'] for x in raised} == {
             roots[0]: 625, roots[1]: 500,
         }, raised
+        # F-SHW-D4: every node of the map has a sway; a support claim moves the answer up.
+        sways = page(port, 'deliberation', 'api.sways', shared)
+        assert len(sways) == 4 and [x['node'] for x in sways] == sorted(x['node'] for x in sways), sways
+        assert page_error(port, 'deliberation', 'api.sways', {**shared, 'question': 'nope'}) == page_error(
+            port, 'deliberation', 'api.cruxes', {**shared, 'question': 'nope'})
+        claim_sway = require_one(sways, lambda x: x['node'] == claim, 'support claim sway')
+        assert claim_sway['if-true'] > claim_sway['if-false'] and claim_sway['voi'] >= 0, claim_sway
         draft = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': roots[0], 'per-mille': 800, 'basis': 'opinion', 'mode': 'draft',
         })

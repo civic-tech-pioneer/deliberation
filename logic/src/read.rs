@@ -6,7 +6,7 @@ use crate::attitudes_agg::{self, Attitude as AggregateAttitude};
 use crate::credence::{self, Argument as SolvedArgument};
 use crate::exports::mods::deliberation::api::{
     Argument, AttitudeEntry, Bases, Crux, DeliberationRecord, Lens, MapNode, MapView, NodeDetail,
-    Polarity, RootCredence, Voices, WorkItem,
+    NodeSway, Polarity, RootCredence, Voices, WorkItem,
 };
 use crate::mods::attitudes::api::{self, Attitude};
 use crate::{crux, jobs, open};
@@ -313,6 +313,37 @@ pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Cru
         .collect())
 }
 
+/// The per-mille pair of one ranked node (TECHNICAL 3, F-SHW-D4).
+fn sway_of(ranked: crux::Ranked) -> NodeSway {
+    NodeSway {
+        node: ranked.node,
+        root: ranked.root,
+        voi: if ranked.voi.is_finite() {
+            ranked.voi
+        } else {
+            0.0
+        },
+        if_true: credence::per_mille(ranked.if_true),
+        if_false: credence::per_mille(ranked.if_false),
+    }
+}
+
+pub(crate) fn sways(space: &str, question: &str, lens: &Lens) -> Result<Vec<NodeSway>, String> {
+    let data = computed(space, question, lens)?;
+    let bases = data
+        .report
+        .nodes
+        .iter()
+        .map(|(id, c)| (id.clone(), c.base))
+        .collect();
+    let mut out = crux::rank(&bases, &data.arguments, &data.roots)
+        .into_iter()
+        .map(sway_of)
+        .collect::<Vec<_>>();
+    out.sort_by(|a, b| a.node.cmp(&b.node));
+    Ok(out)
+}
+
 pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<WorkItem>, String> {
     let data = computed(space, question, lens)?;
     let bases = data
@@ -443,6 +474,19 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f_shw_d4_ac2_sway_of_rounds_and_orders_per_mille() {
+        let sway = sway_of(crux::Ranked {
+            node: "n".into(),
+            voi: f64::NAN,
+            root: "r".into(),
+            if_true: 0.7504,
+            if_false: -0.2,
+        });
+        assert_eq!((sway.if_true, sway.if_false, sway.voi), (750, 0, 0.0));
+        assert_eq!(sway.root, "r");
+    }
 
     #[test]
     fn selection_maps_reader_lens_and_dropped_authors() {
