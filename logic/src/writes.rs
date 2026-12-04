@@ -403,14 +403,26 @@ mod tests {
 
     #[test]
     fn s365_r2_existing_space_node_outside_question_is_refused() {
-        // checked_node already found this node in the space; it is absent from this question's map.
+        // checked_node found both nodes in this space; only root reaches this question's map.
+        let space_nodes = ["root", "other"]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        let question_map = ["root"]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        assert!(space_nodes.contains("other"));
+        assert!(!question_map.contains("other"));
         let judges = ["caller:page".into()];
         assert_eq!(
-            check_impression_in_question("page", &judges, Some(900), "m", || Ok(false)),
+            check_impression_in_question("page", &judges, Some(900), "m", || Ok(
+                question_map.contains("other")
+            )),
             Err("node_not_in_question".into())
         ); // F-USE-4
         assert_eq!(
-            check_impression_in_question("page", &judges, Some(900), "m", || Ok(true)),
+            check_impression_in_question("page", &judges, Some(900), "m", || Ok(
+                question_map.contains("root")
+            )),
             Ok(900)
         );
     }
