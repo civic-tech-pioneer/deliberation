@@ -47,7 +47,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   await vi.waitFor(() => expect(host.querySelectorAll('.map-edge-card').length).toBe(3));
   const card = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes('Plant trees'))!;
   expect(Array.from(card.querySelectorAll('.map-arguments > .map-support > .map-edge-card')).map(node => node.querySelector('.map-connector')?.textContent)).toEqual(['ShadesupportsPlant trees', 'CostsupportsPlant trees']);
-  expect(card.querySelector('.map-edge-card .map-replies .map-attack .map-connector')?.textContent).toBe('Costargues againstShade supports Plant trees');
+  expect(card.querySelector('.map-edge-card .map-replies .map-attack .map-connector')?.textContent).toBe('Costargues against[Shade supports Plant trees]');
   expect(card.querySelector('.kit-voice-mark-agent')).not.toBeNull();
 });
 
@@ -70,11 +70,12 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('65.0%'));
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
   // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
+  // S328 #26: the first column holds the row's value instead.
   expect(host.querySelector('.map-detail h3')?.textContent).toContain('Plant trees');
   // F-PAG-4: the opened node displays author, voice, basis, state, provenance and history.
   const row = host.querySelector('.map-detail-attitudes tbody tr') as HTMLTableRowElement;
   expect(Array.from(row.cells).slice(1).map(cell => cell.textContent)).toEqual(['alicePerson · person:alice', 'opinion', 'stated', 'Recorded by Deliberation', 'Current only']);
-  expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).every(cell => cell.textContent === '')).toBe(true);
+  expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).map(cell => cell.textContent)).toEqual(['65.0% · stance']);
   (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
 });

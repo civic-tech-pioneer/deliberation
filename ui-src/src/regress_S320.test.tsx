@@ -15,5 +15,5 @@ it('regress_S320_edge_on_edge_target_reads_as_link', async () => {
   render(() => <Map space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-connector').length).toBeGreaterThan(1));
   const nested = Array.from(host.querySelectorAll('.map-connector')).map(c => c.textContent).find(t => t?.startsWith('Miscounted'));
-  expect(nested).toBe('Miscountedargues againstCosts are low supports Root');
+  expect(nested).toBe('Miscountedargues against[Costs are low supports Root]');
 });
