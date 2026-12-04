@@ -72,6 +72,10 @@ fn sha256(input: &[u8]) -> String {
     h.iter().map(|word| format!("{word:08x}")).collect()
 }
 
+pub(crate) fn digest(input: &[u8]) -> String {
+    sha256(input)
+}
+
 pub(crate) fn claim_key(text: &str) -> String {
     sha256(canonical_text(text).as_bytes())
 }

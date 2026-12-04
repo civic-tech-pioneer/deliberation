@@ -119,6 +119,58 @@ pub(crate) fn raise_claim(
     raise_claim_with_role_result(space, question, text, target, polarity, mode, None)
 }
 
+pub(crate) fn raise_claim_with_source(
+    space: &str,
+    question: &str,
+    text: &str,
+    target: Option<&str>,
+    polarity: Option<Polarity>,
+    mode: WriteMode,
+    source: &str,
+) -> Result<String, String> {
+    checked_question(space, question)?;
+    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
+    let claim = open::claim(space, text)?;
+    write(
+        space,
+        &claim,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        (source, None),
+    )?;
+    if let (Some(target), Some(polarity)) = (target, polarity) {
+        raise_edge_with_source(space, question, polarity, &claim, target, mode, source)?;
+    }
+    Ok(claim)
+}
+
+pub(crate) fn raise_edge_with_source(
+    space: &str,
+    question: &str,
+    polarity: Polarity,
+    source: &str,
+    target: &str,
+    mode: WriteMode,
+    provenance: &str,
+) -> Result<String, String> {
+    checked_question(space, question)?;
+    checked_node(space, source)?;
+    checked_node(space, target)?;
+    let edge = open::edge(space, polarity_name(polarity), source, target)?;
+    write(
+        space,
+        &edge,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        (provenance, None),
+    )?;
+    Ok(edge)
+}
+
 pub(crate) fn raise_claim_with_role_result(
     space: &str,
     question: &str,
@@ -205,6 +257,28 @@ pub(crate) fn stance(
         basis,
         mode,
         ("stance", None),
+    )
+}
+
+pub(crate) fn stance_with_source(
+    space: &str,
+    node: &str,
+    per_mille: u16,
+    mode: WriteMode,
+    source: &str,
+) -> Result<String, String> {
+    checked_node(space, node)?;
+    if per_mille > 1000 {
+        return Err("stance_out_of_range".into());
+    }
+    write(
+        space,
+        node,
+        STANCE,
+        per_mille.to_le_bytes().to_vec(),
+        "opinion",
+        mode,
+        (source, None),
     )
 }
 
