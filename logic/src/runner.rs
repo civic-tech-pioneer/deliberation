@@ -145,9 +145,13 @@ fn begin_round(qrow: &mut Value, node: &str) {
     qrow["proposer"] = json!({ "target": node });
 }
 
-/// A recorded proposal on the root completes the root's round (F-EXP-6).
-fn record_root(qrow: &mut Value, _root: &str) {
-    qrow["proposer"]["state"] = json!("done");
+/// A recorded proposal on the root completes the root's round, but never a
+/// later round on another node that is still running or retrying (F-EXP-6).
+fn record_root(qrow: &mut Value, root: &str) {
+    let target = qrow["proposer"]["target"].as_str();
+    if target.is_none_or(|node| node == root) {
+        qrow["proposer"]["state"] = json!("done");
+    }
 }
 
 fn steers_of(governance: &jobs::View) -> BTreeMap<String, explore::Steer> {
