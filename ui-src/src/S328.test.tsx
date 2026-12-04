@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import Map from './Map';
 import mapCss from './Map.css?raw';
+import tokensCss from './kit/tokens.css?raw';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 type Row = { id: string; text: string; kind: string; polarity: string | null; source: string | null; target: string | null; credence: number; settled: boolean; raised: boolean };
@@ -121,4 +122,29 @@ it('S328-3 ac2 the page stops its motion under reduced motion and draws only kit
   expect(reduced).toMatch(/\.map-node-card, \.map-edge-card \{ animation: none; \}/);
   expect(reduced).toMatch(/\.map-mover \{ box-shadow: none; \}/);
   expect(code).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+});
+
+it('S328 r1 D1.1 F-CRD-5 each attitude appears once, in the table, with its actions on its own row', async () => {
+  const host = mount([claim('r', 'Plant trees')], { entries: () => [
+    entry('person:alice', 'stance', 650),
+    { ...entry('agent:local/deliberation', 'stance', 700), author: 'self', state: 'draft', provenance: 'local/deliberation:s:caller:page;operation:stance' },
+    { ...entry('self', 'stance', 400), provenance: 'local/deliberation:s:agent-assisted:a:1' },
+  ] });
+  await open(host, () => host.querySelector('.map-node-card button') as HTMLButtonElement ?? undefined);
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes tbody tr')).toHaveLength(3));
+  const detail = host.querySelector('.map-detail')!;
+  expect(detail.querySelector('.map-attitude-values')).toBeNull();
+  for (const value of ['65.0%', '70.0%', '40.0%']) expect(detail.textContent!.split(value)).toHaveLength(2);
+  const rows = Array.from(host.querySelectorAll('.map-detail-attitudes tbody tr')) as HTMLTableRowElement[];
+  expect(rows.map(row => Array.from(row.querySelectorAll('a')).map(link => link.textContent))).toEqual([[], ['Drop this draft in Attitudes'], ['Open Attitudes']]);
+  expect(host.querySelectorAll('.map-detail a')).toHaveLength(2);
+});
+
+it('S328 r1 D1.2 the detail text takes the inset of the kit card beside it, inside the page gutter', () => {
+  const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const kit = /\.kit-table-scroll \{[^}]*padding: (\d+px)/.exec(tokensCss)?.[1];
+  expect(kit).toBe('16px');
+  expect(code).toMatch(new RegExp(`\\.map-detail \\{[^}]*padding-inline: ${kit};`));
+  expect(code).toMatch(new RegExp(`\\.map-detail-attitudes \\{[^}]*margin-inline: -${kit};`));
+  expect(code).toMatch(/\.map-detail a \{[^}]*overflow-wrap: anywhere;/);
 });
