@@ -239,7 +239,8 @@ def main():
             'space': SPACE, 'node': node,
         })['subject'] for node in [claim_id, reason_id, edge_id]]
         edge = page(port, 'attitudes', 'api.get', {'id': physical[2]})
-        assert edge['refs'] == physical[:2][::-1], edge  # Y supports X
+        assert edge['refs'] == physical[:2][::-1], edge
+        assert edge['title'] == 'attack', edge  # regress_S343_disagree_because_attacks; F-TRN-2
         drafts = page(port, 'attitudes', 'api.drafts', {'space': SPACE})
         assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.raise') for d in drafts), drafts
         assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.stance')
