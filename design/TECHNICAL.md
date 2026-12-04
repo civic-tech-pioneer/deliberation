@@ -166,7 +166,7 @@ through the toolset, claiming them as a role does (F-WRK-3).
   provenance; answers are cached per (judge, node, model).
 - **Extractor** (`demo/dialogue` stages 1 to 8): JSONL or "Name: text";
   transcript id = SHA-256 of canonical JSON turns (S343: the allowlist has no BLAKE3 or CBOR crate); segments split on sentence ends.
-  Rules: "X because Y" is support Y → X; "I disagree that X" a stance near
+  Rules: "X because Y" is support Y → X; "I disagree that X because Y" is attack Y → X; "I disagree that X" a stance near
   0. Agent answers are validated, recorded in the cassette under
   an idempotent C5 key of transcript id and extractor version, replayed. The extractor responds with `{"items":[{"turn":1,"claim":"...","because":"...","stance":800}]}`; invalid items carry a rejection reason. Stances fold per (speaker,
   claim), latest turn. `prov`: transcript, turn and speaker; the source record holds a quote of at most 280 bytes only with consent.
@@ -275,6 +275,14 @@ record exploration-record { state: string, now: option<string>, next: option<str
 sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
 exploration: func(space: string, question: string) -> result<exploration-record, string>;
 steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+```
+
+S352 adds the research reading without changing the existing answer call:
+
+```wit
+record semantics-reading { semantics: string, per-mille: option<u16> }
+record research-node { node: string, readings: list<semantics-reading>, consensus: option<u16>, spread-low: option<u16>, spread-high: option<u16> }
+research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
 ```
 
 S336 adds, compatibly (section 4, rounds):

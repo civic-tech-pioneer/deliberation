@@ -358,7 +358,7 @@ pub(crate) fn import(
                     let edge = writes::raise_edge_with_source(
                         space,
                         question,
-                        Polarity::Support,
+                        reason_polarity(disagreement.is_some()),
                         &supporting,
                         &claim,
                         mode,
@@ -524,6 +524,14 @@ pub(crate) fn nodes(space: &str, question: &str) -> Result<Vec<TranscriptNode>, 
     Ok(nodes)
 }
 
+fn reason_polarity(disagreement: bool) -> Polarity {
+    if disagreement {
+        Polarity::Attack
+    } else {
+        Polarity::Support
+    }
+}
+
 pub(crate) fn contains(space: &str, node: &str) -> Result<bool, String> {
     for question in open::snapshot(space)?.questions {
         if nodes(space, &question.question_id)?
@@ -557,6 +565,11 @@ pub(crate) fn utterances(space: &str, node: &str) -> Result<Vec<UtteranceRecord>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ac1_f_trn_2_disagreeing_reason_attacks_ordinary_reason_supports() {
+        assert!(matches!(reason_polarity(true), Polarity::Attack)); // F-TRN-2
+        assert!(matches!(reason_polarity(false), Polarity::Support)); // F-TRN-2
+    }
     #[test]
     fn ac1_f_trn_1_parses_both_formats() {
         assert_eq!(
