@@ -14,6 +14,8 @@ pub(crate) struct View {
     pub(crate) roles: Vec<String>,
     pub(crate) judges: Vec<String>,
     pub(crate) muted: Vec<String>,
+    /// The creator's per-node steers, `expand` or `stop` (F-DEL-3).
+    pub(crate) steers: std::collections::BTreeMap<String, String>,
 }
 
 pub(crate) fn view(space: &str, question: &str) -> Result<View, String> {
@@ -52,6 +54,15 @@ pub(crate) fn view(space: &str, question: &str) -> Result<View, String> {
         roles: strings("roles")?,
         judges: strings("judges")?,
         muted: strings("muted")?,
+        steers: row["steer"]
+            .as_object()
+            .map(|steers| {
+                steers
+                    .iter()
+                    .filter_map(|(node, mode)| Some((node.clone(), mode.as_str()?.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -191,6 +202,49 @@ pub(crate) fn govern(
         schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
     save(&data)
+}
+
+/// Store the creator's steer of `node`; `auto` clears it (F-DEL-3). `known` says whether the
+/// node is in the question's map and is asked only of the creator of a live question.
+pub(crate) fn steer(
+    space: &str,
+    question: &str,
+    node: &str,
+    mode: &str,
+    known: impl FnOnce() -> Result<bool, String>,
+) -> Result<(), String> {
+    let mut data = load()?;
+    let row = entry(&data, space, question)?;
+    creator_check(row, &caller::identity())?;
+    if row["state"] == "archived" {
+        return Err("question_archived".into());
+    }
+    if !known()? {
+        return Err("unknown_node".into());
+    }
+    let row = &mut data["questions"][space][question];
+    if mode == "auto" {
+        row["steer"]
+            .as_object_mut()
+            .map(|steers| steers.remove(node));
+    } else {
+        row["steer"][node] = json!(mode);
+    }
+    if row["state"] == "exploring" && row["timer"].is_null() {
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
+    }
+    save(&data)
+}
+
+/// An `expand` is used up when its round starts; `stop` stays (F-EXP-6).
+pub(crate) fn consume_expand(space: &str, question: &str, node: &str) -> Result<(), String> {
+    let mut data = load()?;
+    let steers = &mut data["questions"][space][question]["steer"];
+    if steers[node] == "expand" {
+        steers.as_object_mut().map(|steers| steers.remove(node));
+        save(&data)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn reschedule_after(space: &str, question: &str, delay_ms: u64) -> Result<(), String> {

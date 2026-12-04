@@ -9,6 +9,7 @@ pub mod attitudes_agg;
 mod credence;
 mod crux;
 mod demo;
+mod explore;
 mod identity;
 mod jobs;
 mod judge;
@@ -20,8 +21,8 @@ mod writes;
 
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
-    BasisKind, Budget, Crux, DeliberationRecord, Guest, Lens, MapView, NodeDetail, NodeSway,
-    Polarity, RootCredence, WorkItem, WriteMode,
+    BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens, MapView,
+    NodeDetail, NodeSway, Polarity, RootCredence, SteerMode, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -99,6 +100,21 @@ impl Guest for Mod {
     }
     fn sways(space: String, question: String, lens: Lens) -> Result<Vec<NodeSway>, String> {
         read::sways(&space, &question, &lens)
+    }
+    fn exploration(space: String, question: String) -> Result<ExplorationRecord, String> {
+        runner::exploration(&space, &question)
+    }
+    fn steer(space: String, question: String, node: String, mode: SteerMode) -> Result<(), String> {
+        let mode = match mode {
+            SteerMode::Auto => "auto",
+            SteerMode::Expand => "expand",
+            SteerMode::Stop => "stop",
+        };
+        jobs::steer(&space, &question, &node, mode, || {
+            read::in_map(&space, &question, &node)
+        })?;
+        changes::changed(&space, &question);
+        Ok(())
     }
     fn worklist(space: String, question: String, lens: Lens) -> Result<Vec<WorkItem>, String> {
         read::worklist(&space, &question, &lens)

@@ -286,6 +286,53 @@ def main():
                 break
             time.sleep(1)
         assert any(x['kind'] == 'edge' for x in role_map['nodes']), role_map
+        # F-EXP-6, F-EXP-7, F-SHW-D5: one round by default, then budget says why it stopped.
+        for _ in range(10):
+            plan = page(port, 'deliberation', 'api.exploration', {'space': role_space, 'question': role_question})
+            if plan['stopped'] == 'budget':
+                break
+            time.sleep(1)
+        assert plan['stopped'] == 'budget' and plan['rounds-used'] == 1 and plan['now'] is None, plan
+        assert plan['threshold'] == 0.01 and plan['budget'] == {'claims': 60, 'rounds': 1}, plan
+        assert plan['claims-used'] == 1 and plan['next'] is None, plan
+        proposed = require_one(role_map['nodes'], lambda x: x['kind'] == 'claim' and x['text'] == 'Evening swimmers need access', 'proposed claim')
+        assert {x['node'] for x in plan['queue']} == {x['id'] for x in role_map['nodes']}, plan
+        # F-DEL-3: the creator steers a node; refusals are named.
+        role_node = {'space': role_space, 'question': role_question}
+        assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'node': 'nope', 'mode': 'expand'}) == 'unknown_node'
+        assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'question': 'nope', 'node': proposed['id'], 'mode': 'expand'}) == 'unknown_question'
+        second_ask = json.dumps({'type': 'local/deliberation#deliberation.claim',
+                                 'title': 'Evening swimmers need access', 'body': '', 'refs': []},
+                                sort_keys=True, separators=(',', ':'))
+        second_subject = json.dumps([{'type': 'text', 'text': second_ask}], sort_keys=True, separators=(',', ':'))
+        second_response = json.dumps([{'type': 'text', 'text': json.dumps(list(
+            b'{"text":"Lane hours can be shared","polarity":"support"}'))}],
+            separators=(',', ':'))
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': second_subject, 'answer': second_response, 'failed': False,
+        })
+        page(port, 'deliberation', 'api.govern', {**role_node, 'budget': {'claims': 60, 'rounds': 2},
+                                                 'roles': None, 'judges': None, 'muted': None})
+        page(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'expand'})
+        for _ in range(15):
+            second_map = page(port, 'deliberation', 'api.map', role_shared)
+            if any(x['kind'] == 'edge' and x['target'] == proposed['id'] for x in second_map['nodes']):
+                break
+            time.sleep(1)
+        assert any(x['kind'] == 'edge' and x['target'] == proposed['id'] for x in second_map['nodes']), second_map
+        for _ in range(10):
+            plan = page(port, 'deliberation', 'api.exploration', role_node)
+            if plan['stopped'] == 'budget':
+                break
+            time.sleep(1)
+        assert plan['stopped'] == 'budget' and plan['rounds-used'] == 2 and plan['claims-used'] == 2, plan
+        used = require_one(plan['queue'], lambda x: x['node'] == proposed['id'], 'proposed claim in queue')
+        assert used['rounds'] == 1 and used['steer'] == 'auto', used
+        # F-EXP-7: the creator ending the question is the reason, ahead of the budget.
+        page(port, 'deliberation', 'api.stop', role_node)
+        assert page(port, 'deliberation', 'api.exploration', role_node)['stopped'] == 'creator'
+        page(port, 'deliberation', 'api.archive', role_node)
+        assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'stop'}) == 'question_archived'
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:

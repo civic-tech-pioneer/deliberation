@@ -1,9 +1,12 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
-use crate::exports::mods::deliberation::api::{Bases, Lens, Voices};
+use crate::exports::mods::deliberation::api::{
+    Bases, ExplorationRecord, Lens, QueueItem, SteerMode, Voices,
+};
 use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
-use crate::{identity, jobs, judge, open, proposer, read};
+use crate::{explore, identity, jobs, judge, open, proposer, read};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 const STORE: &str = "deliberation-runner-v1";
 const MAX_ATTEMPTS: u32 = 3;
@@ -69,13 +72,21 @@ fn can_retry(row: &Value) -> bool {
 
 fn fail(row: &mut Value) -> Option<u64> {
     let next = attempts(row).saturating_add(1).min(MAX_ATTEMPTS);
+    let target = row["target"].clone();
     *row = json!({"state":"failed", "attempts": next});
+    if !target.is_null() {
+        row["target"] = target;
+    }
     (next < MAX_ATTEMPTS).then(|| retry_delay(next.saturating_sub(1)))
 }
 
 fn proposer_failure(row: &mut Value, cause: &str) -> Option<u64> {
     if cause == "role_disabled" {
+        let target = row["target"].clone();
         *row = json!({"state":"failed", "attempts":attempts(row)});
+        if !target.is_null() {
+            row["target"] = target;
+        }
         Some(60_000)
     } else {
         fail(row)
@@ -93,6 +104,121 @@ fn proposer_issue(data: &mut Value, space: &str, question: &str, cause: &str) {
     issue(data, space, question, format!("proposer skipped: {cause}"));
 }
 
+/// Rounds started per node. A question whose proposer ran before rounds were
+/// counted (before S331, or through the recorded demo) has the root's round
+/// counted once (F-EXP-6).
+fn normalize_rounds(qrow: &mut Value, root: &str) {
+    let counted = qrow["rounds"]
+        .as_object()
+        .is_some_and(|counts| !counts.is_empty());
+    if counted || qrow["proposer"]["state"].is_null() {
+        return;
+    }
+    let target = qrow["proposer"]["target"]
+        .as_str()
+        .unwrap_or(root)
+        .to_string();
+    qrow["rounds"] = json!({ target: 1 });
+}
+
+fn rounds_of(qrow: &Value) -> BTreeMap<String, u32> {
+    qrow["rounds"]
+        .as_object()
+        .map(|counts| {
+            counts
+                .iter()
+                .map(|(node, n)| {
+                    (
+                        node.clone(),
+                        n.as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32,
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Begin a round on `node`: count it and clear the proposer row for it (F-EXP-6).
+fn begin_round(qrow: &mut Value, node: &str) {
+    let started = rounds_of(qrow).get(node).copied().unwrap_or(0);
+    qrow["rounds"][node] = json!(started.saturating_add(1));
+    qrow["proposer"] = json!({ "target": node });
+}
+
+fn steers_of(governance: &jobs::View) -> BTreeMap<String, explore::Steer> {
+    governance
+        .steers
+        .iter()
+        .map(|(node, mode)| (node.clone(), explore::Steer::parse(mode)))
+        .collect()
+}
+
+fn plan_for(
+    qrow: &Value,
+    governance: &jobs::View,
+    voi: &BTreeMap<String, f64>,
+    claims_used: u32,
+) -> (explore::Plan, Option<String>, u32) {
+    let rounds = rounds_of(qrow);
+    let rounds_used = rounds.values().fold(0_u32, |sum, n| sum.saturating_add(*n));
+    let pending = (qrow["proposer"]["state"] == "pending")
+        .then(|| qrow["proposer"]["target"].as_str().map(str::to_string))
+        .flatten();
+    let steers = steers_of(governance);
+    let plan = explore::plan(&explore::Input {
+        voi,
+        rounds: &rounds,
+        steers: &steers,
+        budget_claims: governance.budget.claims,
+        budget_rounds: governance.budget.rounds,
+        claims_used,
+        rounds_used,
+        state: &governance.state,
+        pending: pending.as_deref(),
+    });
+    (plan, pending, rounds_used)
+}
+
+/// The exploration plan for any caller (F-SHW-D5, F-DEL-3).
+pub(crate) fn exploration(space: &str, question: &str) -> Result<ExplorationRecord, String> {
+    let governance = jobs::view(space, question)?;
+    let root = open::snapshot(space)?
+        .questions
+        .iter()
+        .find(|row| row.question_id == question)
+        .and_then(|row| row.root_ids.first().cloned())
+        .ok_or("question_missing")?;
+    let mut qrow = load()?["questions"][space][question].clone();
+    normalize_rounds(&mut qrow, &root);
+    let (voi, claims_used) = read::exploration_reads(space, question)?;
+    let (plan, pending, rounds_used) = plan_for(&qrow, &governance, &voi, claims_used);
+    Ok(ExplorationRecord {
+        state: governance.state,
+        now: pending,
+        next: plan.next,
+        queue: plan
+            .queue
+            .into_iter()
+            .map(|item| QueueItem {
+                node: item.node,
+                voi: item.voi,
+                rounds: item.rounds,
+                priority: item.priority,
+                steer: match item.steer {
+                    explore::Steer::Expand => SteerMode::Expand,
+                    explore::Steer::Stop => SteerMode::Stop,
+                    explore::Steer::Auto => SteerMode::Auto,
+                },
+            })
+            .collect(),
+        stopped: plan.stopped.map(|why| why.name().to_string()),
+        claims_used,
+        rounds_used,
+        budget: governance.budget,
+        threshold: explore::VOI_EPS,
+    })
+}
+
 fn apply_proposer_start(
     data: &mut Value,
     space: &str,
@@ -102,6 +228,7 @@ fn apply_proposer_start(
 ) -> Option<u64> {
     let row = &mut data["questions"][space][question]["proposer"];
     let prior = attempts(row);
+    row["target"] = json!(root);
     match result {
         Ok(session) => {
             *row = json!({"state":"pending", "target":root, "session":session, "attempts":prior});
@@ -240,11 +367,14 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             clear_issue(&mut data, space, question, "proposer skipped:");
             schedule(1_000);
         }
+        normalize_rounds(&mut data["questions"][space][question], &root);
         let status = data["questions"][space][question]["proposer"]["state"]
             .as_str()
             .map(str::to_string);
         match status.as_deref() {
-            None | Some("failed") if can_retry(&data["questions"][space][question]["proposer"]) => {
+            None => {
+                jobs::consume_expand(space, question, &root)?;
+                begin_round(&mut data["questions"][space][question], &root);
                 if let Some(wait) = apply_proposer_start(
                     &mut data,
                     space,
@@ -253,6 +383,43 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
                     proposer::start(space, question, &root, "proposer"),
                 ) {
                     schedule(wait);
+                }
+            }
+            Some("failed") if can_retry(&data["questions"][space][question]["proposer"]) => {
+                let target = data["questions"][space][question]["proposer"]["target"]
+                    .as_str()
+                    .unwrap_or(&root)
+                    .to_string();
+                if let Some(wait) = apply_proposer_start(
+                    &mut data,
+                    space,
+                    question,
+                    &target,
+                    proposer::start(space, question, &target, "proposer"),
+                ) {
+                    schedule(wait);
+                }
+            }
+            Some("done") => {
+                let (voi, claims_used) = read::exploration_reads(space, question)?;
+                let (plan, _, _) = plan_for(
+                    &data["questions"][space][question],
+                    &governance,
+                    &voi,
+                    claims_used,
+                );
+                if let Some(node) = plan.next {
+                    jobs::consume_expand(space, question, &node)?;
+                    begin_round(&mut data["questions"][space][question], &node);
+                    if let Some(wait) = apply_proposer_start(
+                        &mut data,
+                        space,
+                        question,
+                        &node,
+                        proposer::start(space, question, &node, "proposer"),
+                    ) {
+                        schedule(wait);
+                    }
                 }
             }
             Some("pending") => {
@@ -420,6 +587,80 @@ mod tests {
         assert!(retry_delay(20) <= 60_000);
         assert!(can_retry(&json!({"state":"failed","attempts":2})));
         assert!(!can_retry(&json!({"state":"failed","attempts":3})));
+    }
+
+    #[test]
+    fn f_exp_6_ac4_failed_round_keeps_its_target_for_the_retry() {
+        let mut row = json!({"state":"pending","target":"claim-x","session":"s"});
+        assert_eq!(fail(&mut row), Some(2_000));
+        assert_eq!(
+            (row["state"].as_str(), row["target"].as_str()),
+            (Some("failed"), Some("claim-x"))
+        );
+        assert_eq!(proposer_failure(&mut row, "role_disabled"), Some(60_000));
+        assert_eq!(row["target"], "claim-x");
+        let mut data = json!({"questions":{"s":{"q":{"proposer":{"state":"failed","target":"claim-x","attempts":1}}}}});
+        apply_proposer_start(
+            &mut data,
+            "s",
+            "q",
+            "claim-x",
+            Err("session_refused".into()),
+        );
+        assert_eq!(data["questions"]["s"]["q"]["proposer"]["target"], "claim-x");
+    }
+
+    #[test]
+    fn f_exp_6_ac4_a_round_is_counted_once_and_a_retry_is_not_a_new_round() {
+        let mut qrow = json!({});
+        begin_round(&mut qrow, "root");
+        begin_round(&mut qrow, "claim-x");
+        begin_round(&mut qrow, "claim-x");
+        assert_eq!(
+            rounds_of(&qrow),
+            BTreeMap::from([("claim-x".into(), 2), ("root".into(), 1)])
+        );
+        // A failed retry restarts the same row without begin_round, so counts stay.
+        qrow["proposer"] = json!({"state":"failed","target":"claim-x","attempts":1});
+        normalize_rounds(&mut qrow, "root");
+        assert_eq!(rounds_of(&qrow)["claim-x"], 2);
+    }
+
+    #[test]
+    fn f_exp_6_ac4_a_finished_root_round_without_counts_counts_once() {
+        let mut recorded = json!({"proposer":{"state":"done"}});
+        normalize_rounds(&mut recorded, "root");
+        assert_eq!(rounds_of(&recorded), BTreeMap::from([("root".into(), 1)]));
+        let mut legacy = json!({"proposer":{"state":"done","target":"root","attempts":0}});
+        normalize_rounds(&mut legacy, "root");
+        assert_eq!(rounds_of(&legacy), BTreeMap::from([("root".into(), 1)]));
+        let mut fresh = json!({});
+        normalize_rounds(&mut fresh, "root");
+        assert!(rounds_of(&fresh).is_empty());
+    }
+
+    #[test]
+    fn f_exp_7_ac2_plan_for_counts_rounds_and_reports_pending() {
+        let governance = jobs::View {
+            creator: "c".into(),
+            state: "exploring".into(),
+            budget: crate::exports::mods::deliberation::api::Budget {
+                claims: 60,
+                rounds: 1,
+            },
+            roles: vec![],
+            judges: vec![],
+            muted: vec![],
+            steers: BTreeMap::new(),
+        };
+        let voi = BTreeMap::from([("root".to_string(), 0.5)]);
+        let done = json!({"rounds":{"root":1},"proposer":{"state":"done","target":"root"}});
+        let (plan, pending, used) = plan_for(&done, &governance, &voi, 0);
+        assert_eq!((pending, used), (None, 1));
+        assert_eq!(plan.stopped, Some(explore::Stopped::Budget));
+        let live = json!({"rounds":{"root":1},"proposer":{"state":"pending","target":"root"}});
+        let (plan, pending, _) = plan_for(&live, &governance, &voi, 0);
+        assert_eq!((pending.as_deref(), plan.stopped), (Some("root"), None));
     }
 
     #[test]
