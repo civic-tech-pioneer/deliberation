@@ -61,6 +61,9 @@ Start the logic, the WIT world and the page when the first story needs them, not
   copied C1 aggregate and UI contracts, nightly rustfmt, clippy with watane's lint set and
   `-D warnings`, `cargo deny` when installed, `watane-dev doctor` and `test`, both cross-mod and
   live C4 contract scripts, and the page's typecheck, tests and build with an unchanged `ui/`.
+- **The live preview:** `python3 scripts/preview.py` (with the sibling checkouts above) registers the
+  agent mock once for this mod and once for `attitudes`, starts `watane-dev serve` and prints the page
+  URL; `python3 scripts/preview.py --stop` stops it. The live C4 check starts it the same way.
 - **Lints live in `.cargo/config.toml`**, because watane-dev refuses a `[lints]` table in
   `logic/Cargo.toml`. Never silence one with `#[allow]` without a reason (`#[expect(..., reason = "...")]`).
 - **Nothing of the mod runs natively:** no build script, procedural macro, `logic/.cargo/` or toolchain
