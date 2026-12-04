@@ -28,9 +28,9 @@ it('S331-4 ac1 F-SHW-5 the kit worklist is always visible, before the claims, wi
   expect(aside?.querySelector('h2')?.textContent).toBe('Worklist');
   expect(host.querySelector('.map-worklist')?.textContent).toContain('Nothing to do here.');
   const board = host.querySelector('.map-board')!;
-  expect(board.firstElementChild?.classList.contains('map-worklist')).toBe(true);
+  expect(board.firstElementChild?.firstElementChild?.classList.contains('map-worklist')).toBe(true);
   expect(board.querySelector('.map-grid')).not.toBeNull();
-  expect(mapCss).toMatch(/@media \(min-width: 1000px\)[\s\S]*\.map-board > \.map-worklist \{ grid-column: 2; position: sticky/);
+  expect(mapCss).toMatch(/@media \(min-width: 1000px\)[\s\S]*\.map-board > \.map-side \{ grid-column: 2; position: sticky/);
 });
 
 it('S331-4 ac2 F-WLS-1 crux, stance and draft items read as what the reader still has to do', async () => {

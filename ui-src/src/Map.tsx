@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import { createStore, reconcile } from 'solid-js/store';
 import { AuthorVoice, LensSwitch, VoiceMark, Worklist, type AttitudeRow, type Lens, type WorkItem as KitItem } from './kit';
 import { readableError } from './readableError';
+import Explore, { asExploration, type Exploration, type Steer } from './Explore';
 import './Map.css';
 
 type Result<T> = { ok: T } | { err: string };
@@ -12,6 +13,7 @@ type Node = { id: string; text: string; kind: string; polarity: Polarity | null;
 type MapView = { question: string; nodes: Node[] };
 type Root = { root: string; 'per-mille': number; semantics: string; settled: boolean; 'judge-disagrees': boolean };
 type Crux = { node: string; voi: number; sway: number };
+type Sway = { node: string; root: string; voi: number; 'if-true': number; 'if-false': number };
 type WorkItem = { kind: string; node: string; priority: number; detail: string };
 type Entry = { author: string; voice: string; kind: string; 'per-mille': number; basis: string; state: string; provenance: string };
 type Argument = { edge: string; source: string; polarity: Polarity; weight: number };
@@ -110,6 +112,9 @@ export default function Map(props: { space: string; question: string; state?: st
   const [stanceNode, setStanceNode] = createSignal('');
   const [stanceValue, setStanceValue] = createSignal(500);
   const [stanceBasis, setStanceBasis] = createSignal<'opinion' | 'assessment'>('opinion');
+  const [sways, setSways] = createSignal<Record<string, Sway>>({});
+  const [exploration, setExploration] = createSignal<Exploration | null>(null);
+  const [swayShown, setSwayShown] = createSignal('');
   const [taken, setTaken] = createSignal<WorkItem | null>(null);
   const [takenValue, setTakenValue] = createSignal(500);
   const [takenDrafted, setTakenDrafted] = createSignal('');
@@ -134,6 +139,14 @@ export default function Map(props: { space: string; question: string; state?: st
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
       if (moved.length) { setMovers(moved); clearTimeout(moverTimer); moverTimer = setTimeout(() => setMovers([]), 4000); }
+      // S331: sway on every node and the exploration plan; a backend without them leaves the map as it was.
+      const [swayRows, plan] = await Promise.all([
+        api<Sway[]>('sways', args).catch(() => [] as Sway[]),
+        api<unknown>('exploration', { space: props.space, question: props.question }).catch(() => null),
+      ]);
+      if (current !== request) return;
+      setSways(Object.fromEntries((Array.isArray(swayRows) ? swayRows : []).map(row => [row.node, row])));
+      setExploration(asExploration(plan));
       const details = await Promise.all(map.nodes.map(async node => {
         try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
         catch { return null; }
@@ -198,15 +211,33 @@ export default function Map(props: { space: string; question: string; state?: st
     await write('stance', { node: item.node, 'per-mille': takenValue(), basis: stanceBasis(), mode: 'draft' });
     if (!error()) setTakenDrafted(item.node);
   };
+  const steer = async (node: string, mode: Steer) => {
+    setBusy(true);
+    try { await api('steer', { space: props.space, question: props.question, node, mode }); await refresh(); setError(''); }
+    catch (reason) { setError(readableError(reason)); }
+    finally { setBusy(false); }
+  };
+  /** A node's sway on hover or focus (F-SHW-D4): the answer if it is true and if it is false, and the direction in words. */
+  const swayHandlers = (id: string) => ({
+    onMouseEnter: (event: MouseEvent) => { event.stopPropagation(); setSwayShown(id); },
+    onMouseLeave: (event: MouseEvent) => { event.stopPropagation(); setSwayShown(current => current === id ? '' : current); },
+    onFocusIn: (event: FocusEvent) => { event.stopPropagation(); setSwayShown(id); },
+    onFocusOut: (event: FocusEvent) => { event.stopPropagation(); setSwayShown(current => current === id ? '' : current); },
+  });
+  const renderSway = (id: string) => <Show when={swayShown() === id && sways()[id]}>{row => {
+    const up = () => row()['if-true'] > row()['if-false'];
+    const flat = () => row()['if-true'] === row()['if-false'];
+    return <p class="map-sway" role="note"><span aria-hidden="true">{flat() ? '→' : up() ? '↑' : '↓'}</span> Sway on {present(row().root)}: if true {percent(row()['if-true'])} · if false {percent(row()['if-false'])} · {flat() ? 'it does not move the answer' : up() ? 'true raises the answer' : 'true lowers the answer'}</p>;
+  }}</Show>;
   const weight = (edge: Node) => summaries()[edge.target ?? '']?.arguments.find(argument => argument.edge === edge.id)?.weight ?? (edge.credence * nodes.find(node => node.id === edge.source)!.credence / 1_000_000);
   const argumentsFor = (id: string, polarity: Polarity) => liveNodes().filter(node => node.kind === 'edge' && node.target === id && node.polarity === polarity).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id));
   /** "2 for, 1 against" above a target's two lists (#29); nothing when it has no arguments. */
   const renderCount = (id: string) => <p class="map-argument-count">{argumentsFor(id, 'support').length} for, {argumentsFor(id, 'attack').length} against</p>;
   const renderRaisers = (id: string) => <div class="map-raisers"><For each={raisers(id)}>{entry => <span><VoiceMark voice={entry.voice} /> Raised by {judgeLabel(entry, props.space)}</span>}</For></div>;
-  const renderEdges = (id: string, polarity: Polarity, seen: Set<string>): JSX.Element => <Show when={argumentsFor(id, polarity).length}><div class={`map-argument-side map-${polarity}`}><h5>{polarity === 'support' ? 'For' : 'Against'}</h5><For each={argumentsFor(id, polarity)}>{edge => <article class={`map-edge-card map-${polarity} ${movers().includes(edge.id) ? 'map-mover' : ''}`}>
+  const renderEdges = (id: string, polarity: Polarity, seen: Set<string>): JSX.Element => <Show when={argumentsFor(id, polarity).length}><div class={`map-argument-side map-${polarity}`}><h5>{polarity === 'support' ? 'For' : 'Against'}</h5><For each={argumentsFor(id, polarity)}>{edge => <article class={`map-edge-card map-${polarity} ${movers().includes(edge.id) ? 'map-mover' : ''}`} {...swayHandlers(edge.id)}>
     <small>{polarity === 'support' ? 'For' : 'Against'} · Weight {weight(edge).toFixed(2)}</small>
     <div class="map-connector"><span>{presentPart(edge.source ?? '')}</span><strong>{polarity === 'attack' ? 'argues against' : 'supports'}</strong><span>{presentPart(edge.target ?? '')}</span></div>
-    {renderRaisers(edge.id)}<Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show>
+    {renderRaisers(edge.id)}{renderSway(edge.id)}<Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show>
     <div class="map-credence-track" role="meter" aria-label={`${present(edge.id)} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div>
     <strong>{percent(edge.credence)}</strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
     <Show when={!seen.has(edge.id) && (argumentsFor(edge.id, 'support').length > 0 || argumentsFor(edge.id, 'attack').length > 0)}><div class="map-replies">{renderCount(edge.id)}{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
@@ -222,7 +253,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><For each={roots()}>{root => <article><strong>{present(root.root)}</strong><span class="map-answer-value">{percent(root['per-mille'])}</span><small>{root.settled ? 'Settled' : 'Still changing'} · {root.semantics}</small><Show when={root['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</For></section>
-    <div class="map-board"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
+    <div class="map-board"><div class="map-side"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
         <Show when={item().kind === 'confirm'} fallback={<>
@@ -232,9 +263,10 @@ export default function Map(props: { space: string; question: string; state?: st
           <Show when={takenDrafted() === item().node}><p role="status">Your stance is a draft. It counts after you confirm it. <a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></p></Show>
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
-    <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={`map-node-card ${movers().includes(node.id) ? 'map-mover' : ''}`}>
+      <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show></div>
+    <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={`map-node-card ${movers().includes(node.id) ? 'map-mover' : ''}`} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></div>
-      {renderRaisers(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
+      {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
       <strong>{percent(node.credence)}</strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
       <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderCount(node.id)}{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>

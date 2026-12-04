@@ -59,6 +59,7 @@
 
 /* S331: the worklist beside the map (above it at phone width), always in view (F-SHW-5). */
 .map-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.map-side { display: grid; gap: 1rem; min-width: 0; }
 .map-worklist { display: grid; gap: .75rem; }
 .map-worklist .kit-worklist { margin: 0; }
 .map-empty { margin: 0; color: var(--kit-muted); }
@@ -68,5 +69,20 @@
 @media (min-width: 1000px) {
   .map-board { grid-template-columns: minmax(0, 1fr) 22rem; }
   .map-board > .map-grid { grid-column: 1; grid-row: 1 / span 4; }
-  .map-board > .map-worklist { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .map-board > .map-side { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
 }
+
+/* S331: sway on hover or focus (F-SHW-D4) and the exploration panel (F-SHW-D5, F-EXP-7). */
+.map-sway { margin: .4rem 0; padding: .4rem .6rem; border-radius: .4rem; background: var(--kit-paper); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.map-sway span { font-weight: 700; }
+.map-explore { padding: 1rem; border: 1px solid var(--kit-border); border-radius: var(--kit-r); background: var(--kit-surface); }
+.map-explore h3 { margin-top: 0; }
+.map-explore h4 { margin: .8rem 0 .3rem; font-size: .9rem; }
+.map-now { font-weight: 600; overflow-wrap: anywhere; }
+.map-budget { color: var(--kit-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.map-queue { margin: 0; padding-left: 1.2rem; }
+.live-map .map-queue li { display: grid; gap: .2rem; margin-block: .6rem; }
+.map-queue small { color: var(--kit-muted); font-variant-numeric: tabular-nums; }
+.map-queue-next > span:first-child, .map-queue-now > span:first-child { font-weight: 600; }
+.map-steer { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; border: 0; }
+.map-steer label { display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; font-size: .85rem; }
