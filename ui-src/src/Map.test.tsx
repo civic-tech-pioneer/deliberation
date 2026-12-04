@@ -102,6 +102,7 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   expect(links[0].textContent).toBe('Drop this draft in Attitudes');
   expect(links[0].href).toContain('space=demo#drafts');
   expect(links[1].textContent).toBe('Clear this stance in Attitudes');
+  // F-PAG-5: the confirmed stance clears through a direct Attitudes target.
   expect(links[1].href).toContain('subject=local%2Fdeliberation%23deliberation.claim%3A42');
   expect(links[1].href).toContain('kind=local%2Fdeliberation%23deliberation.stance');
   expect(links[1].href).not.toContain('#drafts');
