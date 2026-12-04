@@ -1,6 +1,7 @@
 //! Transcript parsing and provenance for import (TECHNICAL 4–5).
 use crate::exports::mods::deliberation::api::{
-    SpeakerMapping, TranscriptLine, TranscriptRecord, TranscriptRejection, UtteranceRecord,
+    SpeakerMapping, TranscriptLine, TranscriptNode, TranscriptRecord, TranscriptRejection,
+    UtteranceRecord,
 };
 use crate::mods::agent::sessions;
 use crate::watane::host::state;
@@ -135,8 +136,14 @@ fn agent_items(
     let session = if let Some(session) = data["sessions"][id].as_str() {
         session.to_string()
     } else {
-        let session = sessions::start(&format!("extractor:{id}:v1"), "extractor", "{}", &input)
-            .map_err(|cause| format!("extractor_unavailable:{cause:?}"))?;
+        let attempt = data["attempts"][id].as_u64().unwrap_or(0);
+        let session = sessions::start(
+            &format!("extractor:{id}:v1:{attempt}"),
+            "extractor",
+            "{}",
+            &input,
+        )
+        .map_err(|cause| format!("extractor_unavailable:{cause:?}"))?;
         data["sessions"][id] = json!(session);
         save(data)?;
         session
@@ -145,6 +152,7 @@ fn agent_items(
         .map_err(|cause| format!("extractor_unavailable:{cause:?}"))?;
     let mut answer = None;
     let mut complete = false;
+    let mut failed = None;
     for raw in page.entries {
         let entry: Value = serde_json::from_str(&raw).map_err(|_| "invalid_extractor_response")?;
         if entry["kind"] == "message" && entry["body"]["role"] == "agent" {
@@ -163,12 +171,27 @@ fn agent_items(
                 .map_err(|_| "invalid_extractor_response")?,
             );
         }
-        if entry["kind"] == "turn"
-            && entry["body"]["state"] == "idle"
-            && entry["body"]["stop"]["kind"] == "completed"
-        {
-            complete = true;
+        if entry["kind"] == "turn" && entry["body"]["state"] == "idle" {
+            if entry["body"]["stop"]["kind"] == "completed" {
+                complete = true;
+            } else {
+                failed = Some(
+                    entry["body"]["stop"]["error"]
+                        .as_str()
+                        .unwrap_or("session_failed")
+                        .to_string(),
+                );
+            }
         }
+    }
+    if let Some(cause) = failed {
+        data["sessions"]
+            .as_object_mut()
+            .map(|sessions| sessions.remove(id));
+        let next = data["attempts"][id].as_u64().unwrap_or(0).saturating_add(1);
+        data["attempts"][id] = json!(next);
+        save(data)?;
+        return Err(format!("extractor_failed:{cause}"));
     }
     if !complete {
         return Err("extractor_pending".into());
@@ -231,6 +254,26 @@ pub(crate) fn import(
     let id = crate::identity::digest(canonical.as_bytes());
     let mut data = load()?;
     if !data["spaces"][space][question][&id].is_null() {
+        let row = &data["spaces"][space][question][&id];
+        if row["quotes"] != quotes {
+            if row["quotes"] == true && !quotes {
+                let row = &mut data["spaces"][space][question][&id];
+                if let Some(lines) = row["lines"].as_array_mut() {
+                    for line in lines {
+                        line["text"] = Value::Null;
+                    }
+                }
+                row["quotes"] = json!(false);
+                save(&data)?;
+            }
+            return Err("transcript_quote_consent_changed".into());
+        }
+        if row["mapping"] != json!(mapping) {
+            return Err("transcript_mapping_changed".into());
+        }
+        if row["agent"] != agent {
+            return Err("transcript_agent_consent_changed".into());
+        }
         return decode(&data["spaces"][space][question][&id]);
     }
     let extracted = if agent {
@@ -266,10 +309,9 @@ pub(crate) fn import(
             let disagreement = trimmed
                 .strip_prefix("I disagree that ")
                 .or_else(|| trimmed.strip_prefix("I disagree with "));
-            let parts = trimmed.split_once(" because ");
-            let claim_text = disagreement
-                .unwrap_or_else(|| parts.map_or(trimmed, |(claim, _)| claim))
-                .trim();
+            let content = disagreement.unwrap_or(trimmed);
+            let parts = content.split_once(" because ");
+            let claim_text = parts.map_or(content, |(claim, _)| claim).trim();
             if claim_text.is_empty() {
                 result.rejected.push(TranscriptRejection {
                     turn,
@@ -286,8 +328,16 @@ pub(crate) fn import(
             if !claims.iter().any(|text| text == claim_text) {
                 claims.push(claim_text.to_string());
             }
-            if disagreement.is_some() && mapping[speaker.as_str()] == "self" {
-                pending_stances.insert((speaker.clone(), claim.clone()), (turn, 0, source.clone()));
+            if disagreement.is_some() {
+                if mapping[speaker.as_str()] == "self" {
+                    pending_stances
+                        .insert((speaker.clone(), claim.clone()), (turn, 0, source.clone()));
+                } else {
+                    result.rejected.push(TranscriptRejection {
+                        turn,
+                        reason: "unmapped speaker cannot give a stance".into(),
+                    });
+                }
             }
             if let Some((_, reason)) = parts {
                 if reason.trim().is_empty() {
@@ -388,6 +438,7 @@ pub(crate) fn import(
                     reason: "agent item has invalid reason".into(),
                 });
             } else {
+                let reason = reason.trim();
                 let supporting = writes::raise_claim_with_source(
                     space, question, reason, None, None, mode, &source,
                 )?;
@@ -404,6 +455,9 @@ pub(crate) fn import(
                     if !row.nodes.contains(&node) {
                         row.nodes.push(node);
                     }
+                }
+                if !row.claims.iter().any(|text| text == reason) {
+                    row.claims.push(reason.to_string());
                 }
             }
         }
@@ -432,7 +486,7 @@ pub(crate) fn import(
     for ((_, claim), (_, value, source)) in pending_stances {
         writes::stance_with_source(space, &claim, value, WriteMode::Draft, &source)?;
     }
-    data["spaces"][space][question][&id] = json!({"id": id, "lines": result.lines.iter().map(|line| json!({"turn":line.turn,"speaker":line.speaker,"text":line.text,"claims":line.claims,"nodes":line.nodes})).collect::<Vec<_>>(), "rejected": result.rejected.iter().map(|row| json!({"turn":row.turn,"reason":row.reason})).collect::<Vec<_>>()});
+    data["spaces"][space][question][&id] = json!({"id": id, "mapping": mapping, "quotes": quotes, "agent": agent, "lines": result.lines.iter().map(|line| json!({"turn":line.turn,"speaker":line.speaker,"text":line.text,"claims":line.claims,"nodes":line.nodes})).collect::<Vec<_>>(), "rejected": result.rejected.iter().map(|row| json!({"turn":row.turn,"reason":row.reason})).collect::<Vec<_>>()});
     save(&data)?;
     Ok(result)
 }
@@ -449,6 +503,37 @@ pub(crate) fn transcripts(space: &str, question: &str) -> Result<Vec<TranscriptR
         .as_object()
         .map(|rows| rows.values().map(decode).collect())
         .unwrap_or(Ok(Vec::new()))
+}
+
+pub(crate) fn nodes(space: &str, question: &str) -> Result<Vec<TranscriptNode>, String> {
+    let ids = transcripts(space, question)?
+        .into_iter()
+        .flat_map(|record| record.lines.into_iter().flat_map(|line| line.nodes))
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut nodes = open::snapshot(space)?
+        .subjects
+        .into_iter()
+        .filter(|row| ids.contains(&row.public_id))
+        .map(|row| TranscriptNode {
+            id: row.public_id,
+            text: row.title,
+            kind: row.kind,
+        })
+        .collect::<Vec<_>>();
+    nodes.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(nodes)
+}
+
+pub(crate) fn contains(space: &str, node: &str) -> Result<bool, String> {
+    for question in open::snapshot(space)?.questions {
+        if nodes(space, &question.question_id)?
+            .iter()
+            .any(|row| row.id == node)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 pub(crate) fn utterances(space: &str, node: &str) -> Result<Vec<UtteranceRecord>, String> {
     let mut out = Vec::new();

@@ -44,7 +44,18 @@ test('regress_S343_extractor_raise_is_not_retractable_as_page_raise', async () =
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('.map-detail')?.textContent).toContain('Extractor (said by Eve, turn 12)');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Retract page raise');
+});
+test('regress_S343_mapped_draft_reads_as_the_participant', async () => {
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [root] };
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:pool:caller:page;operation:transcript:abc;turn:12;speaker:Alice' }], arguments: [] };
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Raised by you (pending confirmation)'));
 });
 test('s343_ac2_detail_shows_utterances_and_quote_only_when_stored', async () => {
   // F-TRN-5: detail reads provenance from C4; only consented records have quotes.

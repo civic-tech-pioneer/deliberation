@@ -20,6 +20,7 @@ type WorkItem = { kind: string; node: string; priority: number; detail: string }
 type Entry = { author: string; voice: string; kind: string; 'per-mille': number; basis: string; state: string; provenance: string };
 type Argument = { edge: string; source: string; polarity: Polarity; weight: number };
 type Detail = { id: string; base: number; credence: number; settled: boolean; semantics: string; entries: Entry[]; arguments: Argument[] };
+type TranscriptNode = { id: string; text: string; kind: string };
 const api = async <T,>(name: string, args: object): Promise<T> => {
   const result = await (window.watane as Watane).call(`api.${name}`, args);
   if ('err' in result) throw new Error(result.err);
@@ -34,7 +35,12 @@ const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (entry.kind.endsWith('deliberation.raise')) {
-    if (source.includes(';operation:transcript:')) return 'Extractor';
+    if (source.includes(';operation:transcript:')) {
+      if (entry.state === 'draft') return 'you (pending confirmation)';
+      const speaker = source.match(/;speaker:([^;]+)/)?.[1]?.replaceAll('%3B', ';') ?? 'unknown speaker';
+      const turn = source.match(/;turn:(\d+)/)?.[1] ?? '?';
+      return `Extractor (said by ${speaker}, turn ${turn})`;
+    }
     if (source === 'recorded') return 'proposer (recorded demo)';
     const caller = source.match(/^caller:([^;]+);/)?.[1];
     if (entry.voice === 'self') return 'you';
@@ -112,6 +118,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [arrived, setArrived] = createSignal<Record<string, true>>({});
   const [detail, setDetail] = createSignal<Detail | null>(null);
   const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
+  const [transcriptNodes, setTranscriptNodes] = createSignal<TranscriptNode[]>([]);
   const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
   const [utterances, setUtterances] = createSignal<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>([]);
   const [error, setError] = createSignal('');
@@ -175,7 +182,12 @@ export default function Map(props: { space: string; question: string; state?: st
       if (current !== request) return;
       setSways(Object.fromEntries((Array.isArray(swayRows) ? swayRows : []).map(row => [row.node, row])));
       setExploration(asExploration(plan));
-      try { setTranscripts(await api<TranscriptRecord[]>('transcripts', { space: props.space, question: props.question })); } catch { setTranscripts([]); }
+      const [transcriptRows, importedNodes] = await Promise.all([
+        api<TranscriptRecord[]>('transcripts', { space: props.space, question: props.question }).catch(() => []),
+        api<TranscriptNode[]>('transcript-nodes', { space: props.space, question: props.question }).catch(() => []),
+      ]);
+      if (current !== request) return;
+      setTranscripts(transcriptRows); setTranscriptNodes(importedNodes);
       const details = await Promise.all(map.nodes.map(async node => {
         try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
         catch { return null; }
@@ -185,7 +197,14 @@ export default function Map(props: { space: string; question: string; state?: st
     } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   const inspect = async (id: string) => {
-    try { setDetail(await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() })); setAttitudeTarget(await api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null)); setUtterances(await api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => [])); setError(''); }
+    try {
+      const [nextDetail, target, lines] = await Promise.all([
+        api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() }),
+        api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null),
+        api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => []),
+      ]);
+      setDetail(nextDetail); setAttitudeTarget(target); setUtterances(lines); setError('');
+    }
     catch (reason) { setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
@@ -197,7 +216,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const present = (id: string, seen = new Set<string>()): string => {
     if (seen.has(id)) return 'Unknown argument';
     const node = nodes.find(row => row.id === id);
-    if (!node) return 'Unknown claim';
+    if (!node) return transcriptNodes().find(row => row.id === id)?.text ?? 'Unknown claim';
     if (node.kind !== 'edge') return node.text;
     const relation = node.polarity === 'attack' ? 'argues against' : 'supports';
     const path = new Set([...seen, id]);
@@ -223,6 +242,8 @@ export default function Map(props: { space: string; question: string; state?: st
     };
     return rows.filter(node => sourceExists(node));
   };
+  const linkableNodes = () => [...liveNodes(), ...transcriptNodes().filter(row => !nodes.some(node => node.id === row.id))];
+  const linkableLabel = (id: string) => `${present(id)}${nodes.some(node => node.id === id) ? '' : ' (from transcript)'}`;
   /** The worklist's needs in words (F-WLS-1); each item is taken in place (F-SHW-5). */
   const needLabel = (kind: string) => kind === 'crux' ? 'Crux without your stance' : kind === 'stance' ? 'Needs a stance' : kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression';
   const openWork = () => workItems().filter(item => liveNodes().some(node => node.id === item.node));
@@ -297,7 +318,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} selected={detail()?.id} onOpen={id => void inspect(id)} onImport={async (text, speakers, quotes, agent) => { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); await refresh(); }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onOpen={id => void inspect(id)} onImport={async (text, speakers, quotes, agent) => { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); await refresh(); }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
@@ -312,15 +333,15 @@ export default function Map(props: { space: string; question: string; state?: st
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
         <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
-        <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false, attitudeTarget())}>Clear this stance in Attitudes</a></Show>
+        <Show when={canOpen(entry)}><a href={attitudesUrl(props.space, false, attitudeTarget())}>{attitudeTarget() ? 'Clear this stance in Attitudes' : 'Open Attitudes'}</a></Show>
       </> : undefined }))} /></div>
       <Show when={utterances().length}><h4>From the transcript</h4><ul><For each={utterances()}>{line => <li>Transcript {line.transcript.slice(0, 12)}, turn {line.turn}, {line.speaker}<Show when={line.quote}>: “{line.quote}”</Show></li>}</For></ul></Show>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' })}>Draft stance</button>
-      <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
+      <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'agent:local/deliberation' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:') && !entrySource(entry, props.space).includes(';operation:transcript:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract page raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul>
       <Proposals node={value().id} load={node => api<ProposalRecord[]>('proposals', { space: props.space, question: props.question, node })} present={present} onOpen={id => void inspect(id)} /></section>}</Show>
-    <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) return; void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={liveNodes()}>{node => <option value={node.id}>{present(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={liveNodes()}>{node => <option value={node.id}>{present(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={liveNodes()}>{node => <option value={node.id}>{present(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise edge</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' }); }}><h4>Give a stance</h4><p>Stances from this page are drafts awaiting confirmation on the attitudes page.</p><Show when={drafted()}><p role="status">Your stance is pending confirmation. The answer and cruxes update after you confirm it.</p></Show><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => setStanceNode(event.currentTarget.value)}><option value="">Choose a node</option><For each={liveNodes()}>{node => <option value={node.id}>{present(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">Draft stance</button></form></section>
+    <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) return; void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>
+    <form onSubmit={event => { event.preventDefault(); if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise edge</button></form>
+    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' }); }}><h4>Give a stance</h4><p>Stances from this page are drafts awaiting confirmation on the attitudes page.</p><Show when={drafted()}><p role="status">Your stance is pending confirmation. The answer and cruxes update after you confirm it.</p></Show><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => setStanceNode(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">Draft stance</button></form></section>
   </section>;
 }
