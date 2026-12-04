@@ -428,7 +428,11 @@ it claims (F-APP-5).
   ("Proposer 2"), for or against, its text, the outcome in words (added,
   duplicate of, replaced, merged into, refined, added on the other side,
   undercuts, dropped), a link to the node it made or names, and the note.
-  The list loads when the node opens.
+  The list loads when the node opens. **Known limit S336.2** (accepted risk,
+  review S336 r1): a response is kept when its node is the open one, so
+  opening A, then B, then A again quickly can show the first A response if it
+  arrives after the second; it needs rapid repeated navigation and an
+  out-of-order reply, and opening the node again corrects it.
 - **What moved** (S331, F-SHW-D1, F-SHW-2). A node that arrives after the
   first read lands with a short motion and a "New" mark; a node whose
   credence moved by 10 points or more keeps a "Moved" mark with the change
