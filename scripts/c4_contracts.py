@@ -412,6 +412,35 @@ def main():
         assert any(x['kind'] == 'edge' and x['source'] == texts['Night lights disturb nesting birds']['id']
                    and x['polarity'] == 'attack' for x in sorted_map['nodes']), sorted_map
         assert require_one(rows, lambda r: r['outcome'] == 'drop', 'dropped row')['node'] is None
+        # F-DEL-4: stop lets the round in flight finish, then nothing more is added.
+        stop_q = 'Should the park close at dusk?'
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': proposer_round(stop_q, stop_q),
+            'answer': answer({'proposals': [{'text': 'Dusk closing saves staff hours', 'polarity': 'support'}]}),
+            'failed': False,
+        })
+        stop_question = page(port, 'deliberation', 'api.open', {**sorted_args, 'question': stop_q})
+        stop_node = {'space': sorted_space, 'question': stop_question}
+        page(port, 'deliberation', 'api.govern', {**stop_node, 'budget': {'claims': 60, 'rounds': 5},
+                                                 'roles': ['proposer', 'proposer-2', 'sorter'], 'judges': [], 'muted': None})
+        for _ in range(20):
+            if page(port, 'deliberation', 'api.exploration', stop_node)['now']:
+                break
+            time.sleep(0.25)
+        page(port, 'deliberation', 'api.stop', stop_node)
+        stop_root = require_one(page(port, 'deliberation', 'api.list', {'space': sorted_space}), lambda x: x['id'] == stop_question, 'stop question')['roots'][0]
+        for _ in range(20):
+            stop_rows = page(port, 'deliberation', 'api.proposals', {**stop_node, 'node': stop_root})
+            if stop_rows:
+                break
+            time.sleep(1)
+        # proposer-2 and the sorter have no script: after stop they are skipped, not retried.
+        assert [(r['proposer'], r['outcome']) for r in stop_rows] == [('proposer', 'add')], stop_rows
+        stopped_map = page(port, 'deliberation', 'api.map', {**stop_node, 'lens': lens})
+        time.sleep(3)
+        assert page(port, 'deliberation', 'api.map', {**stop_node, 'lens': lens}) == stopped_map
+        stop_plan = page(port, 'deliberation', 'api.exploration', stop_node)
+        assert stop_plan['stopped'] == 'creator' and stop_plan['now'] is None and stop_plan['rounds-used'] == 1, stop_plan
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:
