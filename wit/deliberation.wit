@@ -37,6 +37,8 @@ interface api {
   claim-id: func(text: string) -> string;
   demo-item: func(space: string, node: string) -> result<string, string>;
   run-demo: func(space: string) -> result<string, string>;
+  record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
+  sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.

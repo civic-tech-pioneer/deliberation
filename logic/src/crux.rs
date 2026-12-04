@@ -11,6 +11,17 @@ pub struct Crux {
     pub sway: f64,
 }
 
+/// One node's value of information and the largest-contributing root's value
+/// with the node pinned true and false (TECHNICAL 3, F-SHW-D4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ranked {
+    pub node: String,
+    pub voi: f64,
+    pub root: String,
+    pub if_true: f64,
+    pub if_false: f64,
+}
+
 /// Solve with a node fixed exactly at false or true on every Jacobi pass.
 fn pinned(
     bases: &BTreeMap<String, f64>,
@@ -81,18 +92,18 @@ fn pinned(
 }
 
 /// Rank every node by total root VoI; equal scores use node ID order.
-pub fn top_three(
+pub fn rank(
     bases: &BTreeMap<String, f64>,
     arguments: &[Argument],
     roots: &[String],
-) -> Vec<Crux> {
+) -> Vec<Ranked> {
     let current: BTreeMap<String, Credence> = solve(bases, arguments);
     let mut ranked = Vec::new();
     for (node, credence) in &current {
         let false_map = pinned(bases, arguments, node, 0.0);
         let true_map = pinned(bases, arguments, node, 1.0);
         let mut voi = 0.0;
-        let mut chosen = (f64::NEG_INFINITY, String::new(), 0.0);
+        let mut chosen = (f64::NEG_INFINITY, String::new(), 0.0, 0.0);
         for root in roots {
             let (Some(original), Some(&false_value), Some(&true_value)) =
                 (current.get(root), false_map.get(root), true_map.get(root))
@@ -104,23 +115,84 @@ pub fn top_three(
                     + (1.0 - credence.value) * (false_value - original.value).abs());
             voi += contribution;
             if contribution > chosen.0 || (contribution == chosen.0 && root < &chosen.1) {
-                chosen = (contribution, root.clone(), true_value - false_value);
+                chosen = (contribution, root.clone(), true_value, false_value);
             }
         }
-        ranked.push(Crux {
+        ranked.push(Ranked {
             node: node.clone(),
             voi,
-            sway: chosen.2,
+            root: chosen.1,
+            if_true: chosen.2,
+            if_false: chosen.3,
         });
     }
     ranked.sort_by(|a, b| b.voi.total_cmp(&a.voi).then_with(|| a.node.cmp(&b.node)));
-    ranked.truncate(3);
     ranked
+}
+
+/// The three highest-VoI nodes of [`rank`], with the sway of each.
+pub fn top_three(
+    bases: &BTreeMap<String, f64>,
+    arguments: &[Argument],
+    roots: &[String],
+) -> Vec<Crux> {
+    rank(bases, arguments, roots)
+        .into_iter()
+        .take(3)
+        .map(|r| Crux {
+            node: r.node,
+            voi: r.voi,
+            sway: r.if_true - r.if_false,
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f_shw_d4_ac1_rank_gives_every_node_and_top_three_is_its_prefix() {
+        let bases = BTreeMap::from([
+            ("root".into(), 0.5),
+            ("a".into(), 0.5),
+            ("a-link".into(), 0.5),
+            ("b".into(), 0.5),
+            ("b-link".into(), 0.5),
+            ("c".into(), 0.5),
+        ]);
+        let args = vec![
+            Argument {
+                id: "a-link".into(),
+                source: "a".into(),
+                target: "root".into(),
+                supports: true,
+            },
+            Argument {
+                id: "b-link".into(),
+                source: "b".into(),
+                target: "root".into(),
+                supports: false,
+            },
+        ];
+        let roots = vec!["root".to_string()];
+        let all = rank(&bases, &args, &roots);
+        assert_eq!(all.len(), 6);
+        let a = all.iter().find(|r| r.node == "a").expect("a ranked");
+        assert_eq!(a.root, "root");
+        assert!(a.if_true > a.if_false);
+        let b = all.iter().find(|r| r.node == "b").expect("b ranked");
+        assert!(b.if_true < b.if_false);
+        let c = all.iter().find(|r| r.node == "c").expect("c ranked");
+        assert_eq!(c.voi, 0.0);
+        let top = top_three(&bases, &args, &roots);
+        for (crux, ranked) in top.iter().zip(&all) {
+            assert_eq!(crux.node, ranked.node);
+            assert_eq!(crux.voi, ranked.voi);
+            assert_eq!(crux.sway, ranked.if_true - ranked.if_false);
+        }
+        assert_eq!(top.len(), 3);
+    }
 
     #[test]
     fn ac1_cruxes() {
