@@ -45,7 +45,7 @@ test('ac2_no_rows_says_none_sorted_yet', async () => {
 test('ac2_error_is_shown_in_the_section', async () => {
   const host = mount(() => Promise.reject(new Error('boom')));
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
-  expect(host.querySelector('[role=alert]')!.textContent).toContain('boom');
+  expect(host.querySelector('[role=alert]')!.textContent).toContain('Boom');
 });
 
 test('ac1_opening_a_node_calls_proposals', async () => {
