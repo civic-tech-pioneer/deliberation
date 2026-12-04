@@ -954,6 +954,22 @@ mod tests {
     }
 
     #[test]
+    fn regress_s336_r1_f1_2_a_round_finishing_after_stop_starts_no_judge_work() {
+        // F-DEL-4: paused or stopped, only the round in flight finishes; the Jev judge neither
+        // starts, retries nor polls, so no new judge request or result follows.
+        let retryable = json!({"state": "failed", "attempts": 1});
+        let pending = json!({"state": "pending", "request": "r1", "attempts": 0});
+        for (row, exploring_step) in [
+            (Value::Null, Some(JudgeStep::Start)),
+            (retryable, Some(JudgeStep::Start)),
+            (pending, Some(JudgeStep::Poll)),
+        ] {
+            assert_eq!(judge_step(true, &row), exploring_step, "{row}");
+            assert_eq!(judge_step(false, &row), None, "{row}");
+        }
+    }
+
+    #[test]
     fn ac1_role_disabled_keeps_proposer_retryable() {
         // S303: a disabled role waits a minute without using an attempt.
         let (map, snapshot) = ctx_parts();
