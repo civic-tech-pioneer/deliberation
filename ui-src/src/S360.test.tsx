@@ -1,0 +1,63 @@
+/** S360 page behavior: outside judge impressions and "Show on map" (design/TECHNICAL.md sections 5-6). @vitest-environment jsdom */
+import { render } from 'solid-js/web';
+import { afterEach, expect, test, vi } from 'vitest';
+import Map from './Map';
+let dispose = () => {};
+afterEach(() => { dispose(); document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const node = (id: string, text: string) => ({ id, text, kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true });
+const record = { id: 'abc123', lines: [
+  { turn: 1, speaker: 'Eve', text: null, claims: ['A'], nodes: ['a'] },
+  { turn: 2, speaker: 'Bob', text: null, claims: ['B'], nodes: ['b'] }], rejected: [] };
+const install = (handler: (name: string, args: any) => any) => {
+  window.watane = { call: vi.fn(async (name: string, args: any) => ({ ok: handler(name, args) })), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Map space="pool" question="q1" />, host);
+  return host;
+};
+const impression = (suffix: string) => ({ author: 'self', voice: 'agent:local/agent', kind: 'local/deliberation#deliberation.impression', 'per-mille': 600, basis: 'assessment', state: 'stated', provenance: `local/deliberation:pool:caller:local/agent;operation:impression;judge:caller:local/agent;${suffix}` });
+const detailOf = async (entries: unknown[]) => {
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A')] };
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] };
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
+  (host.querySelector('.map-node-card button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  return host.querySelector('.map-detail')!.textContent ?? '';
+};
+test('ac1_f_jdg_3_outside_judge_reads_caller_participant_and_model', async () => {
+  const text = await detailOf([impression('participant:page;model:m1')]);
+  expect(text).toContain('judge (local/agent) for you'); // F-JDG-3
+  expect(text).toContain('m1'); // F-JDG-1 model
+  expect(text).not.toContain('outside my knowledge');
+});
+test('ac1_f_jdg_3_participant_name_and_outside_knowledge', async () => {
+  const text = await detailOf([impression('participant:alice;model:m1;outside-knowledge')]);
+  expect(text).toContain('judge (local/agent) for alice'); // F-JDG-3
+  expect(text).toContain('outside my knowledge (counts one half)'); // F-JDG-3
+});
+test('ac1_jev_labels_unchanged', async () => {
+  const text = await detailOf([{ ...impression(''), provenance: 'local/deliberation:pool:judge:jev;request:r1;participant:page' }]);
+  expect(text).toContain('judge (Jev) for you');
+  expect(text).toContain('Jev judged for a participant');
+});
+test('ac2_f_shw_d7_show_on_map_marks_cards_and_moves_or_clears', async () => {
+  const host = install(name => {
+    if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
+    if (name === 'api.transcripts') return [record];
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card')).toHaveLength(2));
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-transcript li button[aria-pressed]')).toHaveLength(2));
+  const [one, two] = Array.from(host.querySelectorAll('.map-transcript li button[aria-pressed]')) as HTMLButtonElement[];
+  const marked = () => Array.from(host.querySelectorAll('.map-node-card')).map(card => card.classList.contains('map-card-from-line'));
+  expect(marked()).toEqual([false, false]);
+  one.click();
+  expect(marked()).toEqual([true, false]); // F-SHW-D7
+  expect(host.querySelector('.map-card-from-line')!.textContent).toContain('raised by the chosen line'); // F-SHW-D7
+  two.click();
+  expect(marked()).toEqual([false, true]); // F-SHW-D7 moves
+  two.click();
+  expect(marked()).toEqual([false, false]); // F-SHW-D7 clears
+});
