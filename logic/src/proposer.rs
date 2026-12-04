@@ -26,20 +26,6 @@ fn scoped(kind: &str) -> String {
     format!("{}#{kind}", crate::CAPABILITY_IDENTITY)
 }
 
-fn role_for(space: &str, target: &str) -> Result<&'static str, String> {
-    let record = api::get(&open::physical(space, target)?)?.ok_or("target_missing")?;
-    if record.space != space {
-        return Err("target_wrong_space".into());
-    }
-    if record.kind == scoped("deliberation.claim") {
-        Ok(ROLE_CLAIM)
-    } else if record.kind == scoped("deliberation.edge") {
-        Ok(ROLE_EDGE)
-    } else {
-        Err("target_wrong_kind".into())
-    }
-}
-
 pub(crate) fn declare(profile: &str) -> Result<(), String> {
     open::declare()?;
     for (name, kind) in [
@@ -107,19 +93,53 @@ pub(crate) fn declare_demo_judge() -> Result<(), String> {
     )
 }
 
-pub(crate) fn start(
+/// Create one round item: a `deliberation.worklist` subject whose body is the turn's prompt.
+pub(crate) fn create_item(space: &str, title: &str, body: &str) -> Result<String, String> {
+    open::declare()?;
+    api::subject(space, &scoped("deliberation.worklist"), title, body, &[])
+}
+
+/// Ask `role` to take `item` in a tool-less C5 session (F-ROL-1).
+pub(crate) fn run(space: &str, role: &str, item: &str) -> Result<String, String> {
+    declare_rounds()?;
+    api::run_role(space, role, item, TTL_MS)
+}
+
+/// A role result counts only from the role that was asked, through a session (F-ROL-1).
+fn accepts_result(voice: &str, source: &str, role: &str) -> bool {
+    voice.contains(&format!("/{role}/")) && source.starts_with("session:")
+}
+
+/// Complete `role`'s session on `item`: its answer and the role-result provenance, or none
+/// while the session still runs.
+pub(crate) fn complete(
     space: &str,
-    question: &str,
-    target: &str,
-    profile: &str,
-) -> Result<String, String> {
-    let role = role_for(space, target)?;
-    declare(profile)?;
-    let session = api::run_role(space, role, &open::physical(space, target)?, TTL_MS)?;
-    let mut data = load()?;
-    data["rounds"][space][question][target] = json!({"role":role,"session":session});
-    save(&data)?;
-    Ok(session)
+    role: &str,
+    item: &str,
+) -> Result<Option<(Vec<u8>, String)>, String> {
+    let attitude_id = match api::complete_role(space, role, item) {
+        Ok(id) => id,
+        Err(cause) if cause == "session_incomplete" || cause == "session_unavailable" => {
+            return Ok(None);
+        }
+        Err(cause) => return Err(cause),
+    };
+    let current = api::current(
+        space,
+        &[scoped("deliberation.raise")],
+        Some(&[item.to_string()]),
+    )?;
+    let entry = current
+        .iter()
+        .find(|entry| entry.id == attitude_id)
+        .ok_or("role_result_missing")?;
+    if !accepts_result(&entry.voice, &entry.prov.source, role) {
+        return Err("role_result_invalid".into());
+    }
+    Ok(Some((
+        entry.value.clone(),
+        role_result_provenance(&attitude_id, &entry.prov.source),
+    )))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -184,59 +204,6 @@ pub(crate) fn recorded(
     Ok(Some(node))
 }
 
-/// Complete a session and add its checked proposal. Failures are retained for the worklist.
-pub(crate) fn finish(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
-    let mut data = load()?;
-    let row = &data["rounds"][space][question][target];
-    let role = row["role"].as_str().ok_or("round_missing")?.to_string();
-    let result = (|| {
-        let physical = open::physical(space, target)?;
-        let attitude_id = api::complete_role(space, &role, &physical)?;
-        let current = api::current(space, &[scoped("deliberation.raise")], Some(&[physical]))?;
-        let entry = current
-            .iter()
-            .find(|entry| entry.id == attitude_id)
-            .ok_or("role_result_missing")?;
-        if !entry.voice.contains("/proposer-") || !entry.prov.source.starts_with("session:") {
-            return Err("role_result_invalid".into());
-        }
-        let proposal = parse_proposal(&entry.value)?;
-        writes::raise_claim_with_role_result(
-            space,
-            question,
-            &proposal.text,
-            Some(target),
-            Some(proposal.polarity),
-            WriteMode::Own,
-            Some(&role_result_provenance(&attitude_id, &entry.prov.source)),
-        )
-    })();
-    if matches!(&result, Err(reason) if reason == "session_incomplete" || reason == "session_unavailable")
-    {
-        return Ok(None);
-    }
-    data["rounds"][space][question]
-        .as_object_mut()
-        .map(|rounds| rounds.remove(target));
-    match result {
-        Ok(node) => {
-            save(&data)?;
-            Ok(Some(node))
-        }
-        Err(reason) => {
-            data["failures"][space][question][target] = json!(reason);
-            save(&data)?;
-            Ok(None)
-        }
-    }
-}
-
-pub(crate) fn failure(space: &str, question: &str, target: &str) -> Result<Option<String>, String> {
-    Ok(load()?["failures"][space][question][target]
-        .as_str()
-        .map(str::to_string))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +217,15 @@ mod tests {
         assert_eq!(round_role("extractor"), None);
         let roles = ROUND_ROLES.map(|(_, role)| role);
         assert!(roles.iter().all(|role| role.contains("-round")));
+    }
+
+    #[test]
+    fn f_rol_1_a_result_counts_only_from_the_role_asked() {
+        // F-ROL-1: each role takes only its items; another role's answer is refused.
+        let voice = "agent:local/deliberation/sorter-round/sorter";
+        assert!(accepts_result(voice, "session:mock-1", "sorter-round"));
+        assert!(!accepts_result(voice, "session:mock-1", "proposer-round"));
+        assert!(!accepts_result(voice, "recorded", "sorter-round"));
     }
 
     #[test]

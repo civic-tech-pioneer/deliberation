@@ -1,10 +1,11 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
 use crate::exports::mods::deliberation::api::{
-    Bases, ExplorationRecord, Lens, Polarity, ProposalRecord, QueueItem, SteerMode, Voices,
+    Bases, ExplorationRecord, Lens, MapView, Polarity, ProposalRecord, QueueItem, SteerMode,
+    Voices, WriteMode,
 };
 use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
-use crate::{explore, identity, jobs, judge, open, proposer, read};
+use crate::{explore, identity, jobs, judge, open, proposer, read, round, writes};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -80,28 +81,10 @@ fn fail(row: &mut Value) -> Option<u64> {
     (next < MAX_ATTEMPTS).then(|| retry_delay(next.saturating_sub(1)))
 }
 
-fn proposer_failure(row: &mut Value, cause: &str) -> Option<u64> {
-    if cause == "role_disabled" {
-        let target = row["target"].clone();
-        *row = json!({"state":"failed", "attempts":attempts(row)});
-        if !target.is_null() {
-            row["target"] = target;
-        }
-        Some(60_000)
-    } else {
-        fail(row)
-    }
-}
-
 fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
     if let Some(items) = data["questions"][space][question]["issues"].as_array_mut() {
         items.retain(|item| item.as_str().is_none_or(|value| !value.starts_with(prefix)));
     }
-}
-
-fn proposer_issue(data: &mut Value, space: &str, question: &str, cause: &str) {
-    clear_issue(data, space, question, "proposer skipped:");
-    issue(data, space, question, format!("proposer skipped: {cause}"));
 }
 
 /// Rounds started per node. A question whose proposer ran before rounds were
@@ -151,6 +134,8 @@ fn record_root(qrow: &mut Value, root: &str) {
     let target = qrow["proposer"]["target"].as_str();
     if target.is_none_or(|node| node == root) {
         qrow["proposer"]["state"] = json!("done");
+        qrow["proposer"]["session"] = Value::Null;
+        qrow["round"] = Value::Null;
     }
 }
 
@@ -265,30 +250,6 @@ pub(crate) fn proposals(
     ))
 }
 
-fn apply_proposer_start(
-    data: &mut Value,
-    space: &str,
-    question: &str,
-    root: &str,
-    result: Result<String, String>,
-) -> Option<u64> {
-    let row = &mut data["questions"][space][question]["proposer"];
-    let prior = attempts(row);
-    row["target"] = json!(root);
-    match result {
-        Ok(session) => {
-            *row = json!({"state":"pending", "target":root, "session":session, "attempts":prior});
-            clear_issue(data, space, question, "proposer skipped:");
-            Some(1_000)
-        }
-        Err(cause) => {
-            let wait = proposer_failure(row, &cause);
-            proposer_issue(data, space, question, &cause);
-            wait
-        }
-    }
-}
-
 fn judge_issue(data: &mut Value, space: &str, question: &str, node: &str, cause: &str) {
     clear_issue(
         data,
@@ -390,6 +351,434 @@ fn judge_request(
     })
 }
 
+/// What a round needs to read about its question.
+struct RoundCtx<'a> {
+    space: &'a str,
+    question: &'a str,
+    title: &'a str,
+    map: &'a MapView,
+    snapshot: &'a open::Snapshot,
+    stopping: bool,
+}
+
+impl RoundCtx<'_> {
+    fn subject(&self, id: &str) -> Option<&open::SubjectEntry> {
+        self.snapshot
+            .subjects
+            .iter()
+            .find(|row| row.public_id == id)
+    }
+
+    /// What the round on `node` asks about (F-EXP-5).
+    fn target(&self, node: &str) -> Result<round::Target, String> {
+        let subject = self.subject(node).ok_or("node_missing")?;
+        if subject.kind != "deliberation.edge" {
+            return Ok(round::Target::Claim {
+                text: subject.title.clone(),
+            });
+        }
+        let end = |id: &Option<String>| {
+            id.as_deref()
+                .and_then(|id| self.subject(id))
+                .map(|s| s.title.clone())
+                .ok_or_else(|| "edge_end_missing".to_string())
+        };
+        Ok(round::Target::Edge {
+            polarity: subject.polarity.clone().ok_or("invalid_edge_polarity")?,
+            source: end(&subject.source)?,
+            target: end(&subject.target)?,
+        })
+    }
+
+    /// The question's map as the sorter sees it.
+    fn candidates(&self) -> Vec<round::Candidate> {
+        self.map
+            .nodes
+            .iter()
+            .map(|node| match (&node.polarity, &node.source, &node.target) {
+                (Some(polarity), Some(source), Some(target)) if node.kind == "edge" => {
+                    round::Candidate::Edge {
+                        id: node.id.clone(),
+                        polarity: polarity_name(*polarity).into(),
+                        source: source.clone(),
+                        target: target.clone(),
+                    }
+                }
+                _ => round::Candidate::Claim {
+                    id: node.id.clone(),
+                    text: node.text.clone(),
+                },
+            })
+            .collect()
+    }
+}
+
+fn polarity_name(polarity: Polarity) -> &'static str {
+    match polarity {
+        Polarity::Support => "support",
+        Polarity::Attack => "attack",
+    }
+}
+
+fn polarity_of(name: &str) -> Polarity {
+    if name == "attack" {
+        Polarity::Attack
+    } else {
+        Polarity::Support
+    }
+}
+
+/// Start the round state on `node`: the proposers in governance order, and the sorter if named.
+fn open_round(qrow: &mut Value, node: &str, governance: &jobs::View) {
+    let n = rounds_of(qrow).get(node).copied().unwrap_or(1);
+    let proposers = governance
+        .roles
+        .iter()
+        .filter(|role| role.as_str() != "sorter")
+        .collect::<Vec<_>>();
+    qrow["round"] = json!({
+        "target": node, "n": n, "proposers": proposers,
+        "sorter": governance.roles.iter().any(|role| role == "sorter"),
+        "turn": 0, "proposals": [], "item": null, "sorted": false, "answer": null,
+    });
+    qrow["proposer"] = json!({"state": "pending", "target": node, "attempts": 0});
+}
+
+fn texts(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn proposals_of(round: &Value) -> Vec<(round::Proposal, String)> {
+    round["proposals"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|p| {
+                    Some((
+                        round::Proposal {
+                            by: p["by"].as_str()?.into(),
+                            text: p["text"].as_str()?.into(),
+                            polarity: p["polarity"].as_str()?.into(),
+                        },
+                        p["result"].as_str().unwrap_or("").to_string(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The proposals that go to the sorter, by index into the round's proposals, and the actions of
+/// those dropped before sorting (F-EXP-9, F-EXP-5).
+fn prefiltered(
+    proposals: &[(round::Proposal, String)],
+    rejected: &[String],
+    target: &round::Target,
+) -> (Vec<usize>, BTreeMap<usize, round::Action>) {
+    let source = match target {
+        round::Target::Edge { source, .. } => Some(source.as_str()),
+        round::Target::Claim { .. } => None,
+    };
+    let mut kept = Vec::new();
+    let mut dropped = BTreeMap::new();
+    for (index, (proposal, _)) in proposals.iter().enumerate() {
+        match round::prefilter(proposal, rejected, source) {
+            Some(action) => {
+                dropped.insert(index, action);
+            }
+            None => kept.push(index),
+        }
+    }
+    (kept, dropped)
+}
+
+/// One step of a round failed: wait, retry, or skip it (F-EXP-8). Returns the wait, or none
+/// when the step is skipped and the round goes on.
+fn step_failed(data: &mut Value, ctx: &RoundCtx, label: &str, cause: &str) -> Option<u64> {
+    let (space, question) = (ctx.space, ctx.question);
+    clear_issue(data, space, question, &format!("{label} skipped:"));
+    issue(data, space, question, format!("{label} skipped: {cause}"));
+    let qrow = &mut data["questions"][space][question];
+    qrow["proposer"]["session"] = Value::Null;
+    if cause == "role_disabled" && !ctx.stopping {
+        return Some(60_000);
+    }
+    let next = attempts(&qrow["proposer"]).saturating_add(1);
+    if next < MAX_ATTEMPTS && !ctx.stopping {
+        qrow["proposer"]["attempts"] = json!(next);
+        return Some(retry_delay(next.saturating_sub(1)));
+    }
+    qrow["proposer"]["attempts"] = json!(0);
+    qrow["round"]["item"] = Value::Null;
+    if label == "sorter" {
+        qrow["round"]["sorted"] = json!(true);
+    } else {
+        let turn = qrow["round"]["turn"].as_u64().unwrap_or(0);
+        qrow["round"]["turn"] = json!(turn.saturating_add(1));
+    }
+    None
+}
+
+/// Drive the round in flight as far as it goes now: start or poll its step, take each answer,
+/// and apply the round when its turns and sorting are done (F-EXP-1, F-EXP-3).
+fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
+    let (space, question) = (ctx.space, ctx.question);
+    loop {
+        let qrow = &data["questions"][space][question];
+        let state = qrow["round"].clone();
+        let node = state["target"]
+            .as_str()
+            .ok_or("corrupt_runner_store")?
+            .to_string();
+        let target = ctx.target(&node)?;
+        let proposers = texts(&state["proposers"]);
+        let turn = usize::try_from(state["turn"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
+        let proposals = proposals_of(&state);
+        let rejected = texts(&qrow["rejected"][&node]);
+        let (kept, _) = prefiltered(&proposals, &rejected, &target);
+        let sorting = turn >= proposers.len();
+        if sorting && (state["sorter"] != true || state["sorted"] == true || kept.is_empty()) {
+            finish_round(data, ctx)?;
+            return Ok(Some(1_000));
+        }
+        let (label, by, role) = if sorting {
+            ("sorter", "sorter".to_string(), "sorter-round")
+        } else {
+            let by = proposers[turn].clone();
+            let role = proposer::round_role(&by).ok_or("unsupported_role")?;
+            ("proposer", by, role)
+        };
+        let Some(_session) = qrow["proposer"]["session"].as_str() else {
+            let item = match state["item"].as_str() {
+                Some(item) => item.to_string(),
+                None => {
+                    let n = state["n"].as_u64().unwrap_or(1);
+                    let body = if sorting {
+                        let chosen = kept
+                            .iter()
+                            .map(|i| proposals[*i].0.clone())
+                            .collect::<Vec<_>>();
+                        round::sorter_body(ctx.title, &target, &chosen, &ctx.candidates())
+                    } else {
+                        let earlier = proposals.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+                        round::proposer_body(ctx.title, &target, &earlier, &rejected)
+                    };
+                    let item = proposer::create_item(space, &format!("{by} round {n}"), &body)?;
+                    data["questions"][space][question]["round"]["item"] = json!(item);
+                    item
+                }
+            };
+            match proposer::run(space, role, &item) {
+                Ok(session) => {
+                    data["questions"][space][question]["proposer"]["session"] = json!(session);
+                    clear_issue(data, space, question, &format!("{label} skipped:"));
+                    return Ok(Some(1_000));
+                }
+                Err(cause) => match step_failed(data, ctx, label, &cause) {
+                    Some(wait) => return Ok(Some(wait)),
+                    None => continue,
+                },
+            }
+        };
+        let item = state["item"]
+            .as_str()
+            .ok_or("corrupt_runner_store")?
+            .to_string();
+        let answer = proposer::complete(space, role, &item).and_then(|done| {
+            done.map(|(value, result)| {
+                if sorting {
+                    round::parse_sorted(&value, kept.len())
+                        .map(|_| json!(String::from_utf8_lossy(&value)))
+                } else {
+                    round::parse_proposals(&value, &by).map(|items| {
+                        json!(
+                            items
+                                .into_iter()
+                                .map(|p| json!({"by": p.by, "text": p.text,
+                                    "polarity": p.polarity, "result": result}))
+                                .collect::<Vec<_>>()
+                        )
+                    })
+                }
+            })
+            .transpose()
+        });
+        match answer {
+            Ok(None) => return Ok(Some(1_000)),
+            Ok(Some(value)) => {
+                let qrow = &mut data["questions"][space][question];
+                if sorting {
+                    qrow["round"]["answer"] = value;
+                    qrow["round"]["sorted"] = json!(true);
+                } else {
+                    if let (Some(list), Some(new)) =
+                        (qrow["round"]["proposals"].as_array_mut(), value.as_array())
+                    {
+                        list.extend(new.iter().cloned());
+                    }
+                    qrow["round"]["turn"] = json!(turn.saturating_add(1));
+                }
+                qrow["round"]["item"] = Value::Null;
+                qrow["proposer"]["session"] = Value::Null;
+                qrow["proposer"]["attempts"] = json!(0);
+                clear_issue(data, space, question, &format!("{label} skipped:"));
+            }
+            Err(cause) => {
+                if let Some(wait) = step_failed(data, ctx, label, &cause) {
+                    return Ok(Some(wait));
+                }
+            }
+        }
+    }
+}
+
+/// Write one action to the map; the node it made or names (F-EXP-3).
+fn apply_action(
+    ctx: &RoundCtx,
+    node: &str,
+    action: &round::Action,
+    result: &str,
+) -> Result<Option<String>, String> {
+    let raise = |text: &str, on: &str, polarity: &str| {
+        writes::raise_claim_with_role_result(
+            ctx.space,
+            ctx.question,
+            text,
+            Some(on),
+            Some(polarity_of(polarity)),
+            WriteMode::Own,
+            Some(result),
+        )
+    };
+    match action.outcome {
+        round::Outcome::Add | round::Outcome::OtherSide => {
+            raise(&action.text, node, &action.polarity).map(Some)
+        }
+        round::Outcome::Undercut => {
+            let edge = action.node.as_deref().ok_or("node_missing")?;
+            raise(&action.text, edge, "attack").map(Some)
+        }
+        round::Outcome::Duplicate | round::Outcome::Refine => Ok(action.node.clone()),
+        round::Outcome::Drop => Ok(None),
+        round::Outcome::Replace | round::Outcome::Merge => {
+            let old = action.node.as_deref().ok_or("node_missing")?;
+            let edges = ctx
+                .map
+                .nodes
+                .iter()
+                .filter(|n| n.kind == "edge" && n.source.as_deref() == Some(old))
+                .filter_map(|n| Some((n.id.clone(), n.target.clone()?, n.polarity?)))
+                .filter(|(_, to, _)| to != old)
+                .collect::<Vec<_>>();
+            let mut made = None;
+            for (_, to, polarity) in &edges {
+                let id = raise(&action.text, to, polarity_name(*polarity))?;
+                made.get_or_insert(id);
+            }
+            if made.is_none() {
+                made = Some(raise(&action.text, node, &action.polarity)?);
+            }
+            for (edge, _, _) in &edges {
+                writes::retract(ctx.space, edge, "deliberation.raise", WriteMode::Own)?;
+            }
+            writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own)?;
+            Ok(made)
+        }
+    }
+}
+
+/// Apply the round: one action per proposal, its outcome stored, a drop remembered (F-EXP-3,
+/// F-EXP-4, F-EXP-9).
+fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
+    let (space, question) = (ctx.space, ctx.question);
+    let state = data["questions"][space][question]["round"].clone();
+    let node = state["target"]
+        .as_str()
+        .ok_or("corrupt_runner_store")?
+        .to_string();
+    let target = ctx.target(&node)?;
+    let proposals = proposals_of(&state);
+    let rejected = texts(&data["questions"][space][question]["rejected"][&node]);
+    let (kept, mut actions) = prefiltered(&proposals, &rejected, &target);
+    let sorted = state["answer"]
+        .as_str()
+        .and_then(|answer| round::parse_sorted(answer.as_bytes(), kept.len()).ok())
+        .unwrap_or_else(|| vec![None; kept.len()]);
+    let candidates = ctx.candidates();
+    let guarded = sorted.iter().flatten().any(|line| {
+        matches!(
+            line.outcome,
+            round::Outcome::Replace | round::Outcome::Merge
+        )
+    });
+    let mut protected = if guarded {
+        let claims = candidates
+            .iter()
+            .filter(|c| matches!(c, round::Candidate::Claim { .. }))
+            .map(|c| c.id().to_string())
+            .collect::<Vec<_>>();
+        read::person_touched(space, &claims)?
+    } else {
+        Default::default()
+    };
+    protected.extend(
+        ctx.snapshot
+            .questions
+            .iter()
+            .flat_map(|q| q.root_ids.clone()),
+    );
+    for (line, index) in sorted.iter().zip(&kept) {
+        actions.insert(
+            *index,
+            round::decide(&proposals[*index].0, line.as_ref(), &candidates, &protected),
+        );
+    }
+    let n = state["n"].as_u64().unwrap_or(1);
+    let mut rows = Vec::new();
+    for (index, (proposal, result)) in proposals.iter().enumerate() {
+        let Some(action) = actions.get(&index) else {
+            continue;
+        };
+        let (outcome, made, note) = match apply_action(ctx, &node, action, result) {
+            Ok(made) => (action.outcome.name(), made, action.note.clone()),
+            Err(cause) => ("drop", None, format!("not added: {cause}")),
+        };
+        if action.outcome == round::Outcome::Drop && action.note != round::REJECTED_BEFORE {
+            let list = &mut data["questions"][space][question]["rejected"][&node];
+            if !list.is_array() {
+                *list = json!([]);
+            }
+            if let Some(items) = list.as_array_mut() {
+                items.push(json!(proposal.text));
+            }
+        }
+        rows.push(
+            json!({"round": n, "proposer": proposal.by, "text": proposal.text,
+            "polarity": proposal.polarity, "outcome": outcome, "node": made, "note": note}),
+        );
+    }
+    let qrow = &mut data["questions"][space][question];
+    let list = &mut qrow["outcomes"][&node];
+    if !list.is_array() {
+        *list = json!([]);
+    }
+    if let Some(items) = list.as_array_mut() {
+        items.extend(rows);
+    }
+    qrow["round"] = Value::Null;
+    qrow["proposer"] = json!({"state": "done", "target": node, "attempts": 0});
+    Ok(())
+}
+
 /// One timer firing performs bounded calls and schedules another for pending or retryable work.
 pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let governance = jobs::view(space, question)?;
@@ -407,102 +796,63 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let mut data = load()?;
     let mut delay: Option<u64> = None;
     let mut schedule = |ms: u64| delay = Some(delay.map_or(ms, |before| before.min(ms)));
-    if governance.roles.iter().any(|role| role == "proposer") {
+    let proposers = governance
+        .roles
+        .iter()
+        .filter(|role| role.as_str() != "sorter")
+        .cloned()
+        .collect::<Vec<_>>();
+    if !proposers.is_empty() {
         if proposer::recorded(space, question, &root)?.is_some() {
             record_root(&mut data["questions"][space][question], &root);
             clear_issue(&mut data, space, question, "proposer skipped:");
             schedule(1_000);
         }
         normalize_rounds(&mut data["questions"][space][question], &root);
+        let ctx = RoundCtx {
+            space,
+            question,
+            title: &question_row.title,
+            map: &map,
+            snapshot: &snapshot,
+            stopping: governance.state != "exploring",
+        };
         let status = data["questions"][space][question]["proposer"]["state"]
             .as_str()
             .map(str::to_string);
-        match status.as_deref() {
-            None => {
-                jobs::consume_expand(space, question, &root)?;
-                begin_round(&mut data["questions"][space][question], &root);
-                if let Some(wait) = apply_proposer_start(
-                    &mut data,
-                    space,
-                    question,
-                    &root,
-                    proposer::start(space, question, &root, "proposer"),
-                ) {
-                    schedule(wait);
-                }
-            }
-            Some("failed") if can_retry(&data["questions"][space][question]["proposer"]) => {
-                let target = data["questions"][space][question]["proposer"]["target"]
-                    .as_str()
-                    .unwrap_or(&root)
-                    .to_string();
-                if let Some(wait) = apply_proposer_start(
-                    &mut data,
-                    space,
-                    question,
-                    &target,
-                    proposer::start(space, question, &target, "proposer"),
-                ) {
-                    schedule(wait);
-                }
-            }
+        let next = match status.as_deref() {
+            None => Some(root.clone()),
             Some("done") => {
                 let (voi, claims_used) = read::exploration_reads(space, question)?;
-                let (plan, _, _) = plan_for(
+                plan_for(
                     &data["questions"][space][question],
                     &governance,
                     &voi,
                     claims_used,
-                );
-                if let Some(node) = plan.next {
-                    jobs::consume_expand(space, question, &node)?;
-                    begin_round(&mut data["questions"][space][question], &node);
-                    if let Some(wait) = apply_proposer_start(
-                        &mut data,
-                        space,
-                        question,
-                        &node,
-                        proposer::start(space, question, &node, "proposer"),
-                    ) {
-                        schedule(wait);
-                    }
-                }
+                )
+                .0
+                .next
             }
-            Some("pending") => {
-                let target = data["questions"][space][question]["proposer"]["target"]
-                    .as_str()
-                    .ok_or("corrupt_runner_store")?
-                    .to_string();
-                match proposer::finish(space, question, &target) {
-                    Ok(Some(_)) => {
-                        data["questions"][space][question]["proposer"]["state"] = json!("done");
-                        clear_issue(&mut data, space, question, "proposer skipped:");
-                    }
-                    Ok(None) => {
-                        if let Some(cause) = proposer::failure(space, question, &target)? {
-                            if let Some(wait) = proposer_failure(
-                                &mut data["questions"][space][question]["proposer"],
-                                &cause,
-                            ) {
-                                schedule(wait);
-                            }
-                            proposer_issue(&mut data, space, question, &cause);
-                        } else {
-                            schedule(1_000);
-                        }
-                    }
-                    Err(cause) => {
-                        if let Some(wait) = proposer_failure(
-                            &mut data["questions"][space][question]["proposer"],
-                            &cause,
-                        ) {
-                            schedule(wait);
-                        }
-                        proposer_issue(&mut data, space, question, &cause);
-                    }
-                }
-            }
-            _ => {}
+            _ => None,
+        };
+        if let Some(node) = next {
+            jobs::consume_expand(space, question, &node)?;
+            begin_round(&mut data["questions"][space][question], &node);
+            open_round(&mut data["questions"][space][question], &node, &governance);
+        } else if matches!(status.as_deref(), Some("pending" | "failed"))
+            && data["questions"][space][question]["round"].is_null()
+        {
+            // A round in flight from before S336: go on with it as a fresh round on its node.
+            let node = data["questions"][space][question]["proposer"]["target"]
+                .as_str()
+                .unwrap_or(&root)
+                .to_string();
+            open_round(&mut data["questions"][space][question], &node, &governance);
+        }
+        if !data["questions"][space][question]["round"].is_null()
+            && let Some(wait) = advance(&mut data, &ctx)?
+        {
+            schedule(wait);
         }
     }
     if governance.judges.iter().any(|name| name == "jev") {
@@ -571,6 +921,196 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn ctx_parts() -> (MapView, open::Snapshot) {
+        (
+            MapView {
+                question: "q".into(),
+                nodes: vec![],
+            },
+            open::Snapshot {
+                subjects: vec![],
+                questions: vec![],
+            },
+        )
+    }
+
+    fn round_data() -> Value {
+        json!({"questions":{"s":{"q":{"issues":[],
+            "proposer":{"state":"pending","target":"claim-x","session":"s1","attempts":0},
+            "round":{"target":"claim-x","turn":0,"proposers":["proposer","proposer-2"],"item":"i1"}}}}})
+    }
+
+    #[test]
+    fn ac1_role_disabled_keeps_proposer_retryable() {
+        // S303: a disabled role waits a minute without using an attempt.
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = round_data();
+        data["questions"]["s"]["q"]["proposer"]["attempts"] = json!(2);
+        assert_eq!(
+            step_failed(&mut data, &ctx, "proposer", "role_disabled"),
+            Some(60_000)
+        );
+        let row = &data["questions"]["s"]["q"]["proposer"];
+        assert_eq!(
+            (attempts(row), row["target"].as_str()),
+            (2, Some("claim-x"))
+        );
+        assert_eq!(data["questions"]["s"]["q"]["round"]["turn"], 0);
+    }
+
+    #[test]
+    fn regress_s303_latest_proposer_issue_replaces_stale_role_disabled() {
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = round_data();
+        step_failed(&mut data, &ctx, "proposer", "role_disabled");
+        assert_eq!(
+            step_failed(&mut data, &ctx, "proposer", "session_refused"),
+            Some(2_000)
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["proposer skipped: session_refused"])
+        );
+    }
+
+    #[test]
+    fn f_exp_8_ac7_a_step_failing_three_times_is_skipped_and_the_round_goes_on() {
+        // F-EXP-8: a failed proposer or sorter is skipped and shown; it never stops the round.
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = round_data();
+        assert_eq!(
+            step_failed(&mut data, &ctx, "proposer", "invalid_response"),
+            Some(2_000)
+        );
+        assert_eq!(
+            step_failed(&mut data, &ctx, "proposer", "invalid_response"),
+            Some(4_000)
+        );
+        assert_eq!(data["questions"]["s"]["q"]["round"]["item"], "i1");
+        assert_eq!(
+            step_failed(&mut data, &ctx, "proposer", "invalid_response"),
+            None
+        );
+        let q = &data["questions"]["s"]["q"];
+        assert_eq!(
+            (q["round"]["turn"].as_u64(), q["round"]["item"].is_null()),
+            (Some(1), true)
+        );
+        assert_eq!(attempts(&q["proposer"]), 0);
+        assert_eq!(q["issues"], json!(["proposer skipped: invalid_response"]));
+        let mut sorter = round_data();
+        for _ in 0..MAX_ATTEMPTS {
+            step_failed(&mut sorter, &ctx, "sorter", "invalid_sort");
+        }
+        assert_eq!(sorter["questions"]["s"]["q"]["round"]["sorted"], true);
+        assert_eq!(
+            sorter["questions"]["s"]["q"]["issues"],
+            json!(["sorter skipped: invalid_sort"])
+        );
+    }
+
+    #[test]
+    fn f_exp_6_ac4_failed_round_keeps_its_target_for_the_retry() {
+        let mut row = json!({"state":"pending","target":"claim-x","session":"s"});
+        assert_eq!(fail(&mut row), Some(2_000));
+        assert_eq!(
+            (row["state"].as_str(), row["target"].as_str()),
+            (Some("failed"), Some("claim-x"))
+        );
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = round_data();
+        step_failed(&mut data, &ctx, "proposer", "session_refused");
+        assert_eq!(data["questions"]["s"]["q"]["proposer"]["target"], "claim-x");
+        assert_eq!(data["questions"]["s"]["q"]["round"]["target"], "claim-x");
+    }
+
+    #[test]
+    fn f_exp_1_ac1_a_round_takes_the_proposers_in_governance_order() {
+        // F-EXP-1, F-ROL-1: each governed proposer takes a turn, in order; the sorter last.
+        let governance = jobs::View {
+            creator: "c".into(),
+            state: "exploring".into(),
+            budget: crate::exports::mods::deliberation::api::Budget {
+                claims: 60,
+                rounds: 3,
+            },
+            roles: vec!["sorter".into(), "proposer-2".into(), "proposer".into()],
+            judges: vec![],
+            muted: vec![],
+            steers: BTreeMap::new(),
+        };
+        let mut qrow = json!({});
+        begin_round(&mut qrow, "root");
+        open_round(&mut qrow, "root", &governance);
+        assert_eq!(
+            qrow["round"]["proposers"],
+            json!(["proposer-2", "proposer"])
+        );
+        assert_eq!(qrow["round"]["sorter"], true);
+        assert_eq!(
+            (
+                qrow["round"]["n"].as_u64(),
+                qrow["proposer"]["state"].as_str()
+            ),
+            (Some(1), Some("pending"))
+        );
+    }
+
+    #[test]
+    fn f_exp_9_ac5_prefilter_keeps_indices_for_the_sorter() {
+        let p = |text: &str| {
+            (
+                round::Proposal {
+                    by: "proposer".into(),
+                    text: text.into(),
+                    polarity: "support".into(),
+                },
+                String::new(),
+            )
+        };
+        let (kept, dropped) = prefiltered(
+            &[p("New"), p("Old reason."), p("Other")],
+            &["old reason".into()],
+            &round::Target::Claim {
+                text: "Root".into(),
+            },
+        );
+        assert_eq!(kept, vec![0, 2]);
+        assert_eq!(dropped[&1].note, round::REJECTED_BEFORE);
+    }
+
     #[test]
     fn f_exp_3_ac3_outcome_rows_read_back_in_order() {
         // F-EXP-3: each stored row reads back as what its proposal became.
@@ -662,27 +1202,6 @@ mod tests {
     }
 
     #[test]
-    fn f_exp_6_ac4_failed_round_keeps_its_target_for_the_retry() {
-        let mut row = json!({"state":"pending","target":"claim-x","session":"s"});
-        assert_eq!(fail(&mut row), Some(2_000));
-        assert_eq!(
-            (row["state"].as_str(), row["target"].as_str()),
-            (Some("failed"), Some("claim-x"))
-        );
-        assert_eq!(proposer_failure(&mut row, "role_disabled"), Some(60_000));
-        assert_eq!(row["target"], "claim-x");
-        let mut data = json!({"questions":{"s":{"q":{"proposer":{"state":"failed","target":"claim-x","attempts":1}}}}});
-        apply_proposer_start(
-            &mut data,
-            "s",
-            "q",
-            "claim-x",
-            Err("session_refused".into()),
-        );
-        assert_eq!(data["questions"]["s"]["q"]["proposer"]["target"], "claim-x");
-    }
-
-    #[test]
     fn f_exp_6_ac4_a_round_is_counted_once_and_a_retry_is_not_a_new_round() {
         let mut qrow = json!({});
         begin_round(&mut qrow, "root");
@@ -733,43 +1252,6 @@ mod tests {
         let live = json!({"rounds":{"root":1},"proposer":{"state":"pending","target":"root"}});
         let (plan, pending, _) = plan_for(&live, &governance, &voi, 0);
         assert_eq!((pending.as_deref(), plan.stopped), (Some("root"), None));
-    }
-
-    #[test]
-    fn ac1_role_disabled_keeps_proposer_retryable() {
-        let mut row = json!({"state":"failed", "attempts":2});
-        assert_eq!(proposer_failure(&mut row, "role_disabled"), Some(60_000));
-        assert!(can_retry(&row));
-        assert_eq!(attempts(&row), 2);
-        assert_eq!(proposer_failure(&mut row, "session_refused"), None);
-    }
-
-    #[test]
-    fn regress_s303_latest_proposer_issue_replaces_stale_role_disabled() {
-        let mut data = json!({"questions":{"s":{"q":{"issues":[],"proposer":null}}}});
-        assert_eq!(
-            apply_proposer_start(&mut data, "s", "q", "root", Err("role_disabled".into())),
-            Some(60_000)
-        );
-        assert_eq!(
-            apply_proposer_start(&mut data, "s", "q", "root", Err("session_refused".into())),
-            Some(2_000)
-        );
-        assert_eq!(
-            data["questions"]["s"]["q"]["issues"],
-            json!(["proposer skipped: session_refused"])
-        );
-        assert_eq!(
-            apply_proposer_start(&mut data, "s", "q", "root", Ok("session-1".into())),
-            Some(1_000)
-        );
-        assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
-        assert_eq!(data["questions"]["s"]["q"]["proposer"]["state"], "pending");
-        assert_eq!(
-            data["questions"]["s"]["q"]["proposer"]["session"],
-            "session-1"
-        );
-        assert_eq!(data["questions"]["s"]["q"]["proposer"]["target"], "root");
     }
 
     #[test]
@@ -855,9 +1337,12 @@ mod tests {
         let mut first = json!({});
         record_root(&mut first, "root");
         assert_eq!(first["proposer"]["state"], "done");
-        let mut on_root = json!({"proposer": {"state": "pending", "target": "root"}});
+        let mut on_root = json!({"proposer": {"state": "pending", "target": "root"},
+            "round": {"target": "root", "turn": 0}});
         record_root(&mut on_root, "root");
         assert_eq!(on_root["proposer"]["state"], "done");
+        // S336: the live round on the root ends with the recording.
+        assert!(on_root["round"].is_null());
     }
 
     #[test]

@@ -348,6 +348,52 @@ pub(crate) fn exploration_reads(
     Ok((voi, u32::try_from(claims).unwrap_or(u32::MAX)))
 }
 
+/// The nodes among `nodes` that a person raised or took a stance on, from their C1 history and
+/// the space's drafts (F-EXP-4).
+pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<String>, String> {
+    if nodes.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let physical = nodes
+        .iter()
+        .map(|node| Ok((node.clone(), open::physical(space, node)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let raise = owned_kind("deliberation.raise");
+    let stance = owned_kind("deliberation.stance");
+    let history = api::history(
+        space,
+        &[raise.clone(), stance.clone()],
+        Some(&physical.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>()),
+    )?;
+    let drafts = api::drafts(space)?;
+    Ok(physical
+        .into_iter()
+        .filter(|(_, p)| {
+            let entries = history
+                .iter()
+                .map(|entry| &entry.attitude)
+                .filter(|a| a.subject == *p)
+                .collect::<Vec<_>>();
+            let sources = entries
+                .iter()
+                .filter(|a| a.kind == raise)
+                .map(|a| a.prov.source.as_str())
+                .collect::<Vec<_>>();
+            let voices = entries
+                .iter()
+                .filter(|a| a.kind == stance)
+                .map(|a| a.voice.as_str())
+                .collect::<Vec<_>>();
+            let pending = drafts
+                .iter()
+                .filter(|a| a.subject == *p && a.kind == stance)
+                .count();
+            crate::round::person_touched(&sources, &voices, pending)
+        })
+        .map(|(node, _)| node)
+        .collect())
+}
+
 /// Whether `node` is in the question's map (any lens that keeps every raised node).
 pub(crate) fn in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
     let lens = Lens {
