@@ -45,3 +45,14 @@ test('ac2_f_trn_5_quote_and_agent_consent_reach_import', async () => {
   (host.querySelector('button[type=submit]') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(imported).toHaveBeenCalledWith('Eve: Bus fares rise.', [{ speaker: 'Eve', target: 'nobody' }], true, true));
 });
+
+test('regress_S343_changed_mapping_refusal_is_shown_on_page', async () => {
+  // F-TRN-6: the participant sees why a changed reimport was refused.
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[]} onImport={async () => { throw new Error('transcript_mapping_changed'); }} onOpen={() => {}} />, host);
+  const textarea = host.querySelector('textarea')!;
+  textarea.value = 'Eve: Bus fares rise.';
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('button[type=submit]') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('different speaker mapping'));
+});

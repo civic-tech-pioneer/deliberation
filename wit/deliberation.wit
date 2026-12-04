@@ -38,11 +38,13 @@ interface api {
   record transcript-line { turn: u32, speaker: string, text: option<string>, claims: list<string>, nodes: list<string> }
   record transcript-rejection { turn: u32, reason: string }
   record transcript-record { id: string, lines: list<transcript-line>, rejected: list<transcript-rejection> }
+  record transcript-node { id: string, text: string, kind: string }
   record utterance-record { transcript: string, turn: u32, speaker: string, quote: option<string> }
   record attitude-target { subject: string, kind: string }
   stance-target: func(space: string, node: string) -> result<attitude-target, string>;
   import-transcript: func(space: string, question: string, text: string, speakers: list<speaker-mapping>, quotes: bool, agent: bool) -> result<transcript-record, string>;
   transcripts: func(space: string, question: string) -> result<list<transcript-record>, string>;
+  transcript-nodes: func(space: string, question: string) -> result<list<transcript-node>, string>;
   utterances: func(space: string, node: string) -> result<list<utterance-record>, string>;
   claim-id: func(text: string) -> string;
   demo-item: func(space: string, node: string) -> result<string, string>;

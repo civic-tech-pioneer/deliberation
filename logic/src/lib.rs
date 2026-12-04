@@ -25,7 +25,7 @@ use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
     AttitudeTarget, BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens,
     MapView, NodeDetail, NodeSway, Polarity, ProposalRecord, RootCredence, SpeakerMapping,
-    SteerMode, TranscriptRecord, UtteranceRecord, WorkItem, WriteMode,
+    SteerMode, TranscriptNode, TranscriptRecord, UtteranceRecord, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -207,6 +207,9 @@ impl Guest for Mod {
     }
     fn transcripts(space: String, question: String) -> Result<Vec<TranscriptRecord>, String> {
         transcript::transcripts(&space, &question)
+    }
+    fn transcript_nodes(space: String, question: String) -> Result<Vec<TranscriptNode>, String> {
+        transcript::nodes(&space, &question)
     }
     fn utterances(space: String, node: String) -> Result<Vec<UtteranceRecord>, String> {
         transcript::utterances(&space, &node)

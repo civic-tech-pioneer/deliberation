@@ -176,10 +176,28 @@ def main():
             'space': SPACE, 'node': eve_node,
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
         })['id'] == eve_node
-        assert page(port, 'deliberation', 'api.stance', {
+        drafted = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': eve_node, 'per-mille': 300,
             'basis': 'opinion', 'mode': 'draft',
         })
+        assert drafted
+        page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
+            {'id': drafted, 'action': 'confirm', 'value': None},
+        ]})
+        side_target = page(port, 'deliberation', 'api.stance-target', {
+            'space': SPACE, 'node': eve_node,
+        })
+        linked = page(port, 'attitudes', 'api.current', {
+            'space': SPACE, 'kinds': [side_target['kind']],
+            'subjects': [side_target['subject']],
+        })
+        assert len(linked) == 1 and linked[0]['author'] == 'self', linked
+        # F-PAG-5: Attitudes' owner retracts the linked confirmed stance.
+        page(port, 'attitudes', 'owner.retract', {'space': SPACE, 'id': linked[0]['id']})
+        assert page(port, 'attitudes', 'api.current', {
+            'space': SPACE, 'kinds': [side_target['kind']],
+            'subjects': [side_target['subject']],
+        }) == []
         assert eve_node not in {node['id'] for node in page(port, 'deliberation', 'api.map', {
             'space': SPACE, 'question': later,
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
@@ -265,9 +283,13 @@ def main():
             'speakers': [{'speaker': 'Alice', 'target': 'self'}],
             'quotes': False, 'agent': False,
         }) == 'transcript_quote_consent_changed'
-        assert all(line['text'] is None for line in page(port, 'deliberation', 'api.transcripts', {
+        withdrawn = next(record for record in page(port, 'deliberation', 'api.transcripts', {
             'space': SPACE, 'question': first,
-        }) if line['id'] == alice['id'] for line in line['lines'])
+        }) if record['id'] == alice['id'])
+        assert all(line['text'] is None for line in withdrawn['lines']), withdrawn
+        assert all(line['quote'] is None for line in page(port, 'deliberation', 'api.utterances', {
+            'space': SPACE, 'node': claim_id,
+        })), withdrawn
         # F-TRN-2: consented agent extraction uses the scripted C5 cassette.
         agent_text = 'Eve: Our buses need lanes.'
         extractor_input = extractor_subject('Eve', 'Our buses need lanes.')

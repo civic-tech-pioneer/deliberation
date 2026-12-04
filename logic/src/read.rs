@@ -9,7 +9,7 @@ use crate::exports::mods::deliberation::api::{
     NodeSway, Polarity, RootCredence, Voices, WorkItem,
 };
 use crate::mods::attitudes::api::{self, Attitude};
-use crate::{crux, jobs, open};
+use crate::{crux, jobs, open, transcript};
 
 fn owned_kind(name: &str) -> String {
     format!("{}#{name}", crate::CAPABILITY_IDENTITY)
@@ -541,8 +541,10 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
         .questions
         .iter()
         .filter_map(|row| computed(space, &row.question_id, lens).ok())
-        .find(|map| map.active.contains(node))
-        .ok_or("node_not_in_map")?;
+        .find(|map| map.active.contains(node));
+    let Some(data) = data else {
+        return inspect_transcript(space, node);
+    };
     let physical = open::physical(space, node)?;
     let entries = data
         .current
@@ -592,6 +594,48 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
         semantics: "dfquad-1".into(),
         entries,
         arguments,
+    })
+}
+
+fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
+    if !transcript::contains(space, node)? {
+        return Err("node_not_in_map".into());
+    }
+    open::declare()?;
+    let physical = open::physical(space, node)?;
+    let kinds = [
+        "deliberation.raise",
+        "deliberation.stance",
+        "deliberation.impression",
+    ]
+    .map(owned_kind);
+    let current = api::current(space, &kinds, Some(std::slice::from_ref(&physical)))?;
+    let drafts = api::drafts(space)?;
+    let entries = current
+        .iter()
+        .chain(drafts.iter())
+        .filter(|attitude| attitude.subject == physical && kinds.contains(&attitude.kind))
+        .map(|attitude| AttitudeEntry {
+            author: attitude.author.clone(),
+            voice: attitude.voice.clone(),
+            kind: attitude.kind.clone(),
+            per_mille: decode(&attitude.value).unwrap_or(500),
+            basis: attitude.basis.clone(),
+            state: attitude.state.clone(),
+            provenance: format!(
+                "{}:{}:{}",
+                attitude.prov.capability, attitude.prov.space, attitude.prov.source
+            ),
+        })
+        .collect();
+    Ok(NodeDetail {
+        id: node.into(),
+        base: 500,
+        credence: 500,
+        settled: true,
+        semantics: "dfquad-1".into(),
+        entries,
+        arguments: Vec::new(),
     })
 }
 

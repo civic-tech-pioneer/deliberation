@@ -8,27 +8,29 @@ const speakersIn = (text: string) => [...new Set(text.split(/\r?\n/).filter(Bool
   if (line.trimStart().startsWith('{')) { try { return String(JSON.parse(line).speaker ?? ''); } catch { return ''; } }
   return line.split(':', 1)[0].trim();
 }).filter(Boolean))];
-export default function Transcript(props: { records: TranscriptRecord[]; onImport: (text: string, speakers: Mapping[], quotes: boolean, agent: boolean) => Promise<void>; onOpen: (node: string) => void; selected?: string; mapNodes?: string[] }) {
+export default function Transcript(props: { records: TranscriptRecord[]; onImport: (text: string, speakers: Mapping[], quotes: boolean, agent: boolean) => Promise<void>; onOpen: (node: string) => void; selected?: string; mapNodes?: string[]; labels?: Record<string, string> }) {
   const [text, setText] = createSignal('');
   const [mapping, setMapping] = createSignal<Record<string, string>>({});
   const [quotes, setQuotes] = createSignal(false);
   const [agent, setAgent] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
+  const [status, setStatus] = createSignal('');
   const submit = async (event: SubmitEvent) => {
     event.preventDefault(); setBusy(true);
-    try { await props.onImport(text(), speakersIn(text()).map(speaker => ({ speaker, target: mapping()[speaker] ?? 'nobody' })), quotes(), agent()); setError(''); }
+    try { await props.onImport(text(), speakersIn(text()).map(speaker => ({ speaker, target: mapping()[speaker] ?? 'nobody' })), quotes(), agent()); setError(''); setStatus('Transcript imported.'); setText(''); setMapping({}); }
     catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
   return <section class="map-transcript" aria-label="Transcript"><h3>Transcript</h3>
-    <form onSubmit={event => void submit(event)}><label for="transcript-text">Paste a meeting transcript</label><textarea id="transcript-text" value={text()} onInput={event => setText(event.currentTarget.value)} placeholder="Alice: We should ship because tests are green." />
+    <form onSubmit={event => void submit(event)}><label for="transcript-text">Paste a meeting transcript</label><textarea id="transcript-text" value={text()} onInput={event => { setText(event.currentTarget.value); setStatus(''); }} placeholder="Alice: We should ship because tests are green." />
       <label for="transcript-file">Or open a text or JSONL file</label><input id="transcript-file" type="file" accept=".txt,.jsonl,text/plain,application/json" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void file.text().then(setText); }} />
       <For each={speakersIn(text())}>{speaker => <label>{speaker}<select aria-label={`Map ${speaker}`} value={mapping()[speaker] ?? 'nobody'} onChange={event => setMapping({ ...mapping(), [speaker]: event.currentTarget.value })}><option value="nobody">Nobody</option><option value="self">Me</option></select></label>}</For>
       <label><input type="checkbox" checked={quotes()} onChange={event => setQuotes(event.currentTarget.checked)} /> Allow quotes on map nodes</label>
       <label><input type="checkbox" checked={agent()} onChange={event => setAgent(event.currentTarget.checked)} /> Allow agent extraction</label>
       <button disabled={busy() || !text().trim()} type="submit">Import transcript</button></form>
     <Show when={error()}><p role="alert">{error()}</p></Show>
-    <For each={props.records}>{record => <article><h4>Transcript {record.id.slice(0, 12)}</h4><ol><For each={record.lines}>{line => <li classList={{ 'map-transcript-selected': !!props.selected && line.nodes.includes(props.selected) }}><strong>{line.speaker}, turn {line.turn}</strong><Show when={line.text}><span> “{line.text}”</span></Show><ul><For each={line.claims}>{claim => <li>{claim}</li>}</For></ul><For each={line.nodes}>{node => <Show when={!props.mapNodes || props.mapNodes.includes(node)} fallback={<small>Not linked to the question yet</small>}><button type="button" class="map-link" onClick={() => props.onOpen(node)}>Open claim</button></Show>}</For></li>}</For></ol><Show when={record.rejected.length}><h5>Rejected items</h5><ul><For each={record.rejected}>{row => <li>Turn {row.turn}: {row.reason}</li>}</For></ul></Show></article>}</For>
+    <Show when={status()}><p role="status">{status()}</p></Show>
+    <For each={props.records}>{record => <article><h4>Transcript {record.id.slice(0, 12)}</h4><ol><For each={record.lines}>{line => <li classList={{ 'map-transcript-selected': !!props.selected && line.nodes.includes(props.selected) }}><strong>{line.speaker}, turn {line.turn}</strong><Show when={line.text}><span> “{line.text}”</span></Show><ul><For each={line.claims}>{claim => <li>{claim}</li>}</For></ul><For each={line.nodes}>{node => <button type="button" class="map-link" onClick={() => props.onOpen(node)}>{`Open ${props.labels?.[node] ?? "node"}`}</button>}</For><Show when={props.mapNodes && line.nodes.some(node => !props.mapNodes!.includes(node))}><small> Not linked to the question yet; use Connect nodes below.</small></Show></li>}</For></ol><Show when={record.rejected.length}><h5>Rejected items</h5><ul><For each={record.rejected}>{row => <li>Turn {row.turn}: {row.reason}</li>}</For></ul></Show></article>}</For>
   </section>;
 }

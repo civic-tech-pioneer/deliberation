@@ -66,7 +66,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: 094de11b092e91ea7da1c35b288771cf89614795
+          ref: a728414f25af801032c25862f38956f114c4d454
           fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
