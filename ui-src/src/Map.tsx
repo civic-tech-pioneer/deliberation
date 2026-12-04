@@ -319,7 +319,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onOpen={id => void inspect(id)} onImport={async (text, speakers, quotes, agent) => { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); await refresh(); }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} onOpen={id => void inspect(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>

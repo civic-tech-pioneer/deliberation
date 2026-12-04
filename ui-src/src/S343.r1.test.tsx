@@ -24,6 +24,7 @@ test('s343_ac1_map_imports_transcript_on_open_question_and_rereads', async () =>
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('#transcript-text')).not.toBeNull());
+  await vi.waitFor(() => expect(calls.some(call => call.name === 'api.transcript-nodes')).toBe(true));
   const textarea = host.querySelector('#transcript-text') as HTMLTextAreaElement;
   textarea.value = 'Eve: Roots crack the sidewalks.'; textarea.dispatchEvent(new Event('input', { bubbles: true }));
   (host.querySelector('.map-transcript button[type=submit]') as HTMLButtonElement).click();
@@ -72,6 +73,7 @@ test('s343_ac2_detail_shows_utterances_and_quote_only_when_stored', async () => 
   (host.querySelectorAll('.map-node-card button')[1] as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Bob'));
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('“Roots crack the sidewalks”');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('“”');
 });
 
 test('regress_S343_withdrawn_quote_consent_rereads_transcripts', async () => {

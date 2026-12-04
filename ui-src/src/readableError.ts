@@ -6,6 +6,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.includes('transcript_agent_consent_changed')) return 'This transcript was already imported with a different agent choice. Its map was not changed.';
   if (message.includes('transcript_quote_consent_changed')) return 'Quote permission changed. Stored quotes were removed if you turned it off; the map was not changed.';
   if (message.startsWith('extractor_failed:')) return 'The extractor failed. Try importing again after its agent is available.';
+  if (message.startsWith('extractor_unavailable:')) return "The extractor's agent is not available. Import without agent extraction, or set it up and try again.";
   if (message.includes('provide_exactly_one_subject_or_question')) return 'Enter either a question or one approved subject ID.';
   if (message.includes('too_many_positions')) return 'Use at most five positions.';
   if (message.includes('node_wrong_space_or_kind')) return 'Select a node from this space and try again.';
