@@ -117,3 +117,13 @@
 .map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }
 .map-transcript-selected { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
+
+/* Research view for the catalog (TECHNICAL 2, F-SHW-D6). */
+.map-research { margin-block: 1.5rem; }
+.map-research summary { cursor: pointer; font-weight: 650; }
+.map-research article { margin-block: .75rem; }
+.map-research-table { overflow-x: auto; }
+.map-research table { width: 100%; text-align: left; border-collapse: collapse; }
+.map-research th, .map-research td { padding: .35rem .75rem; border-bottom: 1px solid var(--kit-border); }
+.map-research td { font-family: var(--kit-font-mono); }
+.map-consensus { flex-basis: 100%; margin: 0; }

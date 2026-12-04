@@ -286,3 +286,30 @@ it('s320_ac2_argument_detail_names_relation_once', async () => {
   await vi.waitFor(() => expect(host.querySelector('.map-detail h4')?.textContent).toBe('Give a stance on Plant trees'));
   expect(host.querySelector('.map-detail h4 + ul')?.textContent).toBe('Shade supports Plant trees · weight 0.40Shade argues against Plant trees · weight 0.30');
 });
+
+it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and node research', async () => {
+  const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
+  const child = { ...root, id: 'c', text: 'Shade', credence: 600 };
+  const rows = [root, child].map(node => ({ node: node.id, readings: [
+    { semantics: 'dfquad-1', 'per-mille': node.credence },
+    { semantics: 'wlo', 'per-mille': 720 }, { semantics: 'jnb', 'per-mille': 680 },
+    { semantics: 'woe', 'per-mille': 710 }, { semantics: 'glo', 'per-mille': 660 },
+  ], consensus: 703, 'spread-low': 660, 'spread-high': 720 }));
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, child] } };
+    if (name === 'api.answer') return { ok: [{ root: 'r', 'per-mille': 700, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
+    if (name === 'api.research') return { ok: rows };
+    if (name === 'api.inspect') return { ok: { id: 'c', base: 500, credence: 600, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-consensus')?.textContent).toContain('70.3%'));
+  expect(host.querySelector('.map-consensus')?.textContent).toContain('66.0%–72.0%');
+  (host.querySelector('.map-research summary') as HTMLElement).click();
+  expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(5);
+  const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
+  (shade.querySelector('button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(10));
+  expect(window.watane.call).toHaveBeenCalledWith('api.research', expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
+});
