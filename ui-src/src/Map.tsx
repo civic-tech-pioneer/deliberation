@@ -89,9 +89,9 @@ function DetailAttitudes(props: { rows: (AttitudeRow & { actions?: JSX.Element }
   return <div class="kit-table-scroll"><table><caption>Attitudes</caption><thead><tr><th>Value</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th><th>History</th><Show when={actions()}><th>Actions</th></Show></tr></thead>
     <tbody><For each={props.rows}>{row => <tr><td>{row.subject}</td><td><AuthorVoice author={row.author} voice={row.voice} /></td><td>{row.basis}</td><td>{row.state}</td><td>{row.provenance}</td><td>{row.history ?? '—'}</td><Show when={actions()}><td class="map-row-actions">{row.actions}</td></Show></tr>}</For></tbody></table></div>;
 }
-/** A per-mille value as a percentage that glides between readings (F-SHW-2); a component, so it persists while its value changes. */
-function Glide(props: { value: number; label: string }) {
-  return <AggregateValue value={props.value / 10} label={props.label} format={shown => `${shown.toFixed(1)}%`} />;
+/** A per-mille value as a percentage that glides between readings (F-SHW-2); a component, so it persists while its value changes, and a remounted one glides from `previous`, the last reading. */
+export function Glide(props: { value: number; previous?: number; label: string }) {
+  return <AggregateValue value={props.value / 10} previous={props.previous === undefined ? undefined : props.previous / 10} label={props.label} format={shown => `${shown.toFixed(1)}%`} />;
 }
 export default function Map(props: { space: string; question: string; state?: string }) {
   const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
@@ -103,6 +103,8 @@ export default function Map(props: { space: string; question: string; state?: st
   const [workItems, setWorkItems] = createSignal<WorkItem[]>([]);
   const [summaries, setSummaries] = createSignal<Record<string, Detail>>({});
   const [movers, setMovers] = createSignal<Record<string, number>>({});
+  /** The last reading per node and per answer (`answer:<root>`), so a remounted value glides from it (F-SHW-2). */
+  const [prior, setPrior] = createSignal<Record<string, number>>({});
   const [arrived, setArrived] = createSignal<Record<string, true>>({});
   const [detail, setDetail] = createSignal<Detail | null>(null);
   const [error, setError] = createSignal('');
@@ -152,6 +154,7 @@ export default function Map(props: { space: string; question: string; state?: st
       readFor = key;
       const moved = map.nodes.filter(node => previous.has(node.id) && Math.abs(node.credence - previous.get(node.id)!) >= 100).map(node => [node.id, node.credence - previous.get(node.id)!] as [string, number]);
       const fresh = known ? map.nodes.filter(node => !previous.has(node.id)).map(node => [node.id, true] as [string, true]) : [];
+      setPrior(known ? { ...Object.fromEntries(previous), ...Object.fromEntries(roots().map(root => [`answer:${root.root}`, root['per-mille']])) } : {});
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux);
       if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
@@ -261,7 +264,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <div class="map-connector"><span>{presentPart(edge.source ?? '')}</span><strong>{polarity === 'attack' ? 'argues against' : 'supports'}</strong><span>{presentPart(edge.target ?? '')}</span></div>
     {renderRaisers(edge.id)}{renderSway(edge.id)}<Show when={isCrux(edge.id)}><span class="map-crux-mark">Crux</span></Show>
     <div class="map-credence-track" role="meter" aria-label={`${present(edge.id)} credence`} aria-valuenow={edge.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${edge.credence / 10}%` }} /></div>
-    <strong><Glide value={edge.credence} label={`${present(edge.id)} credence`} /></strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
+    <strong><Glide value={edge.credence} previous={prior()[edge.id]} label={`${present(edge.id)} credence`} /></strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
     <Show when={!seen.has(edge.id) && (argumentsFor(edge.id, 'support').length > 0 || argumentsFor(edge.id, 'attack').length > 0)}><div class="map-replies">{renderCount(edge.id)}{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
   </article>}</For></div></Show>;
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
@@ -274,7 +277,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <Show when={props.state === 'exploring' && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
-    <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
+    <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
     <div class="map-board"><div class="map-side"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
@@ -290,7 +293,7 @@ export default function Map(props: { space: string; question: string; state?: st
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
       {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
-      <strong><Glide value={node.credence} label={`${node.text} credence`} /></strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
+      <strong><Glide value={node.credence} previous={prior()[node.id]} label={`${node.text} credence`} /></strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
       <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderCount(node.id)}{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>
     </article>}</For></section></div>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
