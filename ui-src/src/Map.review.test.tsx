@@ -109,6 +109,9 @@ it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(1);
     expect(host.querySelector('.map-node-card.map-mover')?.textContent).toContain(root.text);
+    // S331-6: a large mover stays marked for eight seconds (was four).
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(4000);
     expect(host.querySelectorAll('.map-node-card.map-mover')).toHaveLength(0);
   } finally { vi.useRealTimers(); }
