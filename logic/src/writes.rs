@@ -341,6 +341,20 @@ fn check_impression(
     Ok(value)
 }
 
+fn check_impression_in_question(
+    caller: &str,
+    judges: &[String],
+    per_mille: Option<u16>,
+    model: &str,
+    in_map: impl FnOnce() -> Result<bool, String>,
+) -> Result<u16, String> {
+    let value = check_impression(caller, judges, per_mille, model)?;
+    if !in_map()? {
+        return Err("node_not_in_question".into());
+    }
+    Ok(value)
+}
+
 /// An outside judge's impression on a node of `question`, as an assessment in deliberation's
 /// capability voice with the caller in provenance (S360 voice ruling).
 pub(crate) fn impression(
@@ -354,10 +368,10 @@ pub(crate) fn impression(
     checked_node(space, node)?;
     let caller = caller::identity();
     let governance = crate::jobs::view(space, question)?;
-    let value = check_impression(&caller, &governance.judges, per_mille, model)?;
-    if !crate::read::in_map(space, question, node)? {
-        return Err("node_not_in_question".into());
-    }
+    let value =
+        check_impression_in_question(&caller, &governance.judges, per_mille, model, || {
+            crate::read::in_map(space, question, node)
+        })?;
     let source = impression_source(&caller, &governance.creator, per_mille, model);
     store(
         space,
@@ -386,6 +400,20 @@ pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s365_r2_existing_space_node_outside_question_is_refused() {
+        // checked_node already found this node in the space; it is absent from this question's map.
+        let judges = ["caller:page".into()];
+        assert_eq!(
+            check_impression_in_question("page", &judges, Some(900), "m", || Ok(false)),
+            Err("node_not_in_question".into())
+        ); // F-USE-4
+        assert_eq!(
+            check_impression_in_question("page", &judges, Some(900), "m", || Ok(true)),
+            Ok(900)
+        );
+    }
 
     #[test]
     fn ac1_draft_dispatch_never_writes_own_state() {

@@ -493,6 +493,8 @@ it claims (F-APP-5).
 
 The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layout-ci.yml`) runs at 375 and 1280 px. It measures nested argument widths, the two-line crux clamp, transcript clipping, the selected-line frame and reduced motion. Its markup is a hand-written fixture using the page's CSS; the check also applies a bad frame and clipped transcript mutation to prove those measurements fail.
 
+**Accepted risk AR2.1 (S365 r2):** at 1280 px the real page's transcript box can extend below the sticky side panel's visible bottom (#117 c). Its text remains reachable by scrolling that panel. Undo: fix the side panel height and add a real-length transcript to the browser layout fixture, then assert the transcript box remains in view.
+
 ## 7. Open questions
 
 - **Q1 Same claim, other words.** "Is the same" merges per reader and
