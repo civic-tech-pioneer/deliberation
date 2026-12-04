@@ -355,7 +355,18 @@ def main():
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
         shared = {'space': SPACE, 'question': first, 'lens': lens}
         initial = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
-        assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'wlo'}) == 'unsupported_semantics'
+        # F-CRD-8: named layers and the research read use the same lens.
+        catalog = page(port, 'deliberation', 'api.research', shared)
+        assert {row['node'] for row in catalog}.issuperset(roots), catalog
+        for layer in ('wlo', 'jnb', 'woe', 'glo'):
+            layer_answer = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': layer})
+            assert all(row['semantics'] == layer for row in layer_answer), layer_answer
+            assert [row['per-mille'] for row in layer_answer] == [
+                next(reading['per-mille'] for reading in next(item for item in catalog if item['node'] == row['root'])['readings'] if reading['semantics'] == layer)
+                for row in layer_answer
+            ]
+        assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'euler'}) == 'unsupported_semantics'
+        assert page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'}) == initial
         assert page_error(port, 'deliberation', 'api.govern', {
             'space': SPACE, 'question': first, 'budget': None,
             'roles': ['extractor'], 'judges': None, 'muted': None,

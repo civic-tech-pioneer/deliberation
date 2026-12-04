@@ -13,6 +13,8 @@ interface api {
   record map-node { id: string, text: string, kind: string, polarity: option<polarity>, source: option<string>, target: option<string>, credence: u16, settled: bool, raised: bool }
   record map-view { question: string, nodes: list<map-node> }
   record root-credence { root: string, per-mille: u16, semantics: string, settled: bool, judge-disagrees: bool }
+  record semantics-reading { semantics: string, per-mille: option<u16> }
+  record research-node { node: string, readings: list<semantics-reading>, consensus: option<u16>, spread-low: option<u16>, spread-high: option<u16> }
   record crux { node: string, voi: f64, sway: f64 }
   record work-item { kind: string, node: string, priority: f64, detail: string }
   record attitude-entry { author: string, voice: string, kind: string, per-mille: u16, basis: string, state: string, provenance: string }
@@ -27,6 +29,7 @@ interface api {
   archive: func(space: string, question: string) -> result<_, string>;
   %map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
   answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+  research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
   cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
   worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
   inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
