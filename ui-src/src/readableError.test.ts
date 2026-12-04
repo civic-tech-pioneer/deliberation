@@ -61,3 +61,11 @@ it('regress_S300_reachable_refusals_give_a_next_step', () => {
     expect(readableError(code), code).toMatch(/Enter|Use|Select/);
   }
 });
+
+it('regress_S343_transcript_refusals_are_readable', () => {
+  expect(readableError('transcript_agent_consent_changed')).toContain('different agent choice');
+  expect(readableError('transcript_quote_consent_changed')).toContain('Quote permission changed');
+  expect(readableError('extractor_failed:scripted')).toContain('Try importing again');
+  expect(readableError('extractor_unavailable:Error::Refused([Refusal { field: "profile" }])')).toContain('agent is not available');
+  expect(readableError('extractor_unavailable:Error::Refused([Refusal { field: "profile" }])')).not.toMatch(/Error::|Refusal \{/);
+});

@@ -172,10 +172,14 @@ def main():
         })
         eve_node = side_record['lines'][0]['nodes'][0]
         assert any(node['id'] == eve_node and node['text'] == 'Unlinked bus fact' for node in unlinked), unlinked
-        assert page(port, 'deliberation', 'api.inspect', {
+        eve_detail = page(port, 'deliberation', 'api.inspect', {
             'space': SPACE, 'node': eve_node,
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
-        })['id'] == eve_node
+        })
+        assert eve_detail['id'] == eve_node
+        assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'agent:local/deliberation'
+                   and e['state'] != 'draft' and 'transcript:' in e['provenance']
+                   for e in eve_detail['entries']), eve_detail
         drafted = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': eve_node, 'per-mille': 300,
             'basis': 'opinion', 'mode': 'draft',
@@ -239,6 +243,14 @@ def main():
         assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.raise') for d in drafts), drafts
         assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.stance')
                    and d['value'] == [0, 0] for d in drafts), drafts
+        alice_detail = page(port, 'deliberation', 'api.inspect', {
+            'space': SPACE, 'node': claim_id,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
+        })
+        assert any(e['kind'].endswith('deliberation.raise') and e['state'] == 'draft'
+                   for e in alice_detail['entries']), alice_detail
+        assert any(e['kind'].endswith('deliberation.stance') and e['state'] == 'draft'
+                   and e['per-mille'] == 0 for e in alice_detail['entries']), alice_detail
         # F-TRN-2, F-TRN-4: rule stances from nobody are rejected, with a reason.
         nobody = page(port, 'deliberation', 'api.import-transcript', {
             'space': SPACE, 'question': first,
