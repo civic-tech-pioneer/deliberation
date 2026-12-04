@@ -1078,6 +1078,131 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn s369_4_ac3_f_exp_3_no_stored_rows_read_back_as_an_empty_list() {
+        // The path `api.proposals` takes for a known question with no rounds on the node.
+        assert!(outcome_rows(&Value::Null).is_empty());
+        assert!(outcome_rows(&json!([])).is_empty());
+    }
+
+    #[test]
+    fn s369_4_ac1_f_exp_3_replace_and_merge_follow_every_edge_and_touch_nothing_else() {
+        use std::cell::RefCell;
+        let (mut map, snapshot) = ctx_parts();
+        let edge = |id: &str, source: &str, target: &str, polarity| MapNode {
+            id: id.into(),
+            text: "".into(),
+            kind: "edge".into(),
+            polarity: Some(polarity),
+            source: Some(source.into()),
+            target: Some(target.into()),
+            credence: 500,
+            settled: true,
+            raised: true,
+        };
+        map.nodes.extend([
+            edge("e-a", "old", "a", Polarity::Support),
+            edge("e-b", "old", "b", Polarity::Attack),
+            edge("e-self", "old", "old", Polarity::Support), // not followed
+            edge("e-in", "other", "old", Polarity::Support), // not retracted
+        ]);
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        for outcome in [round::Outcome::Replace, round::Outcome::Merge] {
+            let writes = RefCell::new(Vec::new());
+            let retractions = RefCell::new(Vec::new());
+            let action = round::Action {
+                outcome,
+                node: Some("old".into()),
+                text: "new".into(),
+                polarity: "support".into(),
+                note: "".into(),
+            };
+            let made = apply_action_with(
+                &ctx,
+                "root",
+                &action,
+                |text, on, polarity| {
+                    writes.borrow_mut().push((
+                        text.to_string(),
+                        on.to_string(),
+                        polarity.to_string(),
+                    ));
+                    Ok(format!("made-{}", writes.borrow().len()))
+                },
+                |old| {
+                    retractions.borrow_mut().push(old.to_string());
+                    Ok(())
+                },
+            )
+            .unwrap();
+            let owned = |t: &str, on: &str, p: &str| (t.to_string(), on.to_string(), p.to_string());
+            assert_eq!(
+                writes.into_inner(),
+                vec![owned("new", "a", "support"), owned("new", "b", "attack")],
+                "{outcome:?}"
+            );
+            // Edges first, then the old claim; never the self edge or the incoming edge.
+            assert_eq!(
+                retractions.into_inner(),
+                ["e-a", "e-b", "old"],
+                "{outcome:?}"
+            );
+            assert_eq!(made.as_deref(), Some("made-1"));
+        }
+    }
+
+    #[test]
+    fn s369_4_ac1_f_exp_3_a_failed_write_retracts_nothing_and_a_missing_node_writes_nothing() {
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let action = |outcome| round::Action {
+            outcome,
+            node: None,
+            text: "new".into(),
+            polarity: "support".into(),
+            note: "".into(),
+        };
+        for outcome in [
+            round::Outcome::Replace,
+            round::Outcome::Merge,
+            round::Outcome::Undercut,
+        ] {
+            let result = apply_action_with(
+                &ctx,
+                "root",
+                &action(outcome),
+                |_, _, _| panic!("no write without a node"),
+                |_| panic!("no retraction without a node"),
+            );
+            assert_eq!(result, Err("node_missing".into()), "{outcome:?}");
+        }
+        let mut with_old = action(round::Outcome::Replace);
+        with_old.node = Some("old".into());
+        let result = apply_action_with(
+            &ctx,
+            "root",
+            &with_old,
+            |_, _, _| Err("refused".into()),
+            |_| panic!("no retraction after a failed write"),
+        );
+        assert_eq!(result, Err("refused".into()));
+    }
+
     fn ctx_parts() -> (MapView, open::Snapshot) {
         (
             MapView {

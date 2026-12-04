@@ -9,6 +9,15 @@
         "positions": []
       },
       "returns": { "err": "provide_exactly_one_subject_or_question" }
+    },
+    {
+      "call": "api.proposals",
+      "args": {
+        "space": "demo",
+        "question": "missing",
+        "node": "n"
+      },
+      "returns": { "err": "unknown_question" }
     }
   ]
 }
