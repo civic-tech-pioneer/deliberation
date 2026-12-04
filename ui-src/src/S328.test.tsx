@@ -44,6 +44,11 @@ it('S328-1 ac1 F-CRD-5 the opened node shows each stance and impression value wi
     ['42.0% · impression', 'judge (Jev) for youAgent voice · agent:local/deliberation', 'assessment'],
   ]);
   expect(rows[1].querySelector('.kit-voice-mark-agent')).not.toBeNull();
+  // F-PAG-4: each row's state, provenance and history too (P1.2).
+  expect(rows.map(row => [row.cells[3].textContent, row.cells[4].textContent, row.cells[5].textContent])).toEqual([
+    ['stated', 'Recorded by Deliberation', 'Current only'],
+    ['stated', 'Jev judged for a participant', 'Current only'],
+  ]);
   // The subject is not repeated in each row (S314 #71): the heading names it.
   expect(host.querySelector('.map-detail-attitudes tbody')?.textContent).not.toContain('Plant trees');
 });
@@ -92,6 +97,20 @@ it('S328-2 ac2 an edge crux is clamped to two lines and keeps its full wording',
   expect(button.querySelector('.map-clamp')?.textContent).toBe('Costs are low supports Root');
   const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
   expect(code).toMatch(/\.map-clamp \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/);
+});
+
+it('S328-2 ac2 a long edge crux keeps its full wording as title and accessible name (P1.1)', async () => {
+  const long = (words: string) => `${words} `.repeat(6).trim();
+  const nodes = [claim('r', long('The city should plant more street trees')), claim('a', long('Costs are lower than the stormwater saved')), claim('b', long('The maintenance budget was miscounted')), edge('e1', 'support', 'a', 'r'), edge('e2', 'attack', 'b', 'e1')];
+  const host = mount(nodes, { cruxes: [{ node: 'e2', voi: 0.2, sway: 0.1 }] });
+  const wording = `${long('The maintenance budget was miscounted')} argues against [${long('Costs are lower than the stormwater saved')} supports ${long('The city should plant more street trees')}]`;
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Cruxes"] button')).not.toBeNull());
+  const button = host.querySelector('section[aria-label="Cruxes"] button') as HTMLButtonElement;
+  // The clamp hides lines, not words: the title and the name (the button's text, no aria-label) hold all of it.
+  expect(button.title).toBe(wording);
+  expect(button.getAttribute('aria-label')).toBeNull();
+  expect(button.textContent).toBe(wording);
+  expect(button.querySelector('.map-clamp')?.textContent).toBe(wording);
 });
 
 it('S328-3 ac1 F-STN-2 F-SHW-7 each card names its raiser with a voice mark, person and agent apart by shape', async () => {
