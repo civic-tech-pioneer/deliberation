@@ -81,7 +81,7 @@
 .map-explore h4 { margin: .8rem 0 .3rem; font-size: .9rem; }
 .map-now { font-weight: 600; overflow-wrap: anywhere; }
 .map-budget { color: var(--kit-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
-.map-queue { margin: 0; padding-left: 1.2rem; }
+.map-queue { margin: 0; padding-left: 1.2rem; max-height: 28rem; overflow-y: auto; }
 .live-map .map-queue li { display: grid; gap: .2rem; margin-block: .6rem; }
 .map-queue small { color: var(--kit-muted); font-variant-numeric: tabular-nums; }
 .map-queue-next > span:first-child, .map-queue-now > span:first-child { font-weight: 600; }
