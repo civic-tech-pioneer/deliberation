@@ -349,9 +349,12 @@ pub(crate) fn research(
     lens: &Lens,
 ) -> Result<Vec<ResearchNode>, String> {
     let data = computed(space, question, lens)?;
+    Ok(research_rows(&data))
+}
+
+fn research_rows(data: &Computed) -> Vec<ResearchNode> {
     let catalog = catalog_readings(&data);
-    Ok(data
-        .report
+    data.report
         .nodes
         .iter()
         .map(|(id, dfquad)| {
@@ -372,7 +375,7 @@ pub(crate) fn research(
                 spread_high: reading.map(|row| credence::per_mille(row.high)),
             }
         })
-        .collect())
+        .collect()
 }
 
 pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Crux>, String> {
@@ -722,6 +725,89 @@ fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s365_ac1_f_crd_7_research_rows_show_catalog_and_cycle_absence() {
+        let active = ["root".to_string()].into();
+        let roots = ["root".to_string()].into();
+        let report = answer::compute(&active, &roots, &[], &[], &answer::Lens::default(), None);
+        let mut data = Computed {
+            question: "q".into(),
+            roots: vec!["root".into()],
+            subjects: BTreeMap::new(),
+            current: vec![],
+            drafts: vec![],
+            raised: BTreeSet::new(),
+            active,
+            arguments: vec![],
+            report,
+        };
+        let rows = research_rows(&data);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0]
+                .readings
+                .iter()
+                .map(|r| r.semantics.as_str())
+                .collect::<Vec<_>>(),
+            ["dfquad-1", "wlo", "jnb", "woe", "glo"]
+        ); // F-CRD-7
+        assert!(rows[0].readings.iter().all(|r| r.per_mille == Some(500)));
+        assert_eq!(
+            (rows[0].consensus, rows[0].spread_low, rows[0].spread_high),
+            (Some(500), Some(500), Some(500))
+        );
+        data.arguments.push(SolvedArgument {
+            id: "root".into(),
+            source: "root".into(),
+            target: "root".into(),
+            supports: true,
+        });
+        let cyclic = research_rows(&data);
+        assert_eq!(cyclic[0].readings[0].per_mille, Some(500));
+        assert!(
+            cyclic[0]
+                .readings
+                .iter()
+                .skip(1)
+                .all(|r| r.per_mille.is_none())
+        );
+        assert_eq!(cyclic[0].consensus, None);
+    }
+
+    #[test]
+    fn s365_ac1_f_del_5_answer_drops_and_restores_disabled_judge() {
+        let nodes = ["root".to_string()].into();
+        let impression = answer::Stance {
+            node: "root".into(),
+            author: "judge".into(),
+            voice: "agent:local/deliberation".into(),
+            basis: BasisSelection::Assessment,
+            per_mille: 900,
+            impression: true,
+        };
+        let source = "caller:page;operation:impression;judge:caller:page";
+        let result = |judges: &[String]| {
+            let stances = if judge_enabled(source, judges) {
+                vec![impression.clone()]
+            } else {
+                vec![]
+            };
+            answer::compute(
+                &nodes,
+                &nodes,
+                &[],
+                &stances,
+                &answer::Lens::default(),
+                None,
+            )
+            .roots[0]
+                .per_mille
+        };
+        assert_eq!(result(&["caller:page".into()]), 900); // F-DEL-5
+        assert_eq!(result(&[]), 500); // F-DEL-5
+        assert_eq!(result(&["caller:page".into()]), 900); // F-DEL-5
+    }
 
     #[test]
     fn f_wls_1_ac1_reader_stance_or_draft_clears_crux() {

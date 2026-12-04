@@ -648,17 +648,32 @@ fn apply_action(
     action: &round::Action,
     result: &str,
 ) -> Result<Option<String>, String> {
-    let raise = |text: &str, on: &str, polarity: &str| {
-        writes::raise_claim_with_role_result(
-            ctx.space,
-            ctx.question,
-            text,
-            Some(on),
-            Some(polarity_of(polarity)),
-            WriteMode::Own,
-            Some(result),
-        )
-    };
+    apply_action_with(
+        ctx,
+        node,
+        action,
+        |text, on, polarity| {
+            writes::raise_claim_with_role_result(
+                ctx.space,
+                ctx.question,
+                text,
+                Some(on),
+                Some(polarity_of(polarity)),
+                WriteMode::Own,
+                Some(result),
+            )
+        },
+        |old| writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own),
+    )
+}
+
+fn apply_action_with(
+    ctx: &RoundCtx,
+    node: &str,
+    action: &round::Action,
+    mut raise: impl FnMut(&str, &str, &str) -> Result<String, String>,
+    mut retract: impl FnMut(&str) -> Result<(), String>,
+) -> Result<Option<String>, String> {
     match action.outcome {
         round::Outcome::Add | round::Outcome::OtherSide => {
             raise(&action.text, node, &action.polarity).map(Some)
@@ -688,9 +703,9 @@ fn apply_action(
                 made = Some(raise(&action.text, node, &action.polarity)?);
             }
             for (edge, _, _) in &edges {
-                writes::retract(ctx.space, edge, "deliberation.raise", WriteMode::Own)?;
+                retract(edge)?;
             }
-            writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own)?;
+            retract(old)?;
             Ok(made)
         }
     }
@@ -952,6 +967,117 @@ pub(crate) fn in_flight(space: &str, question: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exports::mods::deliberation::api::MapNode;
+
+    #[test]
+    fn s365_ac1_f_exp_3_sorter_actions_write_and_retract_expected_nodes() {
+        use std::cell::RefCell;
+        let (mut map, snapshot) = ctx_parts();
+        map.nodes.push(MapNode {
+            id: "edge-old".into(),
+            text: "support".into(),
+            kind: "edge".into(),
+            polarity: Some(Polarity::Support),
+            source: Some("old".into()),
+            target: Some("root".into()),
+            credence: 500,
+            settled: true,
+            raised: true,
+        });
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        for (outcome, named, expected_write, expected_retract) in [
+            (
+                round::Outcome::Add,
+                None,
+                Some(("new", "root", "support")),
+                vec![],
+            ),
+            (
+                round::Outcome::OtherSide,
+                None,
+                Some(("new", "root", "attack")),
+                vec![],
+            ),
+            (
+                round::Outcome::Undercut,
+                Some("edge-old"),
+                Some(("new", "edge-old", "attack")),
+                vec![],
+            ),
+            (round::Outcome::Duplicate, Some("old"), None, vec![]),
+            (round::Outcome::Refine, Some("old"), None, vec![]),
+            (round::Outcome::Drop, None, None, vec![]),
+            (
+                round::Outcome::Replace,
+                Some("old"),
+                Some(("new", "root", "support")),
+                vec!["edge-old", "old"],
+            ),
+            (
+                round::Outcome::Merge,
+                Some("old"),
+                Some(("new", "root", "support")),
+                vec!["edge-old", "old"],
+            ),
+        ] {
+            let writes = RefCell::new(Vec::new());
+            let retractions = RefCell::new(Vec::new());
+            let action = round::Action {
+                outcome,
+                node: named.map(str::to_string),
+                text: "new".into(),
+                polarity: if outcome == round::Outcome::OtherSide {
+                    "attack"
+                } else {
+                    "support"
+                }
+                .into(),
+                note: "".into(),
+            };
+            let result = apply_action_with(
+                &ctx,
+                "root",
+                &action,
+                |text, on, polarity| {
+                    writes.borrow_mut().push((
+                        text.to_string(),
+                        on.to_string(),
+                        polarity.to_string(),
+                    ));
+                    Ok("made".into())
+                },
+                |old| {
+                    retractions.borrow_mut().push(old.to_string());
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                writes.into_inner(),
+                expected_write
+                    .into_iter()
+                    .map(|(text, on, polarity)| (text.into(), on.into(), polarity.into()))
+                    .collect::<Vec<_>>(),
+                "{outcome:?}"
+            ); // F-EXP-3
+            assert_eq!(retractions.into_inner(), expected_retract, "{outcome:?}");
+            assert_eq!(
+                result.as_deref(),
+                if expected_write.is_some() {
+                    Some("made")
+                } else {
+                    named
+                }
+            );
+        }
+    }
     fn ctx_parts() -> (MapView, open::Snapshot) {
         (
             MapView {

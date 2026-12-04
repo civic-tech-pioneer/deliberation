@@ -166,7 +166,7 @@ through the toolset, claiming them as a role does (F-WRK-3).
   provenance; answers are cached per (judge, node, model).
 - **Extractor** (`demo/dialogue` stages 1 to 8): JSONL or "Name: text";
   transcript id = SHA-256 of canonical JSON turns (S343: the allowlist has no BLAKE3 or CBOR crate); segments split on sentence ends.
-  Rules: "X because Y" is support Y → X; "I disagree that X because Y" is attack Y → X; "I disagree that X" a stance near
+  Rules: "X because Y" is support Y → X; "I disagree that X because Y" and "I disagree with X because Y" are attack Y → X; "I disagree that X" a stance near
   0. Agent answers are validated, recorded in the cassette under
   an idempotent C5 key of transcript id and extractor version, replayed. The extractor responds with `{"items":[{"turn":1,"claim":"...","because":"...","stance":800}]}`; invalid items carry a rejection reason. Stances fold per (speaker,
   claim), latest turn. `prov`: transcript, turn and speaker; the source record holds a quote of at most 280 bytes only with consent.
@@ -490,6 +490,8 @@ it claims (F-APP-5).
   may emit `changed` even when no entry was written, causing extra re-reads.
   **Known limit S303 R1.2:** C1 marks every confirmed draft `agent-assisted:`, so a page-authored draft and an agent-authored draft share the same label after confirmation.
   **Known limit S303 R1.4:** the kit shows `agent:local/deliberation` on a person's row when the capability supplied its agent voice; hiding that voice id needs an Attitudes kit change.
+
+The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layout-ci.yml`) runs at 375 and 1280 px. It measures nested argument widths, the two-line crux clamp, transcript clipping, the selected-line frame and reduced motion. Its markup is a hand-written fixture using the page's CSS; the check also applies a bad frame and clipped transcript mutation to prove those measurements fail.
 
 ## 7. Open questions
 

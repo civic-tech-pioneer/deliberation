@@ -288,6 +288,8 @@ it('s320_ac2_argument_detail_names_relation_once', async () => {
 });
 
 it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and node research', async () => {
+  const scroll = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll });
   const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: true, raised: true };
   const child = { ...root, id: 'c', text: 'Shade', credence: 600 };
   const rows = [root, child].map(node => ({ node: node.id, readings: [
@@ -308,6 +310,7 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
   expect(host.querySelector('.map-consensus')?.textContent).toContain('66.0%–72.0%');
   (host.querySelector('.map-research summary') as HTMLElement).click();
   await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.map-research summary')));
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(5);
   const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
   (shade.querySelector('button') as HTMLButtonElement).click();

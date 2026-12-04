@@ -123,6 +123,21 @@ def main():
         assert first == again
         roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
         assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim'} <= {role['name'] for role in roles}, roles
+        # F-ROL-1: declaration fields constrain what each role can read and write.
+        kind = lambda suffix: f'local/deliberation#deliberation.{suffix}'
+        for name, profile, item_kind, output_kind, basis in [
+            ('proposer-claim', 'proposer', 'claim', 'raise', 'opinion'),
+            ('proposer-edge', 'proposer', 'edge', 'raise', 'opinion'),
+            ('demo-judge-claim', 'jev', 'claim', 'impression', 'assessment'),
+            ('proposer-round', 'proposer', 'worklist', 'raise', 'opinion'),
+            ('proposer-2-round', 'proposer-2', 'worklist', 'raise', 'opinion'),
+            ('sorter-round', 'sorter', 'worklist', 'raise', 'opinion'),
+        ]:
+            role = require_one(roles, lambda row: row['name'] == name, name)
+            assert role['identity'] == 'local/deliberation', role
+            assert role['profile'] == profile and role['worklist'] == kind('worklist'), role
+            assert role['item-kind'] == kind(item_kind) and role['output-kind'] == kind(output_kind), role
+            assert role['basis'] == basis and role['mode'] == 'stated', role
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 2 and any(record['id'] == first for record in records)
         original = require_one(records, lambda record: record['id'] == first, 'original question')
@@ -142,6 +157,11 @@ def main():
             'quotes': False, 'agent': False,
         })
         assert len(imported['lines']) == 2 and imported['lines'][0]['text'] is None, imported
+        support_ids = imported['lines'][0]['nodes']
+        support_edge = page(port, 'attitudes', 'api.get', {'id': page(port, 'deliberation', 'api.stance-target', {
+            'space': SPACE, 'node': support_ids[2],
+        })['subject']})
+        assert support_edge['title'] == 'support', support_edge  # F-TRN-2: plain because remains support
         assert page(port, 'deliberation', 'api.import-transcript', {
             'space': SPACE, 'question': first,
             'text': 'Alice: Trees help because shade cools.\nEve: Buses matter.',
@@ -253,6 +273,18 @@ def main():
                    for e in alice_detail['entries']), alice_detail
         assert any(e['kind'].endswith('deliberation.stance') and e['state'] == 'draft'
                    and e['per-mille'] == 0 for e in alice_detail['entries']), alice_detail
+        # F-MAP-4: confirming Alice's raise gives her the node; the capability cannot retract it.
+        alice_raise = require_one(drafts, lambda d: d['subject'] == physical[0]
+                                  and d['kind'].endswith('deliberation.raise'), 'Alice raise')
+        page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
+            {'id': alice_raise['id'], 'action': 'confirm', 'value': None},
+        ]})
+        page(port, 'deliberation', 'api.retract', {'space': SPACE, 'node': claim_id,
+                                                  'kind': 'deliberation.raise', 'mode': 'own'})
+        retained = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': claim_id,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
+        assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'self'
+                   for e in retained['entries']), retained
         # F-TRN-2, F-TRN-4: rule stances from nobody are rejected, with a reason.
         nobody = page(port, 'deliberation', 'api.import-transcript', {
             'space': SPACE, 'question': first,
@@ -466,6 +498,10 @@ def main():
         assert no_answer() == 500
         govern_judges(['jev', 'caller:page'], [])
         assert page_error(port, 'deliberation', 'api.impression', {**impression, 'node': roots[0]}) == 'node_not_in_question'
+        assert page_error(port, 'deliberation', 'api.raise-edge', {
+            'space': SPACE, 'question': second, 'polarity': 'support',
+            'source': 'unknown-node', 'target': no, 'mode': 'own',
+        }) in ('unknown_node', 'node_missing')  # F-USE-4: no out-of-map write
         assert page_error(port, 'deliberation', 'api.impression', {**impression, 'per-mille': 1001}) == 'impression_out_of_range'
         # F-USE-1, F-JDG-1: the impression through C4 is stored as an assessment naming its judge.
         page(port, 'deliberation', 'api.impression', impression)
@@ -700,6 +736,8 @@ def main():
         sorted_node = {'space': sorted_space, 'question': sorted_question}
         page(port, 'deliberation', 'api.pause', sorted_node)
         sorted_root = require_one(page(port, 'deliberation', 'api.list', {'space': sorted_space}), lambda x: x['id'] == sorted_question, 'sorted question')['roots'][0]
+        assert page(port, 'deliberation', 'api.proposals', {**sorted_node, 'node': sorted_root}) == []
+        assert page_error(port, 'deliberation', 'api.proposals', {**sorted_node, 'question': 'missing', 'node': sorted_root}) == 'unknown_question'
         page(port, 'agent', 'script.install', {
             'profile': 'sorter',
             'subject': round_subject('sorter round 1', {
