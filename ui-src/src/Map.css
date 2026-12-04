@@ -68,7 +68,8 @@
 .map-taken label, .map-taken input, .map-taken select { display: block; width: 100%; margin-block: .4rem; }
 @media (min-width: 1000px) {
   .map-board { grid-template-columns: minmax(0, 1fr) 22rem; }
-  .map-board > .map-grid { grid-column: 1; grid-row: 1 / span 4; }
+  .map-board > .map-grid { grid-column: 1; grid-row: 1; }
+  .map-board > .map-side { grid-row: 1; }
   .map-board > .map-side { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
 }
 
