@@ -6,6 +6,18 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S343 deliberation: a transcript becomes part of the map (order of work step 3)
+Sketched 2026-12-04 10:15 UTC by Deputy Paper. Builder Codex (rule 3: S340 and S342 are Claude), reviewer Claude. Main line: VISION order of work step 3 (transcripts); folds in #27 (retract from the page), since F-PAG-5 names both. Issues: #99, #27, #102 (F-PAG-5 part). spec-check: spec-lint only at 2927c7f (PASS, warnings only; deliberation not yet adopted to `[spec] levels`).
+Alice pastes the transcript of a meeting with Bob and Eve into a question she has open, maps "Alice" to herself and the others to nobody, and reads the map that comes out.
+1. She pastes or opens a transcript (JSONL or "Name: text") and maps each speaker label to herself or to nobody; members wait for step 5. F-TRN-1.
+2. The extractor finds claims, "X because Y" supports and stances by its rules and, only if she consents, by an agent (the scripted mock in tests and user-sim); an item it rejects is listed with its reason. F-TRN-2.
+3. What she said becomes drafts in her name that only she confirms; what an unmapped speaker said is raised in the extractor's voice, never with a stance, marked "said by Eve, turn 12". F-TRN-3, F-TRN-4.
+4. Each node from the transcript shows its utterances (transcript, turn, speaker), with the quote only if she allowed quotes; importing the same transcript again gives the same map and does not ask the agent again. F-TRN-5, F-TRN-6.
+5. From the page she imports a transcript, gives and clears her stance on a node, and retracts a node she raised. F-PAG-5.
+- Touches: logic/ (extractor, transcript store, import), wit/ only additive (C4 `deliberation.wit` gains `import`, as TECHNICAL 5 names it), ui-src/ + ui/ (transcript beside the map, speaker mapping, utterances on a node, stance clear and retract). Interfaces: C4 additive; records other mods import stay as on main; drafts and retract through C1 as on main.
+- Constraints: agent extraction runs on the scripted mock (recorded cassettes) for tests and user-sim; no real provider is needed to accept. Speakers mapped to members (step 5) stay out; a confirmed stance is cleared through the attitudes link as decided in D-S309b. Each id is named in a test beside its assertion; the PR closes #99 and #27 and says `Refs #102`.
+- `deputy compares` the transcript beside the map, a node's utterances and the stance clear and retract controls at 375 and 1280, light and dark, against the dialogue and agora demos (`../computenet/demo/dialogue`, `demo/agora`).
+
 ## Done
 
 ## Deputy decisions
