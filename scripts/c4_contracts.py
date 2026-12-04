@@ -1,9 +1,10 @@
 """C4 contract checks against live C1, C7, C8 and the page RPC in Watane."""
 import json
-import subprocess
 import time
 import urllib.request
 from pathlib import Path
+
+from preview import serve, stop
 
 ROOT = Path(__file__).resolve().parents[1]
 SPACE = 's269-c4-contract'
@@ -45,23 +46,8 @@ def page_error(port, host, name, args):
 
 def main():
     started = False
-    provider_file = ROOT / '.watane-dev.json'
-    prior_providers = provider_file.read_bytes() if provider_file.exists() else None
-    foundation_file = ROOT.parent / 'attitudes/.watane-dev.json'
-    prior_foundation = foundation_file.read_bytes() if foundation_file.exists() else None
     try:
-        provider_file.write_text(json.dumps({'local_providers': {
-            'attitudes': '../attitudes',
-            'agent': '../agentic-harness/mock',
-            'system-one': '../system-one/fake',
-        }}))
-        foundation_file.write_text(json.dumps({'local_providers': {
-            'agent': '../agentic-harness/mock',
-        }}))
-        run = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(ROOT)], capture_output=True, text=True)
-        assert run.returncode == 0, run.stdout + run.stderr
-        preview = json.loads(run.stdout.splitlines()[-1])
-        assert preview['ok'], preview
+        preview = serve()
         started = True
         port = preview['result']['api'].split(':')[2].split('/')[0]
         question = 'Should the city plant more street trees?'
@@ -336,15 +322,7 @@ def main():
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:
-            subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(ROOT)], check=True, stdout=subprocess.DEVNULL)
-        if prior_providers is None:
-            provider_file.unlink(missing_ok=True)
-        else:
-            provider_file.write_bytes(prior_providers)
-        if prior_foundation is None:
-            foundation_file.unlink(missing_ok=True)
-        else:
-            foundation_file.write_bytes(prior_foundation)
+            stop()
 
 
 if __name__ == '__main__':

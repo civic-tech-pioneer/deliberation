@@ -4,3 +4,4 @@ logic/target/
 ui-src/node_modules/
 .watane-dev.json
 logic.wasm
+__pycache__/
