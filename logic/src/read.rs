@@ -349,7 +349,7 @@ pub(crate) fn exploration_reads(
 }
 
 /// The nodes among `nodes` that a person raised or took a stance on, from their C1 history and
-/// the space's drafts (F-EXP-4).
+/// the space's drafts in a non-agent voice (F-EXP-4).
 pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<String>, String> {
     if nodes.is_empty() {
         return Ok(BTreeSet::new());
@@ -387,8 +387,9 @@ pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<S
             let pending = drafts
                 .iter()
                 .filter(|a| a.subject == *p && a.kind == stance)
-                .count();
-            crate::round::person_touched(&sources, &voices, pending)
+                .map(|a| a.voice.as_str())
+                .collect::<Vec<_>>();
+            crate::round::person_touched(&sources, &voices, &pending)
         })
         .map(|(node, _)| node)
         .collect())
