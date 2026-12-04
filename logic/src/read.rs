@@ -313,6 +313,25 @@ pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Cru
         .collect())
 }
 
+/// A stance as the worklist sees it: the node it is on and whose voice it is.
+struct Held<'a> {
+    node: &'a str,
+    voice: &'a str,
+    draft: bool,
+}
+
+/// Whether the reader has a current or pending stance on `node` (F-WLS-1).
+fn reader_has_stance(held: &[Held], node: &str) -> bool {
+    held.iter()
+        .any(|h| h.node == node && (h.draft || h.voice == "self"))
+}
+
+/// Whether any person (a voice that is not an agent's) has a current stance on `node` (F-WLS-1).
+fn person_has_stance(held: &[Held], node: &str) -> bool {
+    held.iter()
+        .any(|h| h.node == node && !h.draft && !h.voice.starts_with("agent:"))
+}
+
 /// The per-mille pair of one ranked node (TECHNICAL 3, F-SHW-D4).
 fn sway_of(ranked: crux::Ranked) -> NodeSway {
     NodeSway {
@@ -352,8 +371,25 @@ pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<W
         .iter()
         .map(|(id, c)| (id.clone(), c.base))
         .collect();
+    let stance_kind = owned_kind("deliberation.stance");
+    let held = data
+        .current
+        .iter()
+        .map(|a| (a, false))
+        .chain(data.drafts.iter().map(|a| (a, true)))
+        .filter(|(a, _)| a.kind == stance_kind)
+        .map(|(a, draft)| Held {
+            node: a.subject.as_str(),
+            voice: a.voice.as_str(),
+            draft,
+        })
+        .collect::<Vec<_>>();
     let mut items = crux::top_three(&bases, &data.arguments, &data.roots)
         .into_iter()
+        .filter(|c| {
+            open::physical(space, &c.node)
+                .map_or(true, |physical| !reader_has_stance(&held, &physical))
+        })
         .map(|c| WorkItem {
             kind: "crux".into(),
             node: c.node,
@@ -363,11 +399,7 @@ pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<W
         .collect::<Vec<_>>();
     for id in &data.active {
         let physical = open::physical(space, id)?;
-        if !data
-            .current
-            .iter()
-            .any(|a| a.subject == physical && a.kind == owned_kind("deliberation.stance"))
-        {
+        if !person_has_stance(&held, &physical) {
             items.push(WorkItem {
                 kind: "stance".into(),
                 node: id.clone(),
@@ -474,6 +506,67 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f_wls_1_ac1_reader_stance_or_draft_clears_crux() {
+        let held = [
+            Held {
+                node: "a",
+                voice: "self",
+                draft: false,
+            },
+            Held {
+                node: "b",
+                voice: "other",
+                draft: true,
+            },
+            Held {
+                node: "c",
+                voice: "someone",
+                draft: false,
+            },
+            Held {
+                node: "d",
+                voice: "agent:x",
+                draft: false,
+            },
+        ];
+        assert!(reader_has_stance(&held, "a"));
+        assert!(reader_has_stance(&held, "b"));
+        assert!(!reader_has_stance(&held, "c"));
+        assert!(!reader_has_stance(&held, "d"));
+        assert!(!reader_has_stance(&held, "e"));
+    }
+
+    #[test]
+    fn f_wls_1_ac2_only_a_person_clears_stance_need() {
+        let held = [
+            Held {
+                node: "a",
+                voice: "agent:local/deliberation",
+                draft: false,
+            },
+            Held {
+                node: "b",
+                voice: "self",
+                draft: false,
+            },
+            Held {
+                node: "c",
+                voice: "alice",
+                draft: false,
+            },
+            Held {
+                node: "d",
+                voice: "self",
+                draft: true,
+            },
+        ];
+        assert!(!person_has_stance(&held, "a"));
+        assert!(person_has_stance(&held, "b"));
+        assert!(person_has_stance(&held, "c"));
+        assert!(!person_has_stance(&held, "d"));
+    }
 
     #[test]
     fn f_shw_d4_ac2_sway_of_rounds_and_orders_per_mille() {
