@@ -73,3 +73,24 @@ test('s343_ac2_detail_shows_utterances_and_quote_only_when_stored', async () => 
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Bob'));
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('“Roots crack the sidewalks”');
 });
+
+test('regress_S343_withdrawn_quote_consent_rereads_transcripts', async () => {
+  // F-TRN-5, F-TRN-6: a refused withdrawal has erased quotes, so the page must re-read.
+  let quoted = true;
+  const line = () => ({ turn: 1, speaker: 'Eve', text: quoted ? 'Roots crack the sidewalks' : null, claims: [], nodes: [] });
+  window.watane = { on: vi.fn(), call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [root] } };
+    if (name === 'api.import-transcript') { quoted = false; return { err: 'transcript_quote_consent_changed' }; }
+    if (name === 'api.transcripts') return { ok: [{ id: 'abc123', lines: [line()], rejected: [] }] };
+    if (name === 'api.inspect') return { ok: { id: 'root', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    return { ok: [] };
+  }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Map space="pool" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-transcript article')?.textContent).toContain('“Roots crack the sidewalks”'));
+  const textarea = host.querySelector('#transcript-text') as HTMLTextAreaElement;
+  textarea.value = 'Eve: Roots crack the sidewalks.'; textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('.map-transcript button[type=submit]') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Quote permission changed'));
+  await vi.waitFor(() => expect(host.querySelector('.map-transcript article')?.textContent).not.toContain('Roots crack the sidewalks'));
+});
