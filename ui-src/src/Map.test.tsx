@@ -93,8 +93,8 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelectorAll('.map-attitude-values a')).toHaveLength(2));
-  const links = Array.from(host.querySelectorAll('.map-attitude-values a')) as HTMLAnchorElement[];
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes a')).toHaveLength(2));
+  const links = Array.from(host.querySelectorAll('.map-detail-attitudes a')) as HTMLAnchorElement[];
   expect(links[0].textContent).toBe('Drop this draft in Attitudes');
   expect(links[0].href).toContain('space=demo#drafts');
   expect(links[1].textContent).toBe('Open Attitudes');
