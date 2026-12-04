@@ -6,18 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S336 deliberation: exploration that sorts and steers (order of work step 2)
-Sketched 2026-12-04 07:05 UTC by Deputy Scissors. Builder Claude (rule 3: S333 and S335 are Codex), reviewer Codex. Main line: VISION order of work step 2 (value of information), D4. Issues: #98, #94 (F-DEL-4 part), #100 (F-ROL-1 part). spec-check: spec-lint only at 44dc381 (PASS, warnings only; deliberation not yet adopted to `[spec] levels`).
-Alice opens a question with two proposers and the sorter enabled and lets exploration run.
-1. Each round asks each proposer in turn for arguments for and against one node, the second seeing the first's; the sorter sorts every proposal into add, duplicate, replace, merge, refine, other side, undercut or drop, and the node shows what each proposal became. F-EXP-1, F-EXP-3, F-ROL-1.
-2. Replace and merge never touch a node a person raised or took a stance on; a proposal the sorter rejected for a node is not proposed for that node again. F-EXP-4, F-EXP-9.
-3. A link (edge) gets rounds like a claim: its arguments say why it holds or fails, never whether its source is true. F-EXP-5.
-4. The next round goes to the node with the highest value of information, halved for each round it already had; exploration stops when every node is below the threshold or the budget is spent, and the page and `api` say which. F-EXP-6, F-EXP-7.
-5. Pause, resume and stop: stop cancels queued rounds and lets rounds in flight finish; nothing a stopped round would add appears after it finished. F-DEL-4.
-- Touches: logic/ (exploration, sorter), wit/ only additive (C4 `deliberation.wit`), ui-src/ + ui/ only for showing what a proposal became and the stop reason. Interfaces: C4 additive; records other mods import stay as on main.
-- Constraints: agent roles run on the scripted mock (recorded cassettes) for tests and user-sim; Jev/real providers are not needed to accept. The F-DEL-5 creator choices and F-WLS-2 (step 5) stay out. Each id is named in a test beside its assertion; the PR closes #98 and says `Refs #94 #100` (ids stay open there).
-- `deputy compares` only if the node view changes visibly: the node with its sorted proposals at 375 and 1280, light and dark, against the deliberate demo.
-
 ## Done
 
 ## Deputy decisions
