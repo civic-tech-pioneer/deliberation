@@ -6,18 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S352 deliberation: consensus over several semantics and the research view (order of work step 4)
-Sketched 2026-12-04 13:50 UTC by Deputy Rock. Builder Codex (rule 3: S350 Codex, S351 Claude), reviewer Claude. Main line: VISION order of work step 4 (framing and semantics), after S343 (step 3). Issues: #97 (F-CRD-7), #102 (F-SHW-D6 part). spec-check: spec-lint only at c684176 (PASS, warnings only; deliberation not yet adopted to `[spec] levels`).
-Story: Alice opens a deliberation and, beside the answer under DF-QuAD, sees a consensus over several semantics and how far they disagree; a research view shows, per root and per node, each semantics' credence behind that consensus.
-1. Every node gets a credence vector over `dfquad`, `wlo`, `jnb`, `woe` and `glo` on the same base (formulas: Deputy decisions, S352 BLOCKED), and each root shows the consensus (σ of the mean logit over `wlo`, `jnb`, `woe`) and its spread [min, max] over those five layers next to its DF-QuAD credence (F-CRD-7).
-2. A research view on the page shows, for each root and for an opened node, each semantics' value, the consensus and the spread, under the reader's current lens (F-SHW-D6).
-3. Callers read it through the interface: `answer` with a named catalog semantics returns that layer's root credences, and the consensus and spread are readable too (F-CRD-8 for the new layers); `dfquad-1` stays the default and answers as before.
-- Touches: `logic/` (aggregates, read path), `wit/` (`answer` semantics and a consensus read: additions only, compatible), `ui-src/` + `ui/` (root and research view), design/TECHNICAL.md 4 and 7 where the code settles a detail.
-- Interfaces: deliberation's public WIT gains semantics values and a consensus read; no existing call changes meaning (triage and other callers keep `dfquad-1`). Contract tests in `scripts/c4_contracts.py`.
-- Constraints: consensus feeds nothing inside (TECHNICAL 4); cycles stay specified for `dfquad` only, so a cyclic map shows the catalog layers as unavailable rather than guessing; exploration, VoI and cruxes keep using DF-QuAD.
-- Left out: `euler`, `qe`, `mlp` (no formulas pinned yet: https://github.com/civic-tech-pioneer/deliberation/issues/112); "readings" as roots (TECHNICAL's `deliberation.setup` framing names them, but FUNCTIONAL has no rule for them yet: a spec question for the human, not built here); several people (step 5).
-- `deputy compares` the root answer block and the research view at 375 and 1280, light and dark, against main and computenet's semantics or research screen if one exists.
-
 ## Done
 
 ## Deputy decisions
