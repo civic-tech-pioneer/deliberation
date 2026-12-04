@@ -1,7 +1,7 @@
 /** Live argument map and participation, owned by design/TECHNICAL.md sections 5–6. */
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { AuthorVoice, LensSwitch, VoiceMark, type AttitudeRow, type Lens } from './kit';
+import { AuthorVoice, LensSwitch, VoiceMark, Worklist, type AttitudeRow, type Lens, type WorkItem as KitItem } from './kit';
 import { readableError } from './readableError';
 import './Map.css';
 
@@ -110,6 +110,9 @@ export default function Map(props: { space: string; question: string; state?: st
   const [stanceNode, setStanceNode] = createSignal('');
   const [stanceValue, setStanceValue] = createSignal(500);
   const [stanceBasis, setStanceBasis] = createSignal<'opinion' | 'assessment'>('opinion');
+  const [taken, setTaken] = createSignal<WorkItem | null>(null);
+  const [takenValue, setTakenValue] = createSignal(500);
+  const [takenDrafted, setTakenDrafted] = createSignal('');
   const lensArg = () => ({ ...lens(), dropped: dropped() });
   let request = 0;
   let moverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -178,6 +181,23 @@ export default function Map(props: { space: string; question: string; state?: st
     };
     return rows.filter(node => sourceExists(node));
   };
+  /** The worklist's needs in words (F-WLS-1); each item is taken in place (F-SHW-5). */
+  const needLabel = (kind: string) => kind === 'crux' ? 'Crux without your stance' : kind === 'stance' ? 'Needs a stance' : kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression';
+  const openWork = () => workItems().filter(item => liveNodes().some(node => node.id === item.node));
+  const kitRows = createMemo(() => openWork().map(item => [item, { subject: present(item.node), need: needLabel(item.kind), reason: item.detail, priority: Math.round(item.priority * 100) / 100 }] as const));
+  const kitItems = () => kitRows().map(([, row]) => row);
+  let takenPanel: HTMLElement | undefined;
+  const take = (picked: KitItem) => {
+    const item = kitRows().find(([, row]) => row === picked)?.[0];
+    if (!item) return;
+    if (item.kind === 'impression') { setTaken(null); void inspect(item.node); return; }
+    setTaken(item); setTakenDrafted(''); setTakenValue(500);
+    queueMicrotask(() => takenPanel?.focus());
+  };
+  const draftTaken = async (item: WorkItem) => {
+    await write('stance', { node: item.node, 'per-mille': takenValue(), basis: stanceBasis(), mode: 'draft' });
+    if (!error()) setTakenDrafted(item.node);
+  };
   const weight = (edge: Node) => summaries()[edge.target ?? '']?.arguments.find(argument => argument.edge === edge.id)?.weight ?? (edge.credence * nodes.find(node => node.id === edge.source)!.credence / 1_000_000);
   const argumentsFor = (id: string, polarity: Polarity) => liveNodes().filter(node => node.kind === 'edge' && node.target === id && node.polarity === polarity).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id));
   /** "2 for, 1 against" above a target's two lists (#29); nothing when it has no arguments. */
@@ -202,14 +222,23 @@ export default function Map(props: { space: string; question: string; state?: st
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><For each={roots()}>{root => <article><strong>{present(root.root)}</strong><span class="map-answer-value">{percent(root['per-mille'])}</span><small>{root.settled ? 'Settled' : 'Still changing'} · {root.semantics}</small><Show when={root['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</For></section>
+    <div class="map-board"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
+      <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
+      <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
+        <Show when={item().kind === 'confirm'} fallback={<>
+          <label for="taken-stance">Your credence: {percent(takenValue())}</label><input id="taken-stance" type="range" min="0" max="1000" step="10" value={takenValue()} onInput={event => setTakenValue(Number(event.currentTarget.value))} />
+          <label for="taken-basis">Basis</label><select id="taken-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select>
+          <div class="actions"><button disabled={busy()} onClick={() => void draftTaken(item())}>Draft stance</button><button class="secondary" onClick={() => void inspect(item().node)}>Inspect</button><button class="secondary" onClick={() => setTaken(null)}>Close</button></div>
+          <Show when={takenDrafted() === item().node}><p role="status">Your stance is a draft. It counts after you confirm it. <a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></p></Show>
+        </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
+      </section>}</Show></div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={`map-node-card ${movers().includes(node.id) ? 'map-mover' : ''}`}>
       <div class="map-card-heading"><strong>{node.text}</strong><Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></div>
       {renderRaisers(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
       <strong>{percent(node.credence)}</strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
       <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderCount(node.id)}{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>
-    </article>}</For></section>
-    <section class="map-worklist" aria-label="Worklist"><h3>Worklist</h3><ul><For each={workItems().filter(item => liveNodes().some(node => node.id === item.node))}>{item => <li><strong>{present(item.node)}</strong> · {item.kind === 'crux' ? 'Crux' : item.kind === 'stance' ? 'Needs a stance' : item.kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression'}<p>{item.detail}</p><Show when={item.kind === 'confirm'} fallback={<button class="secondary" onClick={() => void inspect(item.node)}>Take item</button>}><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a></Show></li>}</For></ul></section>
+    </article>}</For></section></div>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
     <Show when={detail()}>{value => <section class="map-detail" aria-label="Node detail"><h3>Inside {present(value().id)}</h3><p>Base {percent(value().base)} · Credence {percent(value().credence)} · {value().settled ? 'Settled' : 'Still changing'} · {value().semantics}</p><p>Current entries only. Earlier attitudes are not available here.</p>
       <Show when={hasRecordedAndLiveJudge(value().entries, props.space)}><p>Recorded demo and live judge assessments are separate current entries.</p></Show>

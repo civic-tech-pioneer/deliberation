@@ -67,6 +67,9 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance');
   expect(host.querySelector('.map-worklist a')?.getAttribute('href')).toContain('space=demo#drafts');
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
+  // S331-4: the item is taken in place; its panel opens the node detail too.
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')).not.toBeNull());
+  (Array.from(host.querySelectorAll('.map-taken button')).find(button => button.textContent === 'Inspect') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('65.0%'));
   expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull();
   // S314 #71: the heading names the claim; each attitude row omits its repeated subject.
