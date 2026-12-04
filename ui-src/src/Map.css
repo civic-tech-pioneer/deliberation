@@ -37,7 +37,7 @@
 .map-row-actions a { display: block; margin-block: .2rem; }
 .map-raiser-values li { display: flex; align-items: flex-start; gap: .35rem; }
 .map-raiser-values .kit-voice-mark { flex: 0 0 auto; }
-.map-worklist { margin-block: 1rem; padding: 1rem; border: 1px solid var(--kit-border); border-radius: var(--kit-r); }
+.map-worklist { margin-block: 1rem; }
 .map-participate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .map-participate h3 { grid-column: 1 / -1; }
 .map-participate form { min-width: 0; padding: 1rem; border: 1px solid var(--kit-border); border-radius: 14px; }
@@ -55,4 +55,18 @@
   .map-detail-attitudes td:nth-child(6)::before { content: 'History: '; font-weight: 600; }
   .map-detail-attitudes td:nth-child(7)::before { content: 'Actions: '; font-weight: 600; }
   .map-detail-attitudes td.map-row-actions:empty { display: none; }
+}
+
+/* S331: the worklist beside the map (above it at phone width), always in view (F-SHW-5). */
+.map-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.map-worklist { display: grid; gap: .75rem; }
+.map-worklist .kit-worklist { margin: 0; }
+.map-empty { margin: 0; color: var(--kit-muted); }
+.map-taken { padding: 1rem; border: 1px solid var(--kit-accent); border-radius: var(--kit-r); }
+.map-taken h3 { margin-top: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.map-taken label, .map-taken input, .map-taken select { display: block; width: 100%; margin-block: .4rem; }
+@media (min-width: 1000px) {
+  .map-board { grid-template-columns: minmax(0, 1fr) 22rem; }
+  .map-board > .map-grid { grid-column: 1; grid-row: 1 / span 4; }
+  .map-board > .map-worklist { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
 }
