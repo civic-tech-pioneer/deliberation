@@ -178,6 +178,19 @@ impl Guest for Mod {
         }
         Ok(id)
     }
+    fn impression(
+        space: String,
+        question: String,
+        node: String,
+        per_mille: Option<u16>,
+        model: String,
+    ) -> Result<String, String> {
+        let id = writes::impression(&space, &question, &node, per_mille, &model)?;
+        for row in open::snapshot(&space)?.questions {
+            changes::changed(&space, &row.question_id);
+        }
+        Ok(id)
+    }
     fn retract(space: String, node: String, kind: String, mode: WriteMode) -> Result<(), String> {
         writes::retract(&space, &node, &kind, mode)?;
         for row in open::snapshot(&space)?.questions {

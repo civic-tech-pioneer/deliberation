@@ -35,7 +35,7 @@ offers normalization; canonically equivalent Unicode spellings may fork.
 | `deliberation.setup` | question | roots (claim ids), framing (`none`, `readings`, `positions`), budget (claims, rounds), roles, judges, state (`exploring`, `paused`, `stopped`, `archived`) | — |
 | `deliberation.raise` | node | empty; `prov` holds role or caller, proposer, transcript lines | — |
 | `deliberation.stance` | node | per-mille, 0 to 1000 | `opinion` by default for a person; as stated |
-| `deliberation.impression` | node | per-mille, model, `outside-knowledge` (counts 500) | `assessment` |
+| `deliberation.impression` | node | per-mille (`outside-knowledge` stored as 500); model and `outside-knowledge` in `prov` | `assessment` |
 | `deliberation.suggest` | node | `to` (a member, step 5), optional per-mille, transcript lines | — |
 
 **Voices.** C1 stamps a direct capability call as
@@ -259,6 +259,7 @@ raise-claim: func(space: string, question: string, text: string, target: option<
 raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
 stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
 retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+impression: func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
 claim-id: func(text: string) -> string;
 demo-item: func(space: string, node: string) -> result<string, string>;
 run-demo: func(space: string) -> result<string, string>;
@@ -407,7 +408,27 @@ S343 adds `import-transcript`, `transcripts`, `transcript-nodes`, `utterances` a
 
 **Known limit S343 AR1.2:** all transcripts in all spaces share one `deliberation-transcripts-v1` host-state blob, rewritten on each import; a per-transcript key is needed if the number of large transcripts grows.
 
-The S269 WIT omits `impression`, `take`, framing and semantics catalog calls; their later addition is compatible. Needs: N1 C1
+**S360 `impression`** (F-JDG-1, F-USE-1): a C4 caller whose `caller:<identity>`
+the creator put in the question's `judges` gives an impression on a node of
+that question's map; `none` is "outside my knowledge" and is stored as 500. It
+is a `deliberation.impression` assessment in deliberation's capability voice
+(as every write, S360 voice ruling), with `prov` source
+`caller:<caller>;operation:impression;judge:caller:<caller>;participant:<creator>;model:<model>[;outside-knowledge]`
+(`%` and `;` in the model escaped); the page labels it "judge (<caller>) for
+<participant>". It refuses `judge_not_enabled`, `impression_out_of_range`,
+`invalid_model` (empty or over 200 bytes) and `node_not_in_question`.
+`govern` accepts `jev` and `caller:<identity>` judges, each once. An
+impression counts in a question's answer, map, cruxes and detail only while
+its judge (`caller:<identity>`, or `jev` for C8 and recorded verdicts) is in
+that question's `judges`; switching a judge off drops its impressions, and
+switching it on again restores them. **Known limit S360.1:** an outside
+impression shares deliberation's capability voice with Jev and every other
+capability write, so on one node the later of an outside and a Jev impression
+replaces the earlier, judge disagreement (F-CRD-6) treats both as one judge,
+and muting one outside caller apart from the others needs a per-caller voice
+(with F-JDG-4). An impression is not retracted through C4 in S360.
+
+The S269 WIT omitted `impression`, `take`, framing and semantics catalog calls; their later addition is compatible. Needs: N1 C1
 subject types, kinds and aggregate source; N2 C5 tool-less sessions under a
 participant-enabled C1 role; N3 C8 judge through a withdrawable Watane Call
 grant, with the C8 fake or scripted Jev for tests; N4 C7 durable timers for

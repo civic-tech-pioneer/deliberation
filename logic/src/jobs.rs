@@ -117,9 +117,16 @@ fn validate_options(roles: Option<&[String]>, judges: Option<&[String]>) -> Resu
         }
     }
     if let Some(judges) = judges {
-        for judge in judges {
-            if judge != "jev" {
+        for (at, judge) in judges.iter().enumerate() {
+            // `jev` runs through C8; `caller:<identity>` lets that C4 caller judge (F-JDG-1).
+            let outside = judge
+                .strip_prefix("caller:")
+                .is_some_and(|identity| !identity.trim().is_empty());
+            if judge != "jev" && !outside {
                 return Err(format!("unsupported_judge:{judge}"));
+            }
+            if judges[..at].contains(judge) {
+                return Err(format!("duplicate_judge:{judge}"));
             }
         }
     }
@@ -364,6 +371,19 @@ mod tests {
         assert_eq!(
             validate_options(Some(&["proposer".into()]), Some(&["jev".into()])),
             Ok(())
+        );
+        // S360-1 AC3, F-DEL-5, F-ROL-1: the creator lets an outside C4 caller judge.
+        assert_eq!(
+            validate_options(None, Some(&["jev".into(), "caller:local/agent".into()])),
+            Ok(())
+        );
+        assert_eq!(
+            validate_options(None, Some(&["caller: ".into()])),
+            Err("unsupported_judge:caller: ".into())
+        );
+        assert_eq!(
+            validate_options(None, Some(&["jev".into(), "jev".into()])),
+            Err("duplicate_judge:jev".into())
         );
         assert_eq!(
             creator_check(&json!({"creator":"a"}), "b"),

@@ -57,6 +57,22 @@ fn attitude_lens(attitude: &Attitude, kind: &str, lens: &Lens) -> bool {
     selection(lens).weight(&mapped).is_some()
 }
 
+/// The judge an impression's provenance names (TECHNICAL 5): `caller:<identity>` for an outside
+/// caller, `jev` for C8 Jev verdicts and the recorded demo judge.
+fn impression_judge(source: &str) -> &str {
+    source
+        .split(';')
+        .find_map(|field| field.strip_prefix("judge:"))
+        .filter(|judge| judge.starts_with("caller:"))
+        .unwrap_or("jev")
+}
+
+/// An impression counts only while its judge runs on the question (F-DEL-5, F-ROL-1).
+fn judge_enabled(source: &str, judges: &[String]) -> bool {
+    let judge = impression_judge(source);
+    judges.iter().any(|enabled| enabled == judge)
+}
+
 struct Computed {
     question: String,
     roots: Vec<String>,
@@ -71,10 +87,9 @@ struct Computed {
 
 fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
     open::declare()?;
+    let governance = jobs::view(space, question)?;
     let mut effective_lens = lens.clone();
-    effective_lens
-        .dropped
-        .extend(jobs::view(space, question)?.muted);
+    effective_lens.dropped.extend(governance.muted.clone());
     let snapshot = open::snapshot(space)?;
     let row = snapshot
         .questions
@@ -156,6 +171,9 @@ fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String
         .filter_map(|a| {
             let node = open::public_for(space, &a.subject).ok().flatten()?;
             if !active.contains(&node) || !attitude_lens(a, &node, &effective_lens) {
+                return None;
+            }
+            if a.kind == kinds[2] && !judge_enabled(&a.prov.source, &governance.judges) {
                 return None;
             }
             Some(answer::Stance {
@@ -777,6 +795,27 @@ mod tests {
         });
         assert_eq!((sway.if_true, sway.if_false, sway.voi), (750, 0, 0.0));
         assert_eq!(sway.root, "r");
+    }
+
+    #[test]
+    fn s360_1_ac4_impressions_count_only_while_their_judge_runs() {
+        let outside = "caller:local/agent;operation:impression;judge:caller:local/agent;\
+                       participant:page;model:m";
+        let jev = "judge:jev;request:r;participant:page";
+        assert_eq!(impression_judge(outside), "caller:local/agent");
+        assert_eq!(impression_judge(jev), "jev");
+        assert_eq!(impression_judge("recorded"), "jev");
+        // A caller cannot pass as Jev by naming it elsewhere in its provenance.
+        assert_eq!(
+            impression_judge("caller:jev;judge:caller:jev"),
+            "caller:jev"
+        );
+        let both = vec!["jev".to_string(), "caller:local/agent".to_string()];
+        assert!(judge_enabled(outside, &both) && judge_enabled(jev, &both));
+        // F-DEL-5, F-ROL-1: switching judges off drops their impressions.
+        assert!(!judge_enabled(outside, &[]) && !judge_enabled(jev, &[]));
+        assert!(!judge_enabled(outside, &["jev".to_string()]));
+        assert!(!judge_enabled(jev, &["caller:local/agent".to_string()]));
     }
 
     #[test]
