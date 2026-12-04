@@ -114,5 +114,6 @@
 .map-transcript { border: 1px solid var(--kit-border); border-radius: 12px; padding: 1rem; min-width: 0; }
 .map-transcript textarea { min-height: 8rem; }
 .map-transcript li { margin-block: .5rem; }
+.map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }
 .map-transcript-selected { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
