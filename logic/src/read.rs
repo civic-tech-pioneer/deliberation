@@ -505,7 +505,12 @@ pub(crate) fn in_map(space: &str, question: &str, node: &str) -> Result<bool, St
         basis: Bases::Both,
         dropped: vec![],
     };
-    Ok(computed(space, question, &lens)?.active.contains(node))
+    Ok(node_in_map(&computed(space, question, &lens)?, node))
+}
+
+/// The decision of [`in_map`]: the node is in the question's active set (F-MAP-1).
+fn node_in_map(data: &Computed, node: &str) -> bool {
+    data.active.contains(node)
 }
 
 /// A stance as the worklist sees it: the node it is on and whose voice it is.
@@ -843,6 +848,219 @@ mod tests {
         assert_eq!(result(&["caller:page".into()]), 900); // F-DEL-5
         assert_eq!(result(&[]), 500); // F-DEL-5
         assert_eq!(result(&["caller:page".into()]), 900); // F-DEL-5
+    }
+
+    fn s369_attitude(kind: &str, subject: &str, value: u16) -> Attitude {
+        Attitude {
+            id: format!("a-{subject}"),
+            space: "s".into(),
+            author: "alice".into(),
+            voice: "alice".into(),
+            subject: subject.into(),
+            kind: owned_kind(kind),
+            value: value.to_le_bytes().to_vec(),
+            basis: "opinion".into(),
+            prov: api::Provenance {
+                capability: "local/deliberation".into(),
+                space: "s".into(),
+                source: "page".into(),
+            },
+            seq: 1,
+            state: "stated".into(),
+        }
+    }
+
+    fn s369_both() -> Lens {
+        Lens {
+            voices: Voices::Both,
+            basis: Bases::Both,
+            dropped: vec![],
+        }
+    }
+
+    /// Computed data over a root with a supporting edge `e1` from `s1`, bases 0.5/0.8/0.9.
+    fn s369_support_data(with_cycle: bool) -> Computed {
+        let active: BTreeSet<String> = ["root", "s1", "e1"].map(String::from).into();
+        let roots = ["root".to_string()].into();
+        let mut arguments = vec![SolvedArgument {
+            id: "e1".into(),
+            source: "s1".into(),
+            target: "root".into(),
+            supports: true,
+        }];
+        if with_cycle {
+            arguments.push(SolvedArgument {
+                id: "s1".into(),
+                source: "root".into(),
+                target: "s1".into(),
+                supports: false,
+            });
+        }
+        let stances = ["root", "s1", "e1"]
+            .iter()
+            .zip([500_u16, 800, 900])
+            .map(|(node, per_mille)| answer::Stance {
+                node: (*node).into(),
+                author: "alice".into(),
+                voice: "alice".into(),
+                basis: BasisSelection::Opinion,
+                per_mille,
+                impression: false,
+            })
+            .collect::<Vec<_>>();
+        let report = answer::compute(
+            &active,
+            &roots,
+            &arguments,
+            &stances,
+            &answer::Lens::default(),
+            None,
+        );
+        Computed {
+            question: "q".into(),
+            roots: vec!["root".into()],
+            subjects: BTreeMap::new(),
+            current: vec![],
+            drafts: vec![],
+            raised: BTreeSet::new(),
+            active,
+            arguments,
+            report,
+        }
+    }
+
+    #[test]
+    fn s369_1_ac1_f_del_5_stance_outside_the_active_set_is_not_counted() {
+        let stance = owned_kind("deliberation.stance");
+        let impression = owned_kind("deliberation.impression");
+        let active: BTreeSet<String> = ["root".to_string()].into();
+        let current = [
+            s369_attitude("deliberation.stance", "p-root", 700),
+            s369_attitude("deliberation.stance", "p-away", 300),
+        ];
+        let counted = counted_stances(
+            &current,
+            &stance,
+            &impression,
+            &active,
+            &s369_both(),
+            &[],
+            |subject| Some(subject.trim_start_matches("p-").to_string()),
+        );
+        assert_eq!(counted.len(), 1); // F-DEL-5
+        assert_eq!(counted[0].node, "root");
+        assert_eq!(counted[0].per_mille, 700);
+    }
+
+    #[test]
+    fn s369_1_ac2_f_del_5_f_jdg_1_judge_off_then_on_is_pinned_by_the_s365_test() {
+        // S365 already pins this on `counted_stances`, the helper `computed` uses:
+        // `s365_ac1_f_del_5_answer_drops_and_restores_disabled_judge` (900, 500, 900), and
+        // `s360_1_ac4_impressions_count_only_while_their_judge_runs` for `judge_enabled`.
+        // Here: the same step for a Jev impression, which has no `caller:` judge.
+        let stance = owned_kind("deliberation.stance");
+        let impression = owned_kind("deliberation.impression");
+        let active: BTreeSet<String> = ["root".to_string()].into();
+        let mut jev = s369_attitude("deliberation.impression", "p-root", 800);
+        jev.prov.source = "judge:jev;request:r".into();
+        let count = |judges: &[String]| {
+            counted_stances(
+                std::slice::from_ref(&jev),
+                &stance,
+                &impression,
+                &active,
+                &s369_both(),
+                judges,
+                |_| Some("root".to_string()),
+            )
+        };
+        assert_eq!(count(&["jev".into()]).len(), 1); // F-JDG-1
+        assert!(count(&[]).is_empty()); // F-DEL-5
+        assert_eq!(count(&["jev".into()])[0].per_mille, 800);
+    }
+
+    #[test]
+    fn s369_1_ac3_f_map_1_node_outside_the_map_is_refused() {
+        let mut data = s369_support_data(false);
+        // `away` exists in the space but is not raised into this question's map.
+        data.subjects.insert(
+            "away".into(),
+            open::SubjectEntry {
+                public_id: "away".into(),
+                physical_id: "p-away".into(),
+                kind: "deliberation.claim".into(),
+                title: "away".into(),
+                source: None,
+                target: None,
+                polarity: None,
+            },
+        );
+        assert!(node_in_map(&data, "s1")); // F-MAP-1
+        assert!(node_in_map(&data, "root"));
+        assert!(!node_in_map(&data, "away"));
+        assert!(!node_in_map(&data, "missing"));
+    }
+
+    #[test]
+    fn s369_1_ac4_f_crd_7_catalog_reads_bases_not_dfquad_values() {
+        let data = s369_support_data(false);
+        // The review's reference: root 0.5, s1 0.8, e1 0.9, one support.
+        let readings = catalog_readings(&data).expect("acyclic");
+        let root = &readings["root"];
+        assert_eq!(credence::per_mille(root.values["wlo"]), 827); // F-CRD-7
+        // A mutant that feeds `c.value` for `c.base` moves the root off 827.
+        assert_ne!(
+            data.report.nodes["root"].base,
+            data.report.nodes["root"].value
+        );
+    }
+
+    #[test]
+    fn s369_1_ac4_f_crd_7_research_rows_order_consensus_and_spread() {
+        let data = s369_support_data(false);
+        let readings = catalog_readings(&data).expect("acyclic");
+        let rows = research_rows(&data);
+        let root = rows.iter().find(|r| r.node == "root").expect("root row");
+        assert_eq!(
+            root.readings
+                .iter()
+                .map(|r| r.semantics.as_str())
+                .collect::<Vec<_>>(),
+            ["dfquad-1", "wlo", "jnb", "woe", "glo"]
+        ); // F-CRD-7
+        assert_eq!(root.readings[1].per_mille, Some(827));
+        assert_eq!(
+            root.readings[0].per_mille,
+            Some(credence::per_mille(data.report.nodes["root"].value))
+        );
+        assert_eq!(root.consensus, Some(811));
+        let layers = root
+            .readings
+            .iter()
+            .skip(1)
+            .map(|r| r.per_mille.expect("layer"))
+            .collect::<Vec<_>>();
+        assert_eq!(root.spread_low, layers.iter().copied().min());
+        assert_eq!(root.spread_high, layers.iter().copied().max());
+        assert_eq!(
+            root.consensus,
+            Some(credence::per_mille(readings["root"].consensus))
+        );
+    }
+
+    #[test]
+    fn s369_1_ac4_f_crd_7_cycle_has_no_catalog_reading() {
+        let data = s369_support_data(true);
+        // `answer` turns this `None` into `semantics_unavailable`.
+        assert!(catalog_readings(&data).is_none());
+        let rows = research_rows(&data);
+        assert!(rows.iter().all(|row| {
+            row.readings[0].per_mille.is_some()
+                && row.readings.iter().skip(1).all(|r| r.per_mille.is_none())
+                && row.consensus.is_none()
+                && row.spread_low.is_none()
+                && row.spread_high.is_none()
+        }));
     }
 
     #[test]
