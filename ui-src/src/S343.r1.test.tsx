@@ -76,6 +76,24 @@ test('s343_ac2_detail_shows_utterances_and_quote_only_when_stored', async () => 
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('“”');
 });
 
+test('regress_S343_open_transcript_claim_focuses_its_detail', async () => {
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [root] };
+    if (name === 'api.transcripts') return [record];
+    if (name === 'api.transcript-nodes') return [{ id: 'n1', text: 'Roots crack the sidewalks', kind: 'claim' }];
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    return [];
+  });
+  const open = await vi.waitFor(() => {
+    const button = host.querySelector('.map-transcript button.map-link') as HTMLButtonElement | null;
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  open.click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Roots crack the sidewalks'));
+  expect(document.activeElement).toBe(host.querySelector('.map-detail'));
+});
+
 test('regress_S343_withdrawn_quote_consent_rereads_transcripts', async () => {
   // F-TRN-5, F-TRN-6: a refused withdrawal has erased quotes, so the page must re-read.
   let quoted = true;
