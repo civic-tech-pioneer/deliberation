@@ -26,23 +26,98 @@ fn scoped(kind: &str) -> String {
     format!("{}#{kind}", crate::CAPABILITY_IDENTITY)
 }
 
-pub(crate) fn declare(profile: &str) -> Result<(), String> {
-    open::declare()?;
-    for (name, kind) in [
+/// Every field of one `attitudes.declare-role` call (TECHNICAL 4, 5).
+#[derive(Debug, PartialEq, Eq)]
+struct RoleDecl {
+    name: String,
+    profile: String,
+    worklist: String,
+    item_kind: String,
+    output_kind: String,
+    basis: &'static str,
+    mode: &'static str,
+}
+
+impl RoleDecl {
+    fn new(
+        name: &str,
+        profile: &str,
+        (worklist, item_kind, output_kind): (&str, &str, &str),
+        (basis, mode): (&'static str, &'static str),
+    ) -> Self {
+        Self {
+            name: name.into(),
+            profile: profile.into(),
+            worklist: scoped(worklist),
+            item_kind: scoped(item_kind),
+            output_kind: scoped(output_kind),
+            basis,
+            mode,
+        }
+    }
+
+    fn declare(&self) -> Result<(), String> {
+        api::declare_role(
+            &self.name,
+            &self.profile,
+            &self.worklist,
+            &self.item_kind,
+            &self.output_kind,
+            self.basis,
+            self.mode,
+        )
+    }
+}
+
+fn claim_decls(profile: &str) -> Vec<RoleDecl> {
+    [
         (ROLE_CLAIM, "deliberation.claim"),
         (ROLE_EDGE, "deliberation.edge"),
-    ] {
-        api::declare_role(
+    ]
+    .map(|(name, kind)| {
+        RoleDecl::new(
             name,
             profile,
-            &scoped("deliberation.worklist"),
-            &scoped(kind),
-            &scoped("deliberation.raise"),
-            "opinion",
-            "stated",
-        )?;
-    }
-    Ok(())
+            ("deliberation.worklist", kind, "deliberation.raise"),
+            ("opinion", "stated"),
+        )
+    })
+    .into()
+}
+
+fn round_decls() -> Vec<RoleDecl> {
+    ROUND_ROLES
+        .map(|(profile, role)| {
+            RoleDecl::new(
+                role,
+                profile,
+                (
+                    "deliberation.worklist",
+                    "deliberation.worklist",
+                    "deliberation.raise",
+                ),
+                ("opinion", "stated"),
+            )
+        })
+        .into()
+}
+
+fn demo_judge_decl() -> RoleDecl {
+    RoleDecl::new(
+        "demo-judge-claim",
+        "jev",
+        (
+            "deliberation.worklist",
+            "deliberation.claim",
+            "deliberation.impression",
+        ),
+        ("assessment", "stated"),
+    )
+}
+
+pub(crate) fn declare(profile: &str) -> Result<(), String> {
+    open::declare()?;
+    claim_decls(profile).iter().try_for_each(RoleDecl::declare)
 }
 
 /// The roles a creator can govern, each with its C1 role on deliberation's round items
@@ -64,33 +139,14 @@ pub(crate) fn round_role(name: &str) -> Option<&'static str> {
 /// Declare every round role, so the owner can enable it in Attitudes before a round asks it.
 pub(crate) fn declare_rounds() -> Result<(), String> {
     open::declare()?;
-    for (profile, role) in ROUND_ROLES {
-        api::declare_role(
-            role,
-            profile,
-            &scoped("deliberation.worklist"),
-            &scoped("deliberation.worklist"),
-            &scoped("deliberation.raise"),
-            "opinion",
-            "stated",
-        )?;
-    }
-    Ok(())
+    round_decls().iter().try_for_each(RoleDecl::declare)
 }
 
 /// C1 owner replay uses this checked role only for a recorded Jev demo answer.
 /// Live C8 verdicts continue through `judge::poll` in the capability voice.
 pub(crate) fn declare_demo_judge() -> Result<(), String> {
     open::declare()?;
-    api::declare_role(
-        "demo-judge-claim",
-        "jev",
-        &scoped("deliberation.worklist"),
-        &scoped("deliberation.claim"),
-        &scoped("deliberation.impression"),
-        "assessment",
-        "stated",
-    )
+    demo_judge_decl().declare()
 }
 
 /// Create one round item: a `deliberation.worklist` subject whose body is the turn's prompt.
@@ -217,6 +273,63 @@ mod tests {
         assert_eq!(round_role("extractor"), None);
         let roles = ROUND_ROLES.map(|(_, role)| role);
         assert!(roles.iter().all(|role| role.contains("-round")));
+    }
+
+    #[test]
+    fn s369_4_ac2_f_rol_1_every_declared_role_field_is_asserted() {
+        // F-ROL-1: name, profile, worklist, item kind, output kind, basis and mode of each role.
+        let id = crate::CAPABILITY_IDENTITY;
+        let decl = |name: &str, profile: &str, item: &str, output: &str, basis, mode| RoleDecl {
+            name: name.into(),
+            profile: profile.into(),
+            worklist: format!("{id}#deliberation.worklist"),
+            item_kind: format!("{id}#{item}"),
+            output_kind: format!("{id}#{output}"),
+            basis,
+            mode,
+        };
+        let w = "deliberation.worklist";
+        let r = "deliberation.raise";
+        assert_eq!(
+            round_decls(),
+            vec![
+                decl("proposer-round", "proposer", w, r, "opinion", "stated"),
+                decl("proposer-2-round", "proposer-2", w, r, "opinion", "stated"),
+                decl("sorter-round", "sorter", w, r, "opinion", "stated"),
+            ]
+        );
+        assert_eq!(
+            claim_decls("scout"),
+            vec![
+                decl(
+                    "proposer-claim",
+                    "scout",
+                    "deliberation.claim",
+                    r,
+                    "opinion",
+                    "stated"
+                ),
+                decl(
+                    "proposer-edge",
+                    "scout",
+                    "deliberation.edge",
+                    r,
+                    "opinion",
+                    "stated"
+                ),
+            ]
+        );
+        assert_eq!(
+            demo_judge_decl(),
+            decl(
+                "demo-judge-claim",
+                "jev",
+                "deliberation.claim",
+                "deliberation.impression",
+                "assessment",
+                "stated"
+            )
+        );
     }
 
     #[test]
