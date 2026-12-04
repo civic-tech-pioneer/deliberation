@@ -107,3 +107,5 @@
 .map-proposal-list li { padding: .4rem 0; border-bottom: 1px solid var(--kit-border); overflow-wrap: anywhere; }
 .map-proposal-who { font-weight: 600; }
 .map-proposal-note { display: block; opacity: .85; }
+/* S336 r2 (D2.1): a proposal's result link is the end of its own row: left-aligned with the row's text, in its type, with no box. */
+.map-proposal-list .map-link { font: inherit; text-align: start; border-radius: 0; box-shadow: none; }
