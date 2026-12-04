@@ -154,7 +154,7 @@ through the toolset, claiming them as a role does (F-WRK-3).
   Rules: "X because Y" is support Y → X; "I disagree that X" a stance near
   0. Agent answers are validated, recorded in the cassette under
   an idempotent C5 key of transcript id and extractor version, replayed. The extractor responds with `{"items":[{"turn":1,"claim":"...","because":"...","stance":800}]}`; invalid items carry a rejection reason. Stances fold per (speaker,
-  claim), latest turn. `prov`: transcript, turn, speaker, quote ≤ 280 bytes.
+  claim), latest turn. `prov`: transcript, turn and speaker; the source record holds a quote of at most 280 bytes only with consent.
 - **Facilitator** takes `ask`: a `suggest` to P, never a stance.
 
 **Exploration plan** (S331, F-EXP-6, F-EXP-7, F-SHW-D5). Under the lens
