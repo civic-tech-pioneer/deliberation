@@ -709,13 +709,39 @@ mod tests {
             assert_eq!(applied.outcome, outcome);
         }
         let role = "caller:local/deliberation;operation:raise-claim;role-result:a:1%3Bsession:s";
-        assert!(!person_touched(&[role], &["agent:local/deliberation"], 0));
+        assert!(!person_touched(&[role], &["agent:local/deliberation"], &[]));
         assert!(person_touched(
             &[role, "caller:page;operation:raise-claim"],
             &[],
-            0
+            &[]
         ));
-        assert!(person_touched(&[role], &["self"], 0));
-        assert!(person_touched(&[role], &[], 1));
+        assert!(person_touched(&[role], &["self"], &[]));
+        assert!(person_touched(&[role], &[], &["self"]));
+    }
+
+    #[test]
+    fn regress_s336_r1_f1_1_only_a_persons_draft_protects_a_node() {
+        // F-EXP-4: a draft in an agent: voice leaves an agent-only claim open to replace and
+        // merge; a draft in a person's voice keeps it, and the proposal is added instead.
+        let role = "caller:local/deliberation;operation:raise-claim;role-result:a:1%3Bsession:s";
+        let nodes = [claim("c1", "Trees cost money")];
+        let p = proposal("proposer", "Trees cost little to keep", "attack");
+        for (drafts, expected) in [
+            (["agent:local/deliberation"], Outcome::Replace),
+            (["self"], Outcome::Add),
+        ] {
+            let protected = if person_touched(&[role], &["agent:x"], &drafts) {
+                BTreeSet::from(["c1".to_string()])
+            } else {
+                BTreeSet::new()
+            };
+            let decided = decide(
+                &p,
+                Some(&sorted(Outcome::Replace, Some("c1"), Some("New words"))),
+                &nodes,
+                &protected,
+            );
+            assert_eq!(decided.outcome, expected, "drafts {drafts:?}");
+        }
     }
 }
