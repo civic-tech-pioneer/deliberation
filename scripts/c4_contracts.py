@@ -569,6 +569,39 @@ def main():
             'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
         })
         assert loose not in second_nodes()
+        # F-MAP-4 (#123 F1.1): nobody edits another author's node. Author A is the participant
+        # (a draft raise they confirm); author B is the page caller in its own voice.
+        a_claim = page(port, 'deliberation', 'api.raise-claim', {
+            'space': SPACE, 'question': second, 'text': 'Sunday hours suit shift workers',
+            'target': no, 'polarity': 'support', 'mode': 'draft',
+        })
+        a_drafts = page(port, 'attitudes', 'api.drafts', {'space': SPACE})
+        page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
+            {'id': d['id'], 'action': 'confirm', 'value': None} for d in a_drafts
+        ]})
+        def a_raises():
+            detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': a_claim, 'lens': lens})
+            return [e for e in detail['entries'] if e['kind'].endswith('deliberation.raise')]
+        def a_node():
+            nodes = page(port, 'deliberation', 'api.map', second_shared)['nodes']
+            return require_one(nodes, lambda x: x['id'] == a_claim, "author A's claim")
+        a_before, a_raises_before = a_node(), a_raises()
+        assert a_before['text'] == 'Sunday hours suit shift workers', a_before
+        assert len(a_raises_before) == 1 and a_raises_before[0]['author'] == 'self', a_raises_before
+        # B's other words are a new claim beside A's, never a change of A's.
+        b_claim = page(port, 'deliberation', 'api.raise-claim', {
+            'space': SPACE, 'question': second, 'text': 'Sunday hours suit only some shift workers',
+            'target': no, 'polarity': 'support', 'mode': 'own',
+        })
+        assert b_claim != a_claim and {a_claim, b_claim} <= second_nodes()
+        # B's retraction of A's raise removes nothing of A's.
+        try:
+            page(port, 'deliberation', 'api.retract', {
+                'space': SPACE, 'node': a_claim, 'kind': 'deliberation.raise', 'mode': 'own',
+            })
+        except AssertionError:
+            pass  # refused is as good as no effect
+        assert a_node() == a_before and a_raises() == a_raises_before, (a_node(), a_raises())
         # S309: the capability seeds and replays its own cassette before live writes.
         demo_space = 'demo'
         demo_row = page(port, 'attitudes', 'owner.access', {'space': demo_space})
