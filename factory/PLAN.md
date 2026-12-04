@@ -6,6 +6,17 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S328 deliberation: a node you can read (values in the detail, who raised it, pros and cons apart, dark scheme, cruxes that fit)
+Sketched 2026-12-04 03:20 UTC by Deputy Scissors. Builder Claude (rule 3: S326 and S327 are Codex), reviewer Codex. Issues: #26, #31, #29, #25, #88 (ui-parity and polish; the build team closes any one already fixed on main with the commit that fixed it).
+1. #26: a node's detail shows each stance and impression with its value, author, voice and basis. F-CRD-5. Fixes #26.
+2. #31: each card names who raised it with the kit's voice mark, so people and agents differ without relying on colour. F-STN-2, attitudes F-SHW-7. Fixes #31.
+3. #29: under each claim, the arguments for and against sit apart, replies nested under what they answer, each list ordered by weight, with a count ("2 for, 1 against"). F-CRD-5. Fixes #29.
+4. #25: the page follows the attitudes kit's dark scheme and reduced motion (kit copy equal to attitudes main). Fixes #25.
+5. #88: at 375 px an edge crux in 'What would change the answer' fits in at most two lines, and an edge's detail sets the disputed link apart ('X argues against [Y supports Z]'). Fixes #88.
+- Touches: ui-src/ (page, tests), ui/ (rebuilt); logic only where a read lacks a field the page needs (additive). Interfaces: every record other mods import stays as on main.
+- Leaves out: #27 (retract from the page waits on the same C1 voice question as ranking S327: the human decides), #28, #30, #32, #33, #34 (needs a spec rule), #72.
+- `deputy compares` a node detail, the map with pros and cons, and the crux list at 375 and 1280, light and dark, against the agora and deliberate demos named in the issues.
+
 ## Done
 
 ## Deputy decisions
