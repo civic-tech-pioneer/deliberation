@@ -128,10 +128,11 @@ Roles are `../agentic-harness` profiles with no tools and no folders
 never a wait. An outside agent may take `impression` or `stance` items
 through the toolset, claiming them as a role does (F-WRK-3).
 
-- **Proposer** (EXP-02): S269 passes the root item to a tool-less C5
-  session. **Known limit S269.7:** its prompt lacks the full question and
-  path; a later exploration step adds those. A link prompt must forbid
-  disputing its source. Positions are root claims keyed by their question;
+- **Proposer** (EXP-02): a tool-less C5 session per turn, through C1's
+  role pattern on a round item (below). **Known limit S269.7:** its prompt
+  has the question, the target and, for a link, its source and target, but
+  not the path from the target to the root. The link prompt forbids
+  disputing its source (F-EXP-5). Positions are root claims keyed by their question;
   other claims retain their shared text key. The position key change needs no
   migration because no space holds real data yet.
 - **Sorter** (EXP-03, EXP-04; default profile Jev) sorts a round in one
@@ -140,7 +141,9 @@ through the toolset, claiming them as a role does (F-WRK-3).
   re-raise new text on agent-only nodes; *refine* is a private note;
   *other side* flips polarity; *undercut* attacks the edge; *drop* is
   remembered. A con against a node a judge put at ≥ 0.8 is asked again:
-  dispute, undercut, or drop.
+  dispute, undercut, or drop. **Known limit S336.1:** the sorter runs on
+  its own agent profile (`sorter`), not Jev, and neither saturation per side
+  nor the ≥ 0.8 re-ask is built yet.
 - **Judge** (CRED-01, CRED-02; default profile Jev, TypeSafe System One)
   gives impressions as assessments, with the participant's consent: a
   claim alone with the question, an edge as if its source were true. Each
@@ -166,6 +169,53 @@ nodes of the map other than the positions. Exploration stops, and says
 which: `creator` (stopped or archived), `budget` (rounds used ≥ rounds, or
 claims used ≥ claims), or `threshold` (no node left to explore). With the
 default budget of one round, the root's round is the only one, as before.
+
+**Rounds** (S336, F-EXP-1, F-EXP-3 to F-EXP-5, F-EXP-9, F-ROL-1). The
+creator's `roles` name the proposers (`proposer`, `proposer-2`) and the
+`sorter`; each name is also its agent profile, and each runs under its own
+C1 role on deliberation's round items: `proposer-round`,
+`proposer-2-round`, `sorter-round`, item and worklist kind
+`deliberation.worklist`, output kind `deliberation.raise`. `open` and
+`govern` declare them; the owner enables them in Attitudes. A round on a
+node gives each governed proposer a turn, in the order of `roles`. Each
+turn is a new round item: a C1 subject of kind `deliberation.worklist`,
+title `<profile> round <n>`, body a compact JSON object with sorted keys:
+`role` (`proposer`), `question` (the question's text), `target` (a claim:
+`kind`, `text`; an edge: `kind`, `polarity`, `source` and `target` texts),
+`ask` (the claim ask, or the link ask: why the link holds or fails as if
+its source were true, never whether the source is true), `earlier` (the
+proposals of the earlier turns of this round: `by`, `polarity`, `text`) and
+`rejected` (the texts dropped for this node before). A proposer answers
+`{"proposals":[{"text","polarity"}]}`, one to six in canonical form (the
+older single `{"text","polarity"}` is read as one). Then, when `roles`
+holds `sorter`, one sorter item, `role` `sorter`, with `question`,
+`target`, `ask`, `proposals` (`by`, `polarity`, `text`, by index) and
+`nodes` (the question's map, up to 24 by id: a claim's `id`, `kind`,
+`text`; an edge's `id`, `kind`, `polarity`, `source`, `target`). It answers
+`{"sorted":[{"proposal","outcome","node"?,"text"?}]}`; outcomes `add`,
+`duplicate`, `replace`, `merge`, `refine`, `other-side`, `undercut`,
+`drop`. A proposal the sorter left out, or every proposal of a round
+without a sorter, is `add`. Before sorting, a proposal whose canonical text
+was dropped for this node, or (on an edge) is its source's, is dropped
+with its reason (F-EXP-9, F-EXP-5). Applying: `add` raises claim and edge on
+the target; `other-side` the same with the other polarity; `undercut`
+attacks the named edge; `duplicate` and `refine` write nothing and name the
+node; `replace` and `merge` raise the new text with each edge of the named
+claim and retract deliberation's raise of that claim and those edges;
+`drop` remembers the canonical text for the node. **Replace and merge are
+guarded** (F-EXP-4): a claim that a person raised (a raise in its C1 history
+without a role result) or took a stance on (a stance or draft in a voice
+that is not `agent:`), or a root, is never touched; the proposal is added
+instead, noted "kept: a person raised or took a stance on it". Each
+proposal's outcome is stored per node and read through `proposals`. A turn
+or the sorter that fails three times is skipped and shown (`proposer
+skipped:`, `sorter skipped:`), and the round goes on (F-EXP-8); a disabled
+role waits as before. **Pause and stop** (F-DEL-4) cancel the queued rounds
+and keep the question's timer only while a round is in flight; that round's
+turns, sorting and writes finish, a failed step is not retried, and then
+nothing more is added (a stopped question schedules no further tick).
+The recorded demo's single proposal on the root still lands through
+`proposer-claim`.
 
 Starting values (`demo/deliberate/CALIBRATION.md`, to measure again):
 saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions.
@@ -211,6 +261,17 @@ exploration: func(space: string, question: string) -> result<exploration-record,
 steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
 ```
 
+S336 adds, compatibly (section 4, rounds):
+
+```wit
+record proposal-record { round: u32, proposer: string, text: string, polarity: polarity, outcome: string, node: option<string>, note: string }
+proposals: func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
+```
+
+`proposals` lists what each proposal of the rounds on `node` became, oldest
+first: `node` is the node it added, flipped, undercut with, replaced or merged
+into, or the existing node it duplicates or refines; none for `drop`.
+
 The record is `exploration-record` because WIT gives a record and a function one namespace; callers see only its fields.
 `sways` lists every node of the reader's map, by node id. `exploration`
 reads under the lens `both`: `now` is the node of the round in flight,
@@ -227,8 +288,9 @@ question key, so callers obtain its id from the `roots` of the question's
 is made into a claim subject first. The same subject in a space returns the
 same deliberation id. `positions` has at most five entries. `govern` uses
 TECHNICAL 5's plural names and optional lists so subsequent steps add roles
-and judges compatibly. S269 accepts only a proposer profile in `roles` and
-the C8 Jev provider in `judges`; other entries are refused with their cause.
+and judges compatibly. `roles` accepts `proposer`, `proposer-2` and
+`sorter` (S336; a repeat is `duplicate_role`), and `judges` the C8 Jev
+provider; other entries are refused with their cause.
 `answer` accepts absent semantics or `dfquad-1`, and refuses all others.
 **Known limit S300 MCP:** C4 refusals reach MCP as bare codes; next steps are the page's.
 

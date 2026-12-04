@@ -107,9 +107,12 @@ fn valid_transition(from: &str, to: &str) -> bool {
 
 fn validate_options(roles: Option<&[String]>, judges: Option<&[String]>) -> Result<(), String> {
     if let Some(roles) = roles {
-        for role in roles {
-            if role != "proposer" {
+        for (at, role) in roles.iter().enumerate() {
+            if crate::proposer::round_role(role).is_none() {
                 return Err(format!("unsupported_role:{role}"));
+            }
+            if roles[..at].contains(role) {
+                return Err(format!("duplicate_role:{role}"));
             }
         }
     }
@@ -322,8 +325,20 @@ mod tests {
     #[test]
     fn ac1_governance_and_timers() {
         assert_eq!(
-            validate_options(Some(&["sorter".into()]), None),
-            Err("unsupported_role:sorter".into())
+            validate_options(Some(&["extractor".into()]), None),
+            Err("unsupported_role:extractor".into())
+        );
+        // F-ROL-1, F-DEL-5: two proposers and the sorter are the roles a creator can name.
+        assert_eq!(
+            validate_options(
+                Some(&["sorter".into(), "proposer".into(), "proposer-2".into()]),
+                None
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            validate_options(Some(&["proposer".into(), "proposer".into()]), None),
+            Err("duplicate_role:proposer".into())
         );
         assert_eq!(
             validate_options(None, Some(&["other".into()])),

@@ -99,8 +99,8 @@ def main():
         assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'wlo'}) == 'unsupported_semantics'
         assert page_error(port, 'deliberation', 'api.govern', {
             'space': SPACE, 'question': first, 'budget': None,
-            'roles': ['sorter'], 'judges': None, 'muted': None,
-        }) == 'unsupported_role:sorter'
+            'roles': ['extractor'], 'judges': None, 'muted': None,
+        }) == 'unsupported_role:extractor'
         assert page_error(port, 'deliberation', 'api.pause', {
             'space': SPACE, 'question': 'missing',
         }) == 'unknown_question'

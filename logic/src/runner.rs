@@ -1,6 +1,6 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
 use crate::exports::mods::deliberation::api::{
-    Bases, ExplorationRecord, Lens, QueueItem, SteerMode, Voices,
+    Bases, ExplorationRecord, Lens, Polarity, ProposalRecord, QueueItem, SteerMode, Voices,
 };
 use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
@@ -226,6 +226,43 @@ pub(crate) fn exploration(space: &str, question: &str) -> Result<ExplorationReco
         budget: governance.budget,
         threshold: explore::VOI_EPS,
     })
+}
+
+/// The stored outcome rows of rounds on one node, oldest first (F-EXP-3).
+fn outcome_rows(rows: &Value) -> Vec<ProposalRecord> {
+    rows.as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some(ProposalRecord {
+                        round: u32::try_from(row["round"].as_u64()?).ok()?,
+                        proposer: row["proposer"].as_str()?.to_string(),
+                        text: row["text"].as_str()?.to_string(),
+                        polarity: match row["polarity"].as_str()? {
+                            "support" => Polarity::Support,
+                            "attack" => Polarity::Attack,
+                            _ => return None,
+                        },
+                        outcome: row["outcome"].as_str()?.to_string(),
+                        node: row["node"].as_str().map(str::to_string),
+                        note: row["note"].as_str().unwrap_or("").to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What each proposal of the rounds on `node` became, for any caller (F-EXP-3).
+pub(crate) fn proposals(
+    space: &str,
+    question: &str,
+    node: &str,
+) -> Result<Vec<ProposalRecord>, String> {
+    jobs::view(space, question)?;
+    Ok(outcome_rows(
+        &load()?["questions"][space][question]["outcomes"][node],
+    ))
 }
 
 fn apply_proposer_start(
@@ -534,6 +571,32 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn f_exp_3_ac3_outcome_rows_read_back_in_order() {
+        // F-EXP-3: each stored row reads back as what its proposal became.
+        let rows = json!([
+            {"round":1,"proposer":"proposer","text":"A","polarity":"support","outcome":"add","node":"n1","note":""},
+            {"round":1,"proposer":"proposer-2","text":"B","polarity":"attack","outcome":"drop","node":null,"note":"rejected before"},
+            {"round":1,"proposer":"proposer-2","text":"C","polarity":"sideways","outcome":"add"}
+        ]);
+        let read = outcome_rows(&rows);
+        assert_eq!(read.len(), 2);
+        assert_eq!(
+            (read[0].outcome.as_str(), read[0].node.as_deref()),
+            ("add", Some("n1"))
+        );
+        assert_eq!(
+            (
+                read[1].proposer.as_str(),
+                read[1].outcome.as_str(),
+                read[1].node.as_deref()
+            ),
+            ("proposer-2", "drop", None)
+        );
+        assert!(matches!(read[1].polarity, Polarity::Attack));
+        assert!(outcome_rows(&Value::Null).is_empty());
+    }
+
     #[test]
     fn f_exp_8_regress_s269_failed_job_stops_after_three_attempts() {
         // F-EXP-8 (part): assertion below pins this behavior.
