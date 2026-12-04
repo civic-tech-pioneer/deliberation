@@ -18,12 +18,14 @@ mod proposer;
 mod read;
 mod round;
 mod runner;
+mod transcript;
 mod writes;
 
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
-    BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens, MapView,
-    NodeDetail, NodeSway, Polarity, ProposalRecord, RootCredence, SteerMode, WorkItem, WriteMode,
+    AttitudeTarget, BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens,
+    MapView, NodeDetail, NodeSway, Polarity, ProposalRecord, RootCredence, SpeakerMapping,
+    SteerMode, TranscriptRecord, UtteranceRecord, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use mods::deliberation::changes;
@@ -183,6 +185,31 @@ impl Guest for Mod {
     }
     fn run_demo(space: String) -> Result<String, String> {
         demo::run(&space)
+    }
+    fn stance_target(space: String, node: String) -> Result<AttitudeTarget, String> {
+        let subject = open::physical(&space, &node)?;
+        Ok(AttitudeTarget {
+            subject,
+            kind: format!("{}#deliberation.stance", CAPABILITY_IDENTITY),
+        })
+    }
+    fn import_transcript(
+        space: String,
+        question: String,
+        text: String,
+        speakers: Vec<SpeakerMapping>,
+        quotes: bool,
+        agent: bool,
+    ) -> Result<TranscriptRecord, String> {
+        let record = transcript::import(&space, &question, &text, &speakers, quotes, agent)?;
+        changes::changed(&space, &question);
+        Ok(record)
+    }
+    fn transcripts(space: String, question: String) -> Result<Vec<TranscriptRecord>, String> {
+        transcript::transcripts(&space, &question)
+    }
+    fn utterances(space: String, node: String) -> Result<Vec<UtteranceRecord>, String> {
+        transcript::utterances(&space, &node)
     }
     fn claim_id(text: String) -> String {
         format!("deliberation.claim:{}", identity::claim_key(&text))

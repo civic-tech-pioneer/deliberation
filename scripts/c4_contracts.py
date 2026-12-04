@@ -122,6 +122,57 @@ def main():
             'space': SPACE, 'question': first, 'budget': {'claims': 0, 'rounds': 1},
             'roles': None, 'judges': None, 'muted': None,
         }) == 'invalid_budget'
+        # F-TRN-1, F-TRN-3, F-TRN-4, F-TRN-5, F-TRN-6: a repeat keeps
+        # one transcript and its source lines; quotes need explicit consent.
+        imported = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: Trees help because shade cools.\nEve: Buses matter.',
+            'speakers': [{'speaker': 'Alice', 'target': 'self'},
+                         {'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        })
+        assert len(imported['lines']) == 2 and imported['lines'][0]['text'] is None, imported
+        assert page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: Trees help because shade cools.\nEve: Buses matter.',
+            'speakers': [{'speaker': 'Alice', 'target': 'self'},
+                         {'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        }) == imported
+        assert len(page(port, 'deliberation', 'api.transcripts', {
+            'space': SPACE, 'question': first,
+        })) == 1
+        source_lines = page(port, 'deliberation', 'api.utterances', {
+            'space': SPACE, 'node': imported['lines'][1]['nodes'][0],
+        })
+        assert source_lines == [{'transcript': imported['id'], 'turn': 2,
+                                 'speaker': 'Eve', 'quote': None}], source_lines
+        target = page(port, 'deliberation', 'api.stance-target', {
+            'space': SPACE, 'node': imported['lines'][1]['nodes'][0],
+        })
+        assert target['subject'].startswith('local/deliberation#deliberation.claim:'), target
+        assert target['kind'] == 'local/deliberation#deliberation.stance', target
+        # F-TRN-2: consented agent extraction uses the scripted C5 cassette.
+        agent_text = 'Eve: Our buses need lanes.'
+        extractor_input = compact([{'type': 'text', 'text': compact({
+            'role': 'extractor', 'version': 1,
+            'turns': [{'turn': 1, 'speaker': 'Eve', 'text': 'Our buses need lanes.'}],
+            'format': {'items': [{'turn': 1, 'claim': 'claim text',
+                                  'because': 'optional supporting reason', 'stance': 0}]},
+        })}])
+        page(port, 'agent', 'script.install', {
+            'profile': 'extractor', 'subject': extractor_input,
+            'answer': compact([{'type': 'text', 'text': compact({'items': [
+                {'turn': 1, 'claim': 'Bus lanes cut delays', 'stance': 800}]})}]),
+            'failed': False,
+        })
+        extracted = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first, 'text': agent_text,
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': True,
+        })
+        assert len(extracted['lines'][0]['nodes']) == 2, extracted
+        assert extracted['rejected'] == [{'turn': 1, 'reason': 'unmapped speaker cannot give a stance'}], extracted
         roots = original['roots']
         replay_item = page(port, 'deliberation', 'api.demo-item', {'space': SPACE, 'node': roots[0]})
         assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item

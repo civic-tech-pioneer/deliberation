@@ -150,10 +150,10 @@ through the toolset, claiming them as a role does (F-WRK-3).
   live Jev verdict uses deliberation’s capability voice with checked
   provenance; answers are cached per (judge, node, model).
 - **Extractor** (`demo/dialogue` stages 1 to 8): JSONL or "Name: text";
-  transcript id = BLAKE3 of canonical CBOR; segments split on sentence ends.
+  transcript id = SHA-256 of canonical JSON turns (S343: the allowlist has no BLAKE3 or CBOR crate); segments split on sentence ends.
   Rules: "X because Y" is support Y → X; "I disagree that X" a stance near
   0. Agent answers are validated, recorded in the cassette under
-  BLAKE3(segment ‖ extractor version), replayed. Stances fold per (speaker,
+  an idempotent C5 key of transcript id and extractor version, replayed. The extractor responds with `{"items":[{"turn":1,"claim":"...","because":"...","stance":800}]}`; invalid items carry a rejection reason. Stances fold per (speaker,
   claim), latest turn. `prov`: transcript, turn, speaker, quote ≤ 280 bytes.
 - **Facilitator** takes `ask`: a `suggest` to P, never a stance.
 
@@ -324,9 +324,7 @@ page-raised nodes that carry its voice; a page stance is a draft and is dropped
 by the participant on the Attitudes page. The detail puts that draft's Drop
 link beside its percentage. **Accepted risk AR4.1:** a page raise uses Deliberation’s capability voice, so it cannot be identified as the person’s own raise. **Accepted risk AR1.1:** after a proposer role is enabled on an open question, the old off line may remain for about 40 seconds until pickup; C4 `api.map` exposes no pending-role state to distinguish waiting from pickup. **Known limit S309.2:** a confirmed person's
 stance has C1 voice `self`. Deliberation has no participant-authenticated C1
-clear for it, so its detail offers only an Attitudes link. Attitudes currently
-has no current-stance Clear control or direct link to that attitude; #27 stays
-open for that path. C1's voice check is unchanged.
+clear for it, so its detail offers only an Attitudes link. Attitudes now has a current-stance Retract control and a `subject`/`kind` link. The detail uses `stance-target` to hand the participant to that control. A confirmed stance is still cleared on the Attitudes page. C1's voice check is unchanged.
 
 The world imports C1 API, C5 sessions, C7 timers and timer sink,
 C8 judge, and host state and caller; it exports `api` and timer sink. The
@@ -390,8 +388,9 @@ replaces the S269 owner-page cassette handoff as the page's demo path.
 It can also replay into any approved empty space with roles enabled; C1
 refuses a space with live attitudes and stamps replay entries recorded.
 
-The S269 WIT omits `impression`, `take`, `import`, transcript, framing and
-semantics catalog calls; their later addition is compatible. Needs: N1 C1
+S343 adds `import-transcript`, `transcripts`, `utterances` and `stance-target` to C4. An import accepts JSONL `speaker`/`text` objects or `Name: text`, a mapping of every speaker to `self` or `nobody`, quote and agent consent. It keeps lines and rejected items in host state. A self-mapped claim and stance are C1 drafts. A nobody-mapped claim and edge are C1 raises in the extractor attribution; a nobody stance is rejected. An agent request uses C5 sessions with profile `extractor` only on consent, keyed by transcript id and extractor version; a pending session is polled on another import call. The page shows claim text separately from a verbatim quote, which is stored only with quote consent. Reimport of a completed transcript reads its record and does not ask C5 again. `stance-target` gives the physical C1 subject and stance kind for Attitudes' linked current-attitude view, where the participant can retract it. Unconnected imported claims remain in the transcript panel until an edge connects them to a root; only root-reaching claims appear in the argument map (section 1, F-MAP-3).
+
+The S269 WIT omits `impression`, `take`, framing and semantics catalog calls; their later addition is compatible. Needs: N1 C1
 subject types, kinds and aggregate source; N2 C5 tool-less sessions under a
 participant-enabled C1 role; N3 C8 judge through a withdrawable Watane Call
 grant, with the C8 fake or scripted Jev for tests; N4 C7 durable timers for
