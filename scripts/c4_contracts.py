@@ -1,5 +1,6 @@
 """C4 contract checks against live C1, C7, C8 and the page RPC in Watane."""
 import json
+import re
 import time
 import urllib.request
 from pathlib import Path
@@ -8,6 +9,37 @@ from preview import serve, stop
 
 ROOT = Path(__file__).resolve().parents[1]
 SPACE = 's269-c4-contract'
+
+
+def rust_const(name):
+    """A string constant of logic/src/round.rs, so the scripted subjects match byte for byte."""
+    source = (ROOT / 'logic/src/round.rs').read_text()
+    match = re.search(r'const ' + name + r': &str = "((?:[^"\\]|\\.)*)";', source)
+    assert match, name
+    return match.group(1).replace('\\"', '"').replace('\\\\', '\\')
+
+
+def compact(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+
+
+def round_subject(title, body):
+    """The exact session input C1 gives a role for one round item (TECHNICAL 4, Rounds)."""
+    ask = compact({'type': 'local/deliberation#deliberation.worklist', 'title': title,
+                   'body': compact(body), 'refs': []})
+    return compact([{'type': 'text', 'text': ask}])
+
+
+def proposer_round(question, text, earlier=(), rejected=(), by='proposer', n=1):
+    return round_subject(f'{by} round {n}', {
+        'role': 'proposer', 'question': question, 'target': {'kind': 'claim', 'text': text},
+        'ask': rust_const('CLAIM_ASK'), 'earlier': list(earlier), 'rejected': list(rejected),
+    })
+
+
+def answer(value):
+    return json.dumps([{'type': 'text', 'text': json.dumps(list(compact(value).encode()))}],
+                      separators=(',', ':'))
 
 
 def require_one(rows, predicate, description):
@@ -251,19 +283,15 @@ def main():
         role_item = page(port, 'deliberation', 'api.demo-item', {
             'space': role_space, 'node': role_record['roots'][0],
         })
-        ask = json.dumps({'type': 'local/deliberation#deliberation.claim',
-                          'title': role_args['question'], 'body': '', 'refs': []},
-                         sort_keys=True, separators=(',', ':'))
-        subject = json.dumps([{'type': 'text', 'text': ask}], sort_keys=True, separators=(',', ':'))
-        response = json.dumps([{'type': 'text', 'text': json.dumps(list(
-            b'{"text":"Evening swimmers need access","polarity":"support"}'))}],
-            separators=(',', ':'))
+        # S336: a round asks the proposer on its own round item.
+        subject = proposer_round(role_args['question'], role_args['question'])
+        response = answer({'text': 'Evening swimmers need access', 'polarity': 'support'})
         page(port, 'agent', 'script.install', {
             'profile': 'proposer', 'subject': subject, 'answer': response, 'failed': False,
         })
         page(port, 'attitudes', 'owner.enable-role', {
             'space': role_space, 'identity': row['identity'],
-            'name': 'proposer-claim', 'enabled': True,
+            'name': 'proposer-round', 'enabled': True,
         })
         role_shared = {'space': role_space, 'question': role_question, 'lens': lens}
         for _ in range(10):
@@ -287,13 +315,8 @@ def main():
         role_node = {'space': role_space, 'question': role_question}
         assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'node': 'nope', 'mode': 'expand'}) == 'unknown_node'
         assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'question': 'nope', 'node': proposed['id'], 'mode': 'expand'}) == 'unknown_question'
-        second_ask = json.dumps({'type': 'local/deliberation#deliberation.claim',
-                                 'title': 'Evening swimmers need access', 'body': '', 'refs': []},
-                                sort_keys=True, separators=(',', ':'))
-        second_subject = json.dumps([{'type': 'text', 'text': second_ask}], sort_keys=True, separators=(',', ':'))
-        second_response = json.dumps([{'type': 'text', 'text': json.dumps(list(
-            b'{"text":"Lane hours can be shared","polarity":"support"}'))}],
-            separators=(',', ':'))
+        second_subject = proposer_round(role_args['question'], 'Evening swimmers need access')
+        second_response = answer({'text': 'Lane hours can be shared', 'polarity': 'support'})
         page(port, 'agent', 'script.install', {
             'profile': 'proposer', 'subject': second_subject, 'answer': second_response, 'failed': False,
         })
@@ -319,6 +342,76 @@ def main():
         assert page(port, 'deliberation', 'api.exploration', role_node)['stopped'] == 'creator'
         page(port, 'deliberation', 'api.archive', role_node)
         assert page_error(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'stop'}) == 'question_archived'
+        # S336: two proposers in turn, the second seeing the first's, then the sorter.
+        sorted_space = 's336-sorted'
+        sorted_q = 'Should the park stay lit at night?'
+        sorted_args = {'space': sorted_space, 'subject': None, 'question': sorted_q, 'positions': []}
+        page_error(port, 'deliberation', 'api.open', sorted_args)
+        sorted_access = require_one(page(port, 'attitudes', 'owner.access', {'space': sorted_space}), lambda x: x['identity'] == row['identity'], 'sorted access')
+        page(port, 'attitudes', 'owner.approve', {
+            'space': sorted_space, 'identity': row['identity'],
+            'reads': sorted_access['declared-reads'], 'writes': sorted_access['declared-writes'],
+        })
+        first_turn = [{'text': 'Lit paths deter crime', 'polarity': 'support'},
+                      {'text': 'Lights cost the city money', 'polarity': 'attack'}]
+        second_turn = [{'text': 'Dark parks feel unsafe', 'polarity': 'attack'},
+                       {'text': 'Night lights disturb nesting birds', 'polarity': 'attack'}]
+        earlier = [{'by': 'proposer', **p} for p in first_turn]
+        everyone = earlier + [{'by': 'proposer-2', **p} for p in second_turn]
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': proposer_round(sorted_q, sorted_q),
+            'answer': answer({'proposals': first_turn}), 'failed': False,
+        })
+        # F-EXP-1: the mock answers the second proposer only on the subject that holds the first's.
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer-2', 'subject': proposer_round(sorted_q, sorted_q, earlier, by='proposer-2'),
+            'answer': answer({'proposals': second_turn}), 'failed': False,
+        })
+        for name in ('proposer-round', 'proposer-2-round', 'sorter-round'):
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': sorted_space, 'identity': row['identity'], 'name': name, 'enabled': True,
+            })
+        sorted_question = page(port, 'deliberation', 'api.open', sorted_args)
+        sorted_node = {'space': sorted_space, 'question': sorted_question}
+        page(port, 'deliberation', 'api.pause', sorted_node)
+        sorted_root = require_one(page(port, 'deliberation', 'api.list', {'space': sorted_space}), lambda x: x['id'] == sorted_question, 'sorted question')['roots'][0]
+        page(port, 'agent', 'script.install', {
+            'profile': 'sorter',
+            'subject': round_subject('sorter round 1', {
+                'role': 'sorter', 'question': sorted_q, 'target': {'kind': 'claim', 'text': sorted_q},
+                'ask': rust_const('SORT_ASK'), 'proposals': everyone,
+                'nodes': [{'id': sorted_root, 'kind': 'claim', 'text': sorted_q}],
+            }),
+            'answer': answer({'sorted': [{'proposal': 0, 'outcome': 'add'}, {'proposal': 1, 'outcome': 'drop'},
+                                         {'proposal': 2, 'outcome': 'other-side'}]}),
+            'failed': False,
+        })
+        # F-ROL-1: the creator names two proposers and the sorter.
+        page(port, 'deliberation', 'api.govern', {**sorted_node, 'budget': None,
+                                                 'roles': ['proposer', 'proposer-2', 'sorter'], 'judges': [], 'muted': None})
+        page(port, 'deliberation', 'api.resume', sorted_node)
+        for _ in range(20):
+            rows = page(port, 'deliberation', 'api.proposals', {**sorted_node, 'node': sorted_root})
+            if rows:
+                break
+            time.sleep(1)
+        # F-EXP-3: every proposal shows what it became.
+        assert [(r['proposer'], r['text'], r['outcome']) for r in rows] == [
+            ('proposer', 'Lit paths deter crime', 'add'),
+            ('proposer', 'Lights cost the city money', 'drop'),
+            ('proposer-2', 'Dark parks feel unsafe', 'other-side'),
+            ('proposer-2', 'Night lights disturb nesting birds', 'add'),
+        ], rows
+        sorted_map = page(port, 'deliberation', 'api.map', {**sorted_node, 'lens': lens})
+        texts = {x['text']: x for x in sorted_map['nodes'] if x['kind'] == 'claim'}
+        assert 'Lights cost the city money' not in texts, sorted_map
+        flipped = texts['Dark parks feel unsafe']
+        assert require_one(rows, lambda r: r['outcome'] == 'other-side', 'flipped row')['node'] == flipped['id']
+        assert any(x['kind'] == 'edge' and x['source'] == flipped['id'] and x['polarity'] == 'support'
+                   for x in sorted_map['nodes']), sorted_map
+        assert any(x['kind'] == 'edge' and x['source'] == texts['Night lights disturb nesting birds']['id']
+                   and x['polarity'] == 'attack' for x in sorted_map['nodes']), sorted_map
+        assert require_one(rows, lambda r: r['outcome'] == 'drop', 'dropped row')['node'] is None
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, recorded proposer and judge demo passed')
     finally:
         if started:
