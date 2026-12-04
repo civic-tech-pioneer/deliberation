@@ -92,3 +92,33 @@ it('S328-2 ac2 an edge crux is clamped to two lines and keeps its full wording',
   const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
   expect(code).toMatch(/\.map-clamp \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/);
 });
+
+it('S328-3 ac1 F-STN-2 F-SHW-7 each card names its raiser with a voice mark, person and agent apart by shape', async () => {
+  const nodes = [claim('r', 'Plant trees'), claim('a', 'Shade'), edge('e1', 'support', 'a', 'r')];
+  const host = mount(nodes, { entries: node => node === 'e1'
+    ? [entry('agent:preview', 'raise', 500, 'opinion', 'local/deliberation:s:caller:agent:preview;operation:raise-edge')]
+    : [entry('person:alice', 'raise', 500, 'opinion', 'local/deliberation:s:caller:alice;operation:raise-claim')] });
+  const card = () => Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading strong')?.textContent === 'Plant trees')!;
+  await vi.waitFor(() => expect(card().querySelector(':scope > .map-raisers')?.textContent?.trim()).toBe('Raised by alice'));
+  // F-SHW-7: the mark's class (round or dashed square) and its name tell the voices apart, not colour.
+  const person = card().querySelector(':scope > .map-raisers .kit-voice-mark')!;
+  expect(person.classList.contains('kit-voice-mark-person')).toBe(true);
+  expect(person.getAttribute('aria-label')).toBe('Person voice');
+  const agent = card().querySelector('.map-edge-card > .map-raisers .kit-voice-mark')!;
+  expect(card().querySelector('.map-edge-card > .map-raisers')?.textContent?.trim()).toBe('Raised by agent (preview)');
+  expect(agent.classList.contains('kit-voice-mark-agent')).toBe(true);
+  expect(agent.getAttribute('aria-label')).toBe('Agent voice');
+  // F-STN-2: a raise gives no stance; the card shows no stance value from it.
+  (card().querySelector('button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelectorAll('.map-detail-attitudes tbody tr')).toHaveLength(0);
+});
+
+it('S328-3 ac2 the page stops its motion under reduced motion and draws only kit colours', () => {
+  const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const reduced = /@media \(prefers-reduced-motion: reduce\) \{([^\n]*)\}/.exec(code)?.[1] ?? '';
+  expect(reduced).toMatch(/\.map-credence-fill \{ transition: none; \}/);
+  expect(reduced).toMatch(/\.map-node-card, \.map-edge-card \{ animation: none; \}/);
+  expect(reduced).toMatch(/\.map-mover \{ box-shadow: none; \}/);
+  expect(code).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+});
