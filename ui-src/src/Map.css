@@ -109,3 +109,10 @@
 .map-proposal-note { display: block; opacity: .85; }
 /* S336 r2 (D2.1): a proposal's result link is the end of its own row: left-aligned with the row's text, in its type, with no box. */
 .map-proposal-list .map-link { font: inherit; text-align: start; border-radius: 0; box-shadow: none; }
+
+/* Transcript beside the live map (F-SHW-D7). */
+.map-transcript { border: 1px solid var(--kit-border); border-radius: 12px; padding: 1rem; min-width: 0; }
+.map-transcript textarea { min-height: 8rem; }
+.map-transcript li { margin-block: .5rem; }
+.map-transcript-selected { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
