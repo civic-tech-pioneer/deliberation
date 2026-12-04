@@ -94,3 +94,11 @@
 .map-edge-card > .map-change-mark { margin-left: .4rem; }
 .map-node-card.map-new, .map-edge-card.map-new { animation: map-land 600ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes map-land { 0% { opacity: 0; transform: translateY(-12px) scale(.97); } 60% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+
+/* S331 r2 (D2.1): a reply keeps a readable line at every depth beside the worklist. Replies stack in one
+   column; the first reply level is inset, and deeper levels cancel their card's inset, so the line stops narrowing.
+   The connector names each reply's target, and the coloured rule marks its side. */
+.map-replies { grid-template-columns: minmax(0, 1fr); margin-left: .25rem; padding-left: .5rem; }
+.map-replies .map-edge-card { padding: 14px .75rem; }
+.map-replies .map-replies { margin-left: calc(-.75rem - 4px); margin-right: calc(-.75rem - 1px); padding-left: 0; border-left: 0; }
+.map-replies .map-replies > .map-argument-count, .map-replies .map-replies > .map-argument-side > h5 { padding-left: calc(.75rem + 4px); }
