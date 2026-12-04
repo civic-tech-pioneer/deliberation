@@ -134,6 +134,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [detail, setDetail] = createSignal<Detail | null>(null);
   const [fromLine, setFromLine] = createSignal<string[]>([]);
   const [selectedLine, setSelectedLine] = createSignal<{ transcript: string; turn: number } | null>(null);
+  const [sourceNode, setSourceNode] = createSignal<string | null>(null);
   const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
   const [transcriptNodes, setTranscriptNodes] = createSignal<TranscriptNode[]>([]);
   const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
@@ -224,6 +225,8 @@ export default function Map(props: { space: string; question: string; state?: st
     } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   const inspect = async (id: string) => {
+    setSelectedLine(null);
+    setSourceNode(null);
     try {
       const [nextDetail, target, lines] = await Promise.all([
         api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() }),
@@ -357,14 +360,14 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={detail()?.id} selectedLine={selectedLine()} onShow={setFromLine} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
       {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
       <strong><Glide value={node.credence} previous={prior()[node.id]} label={`${node.text} credence`} /></strong> <button class="secondary" onClick={() => void inspect(node.id)}>Inspect</button>
-      <Show when={transcripts().some(record => record.lines.some(line => line.nodes.includes(node.id)))}><button class="map-link" type="button" onClick={() => { const record = transcripts().find(record => record.lines.some(line => line.nodes.includes(node.id)))!; showTranscriptLine({ transcript: record.id, turn: record.lines.find(line => line.nodes.includes(node.id))!.turn }); }}>Show source lines</button></Show>
+      <Show when={transcripts().some(record => record.lines.some(line => line.nodes.includes(node.id)))}><button class="map-link" type="button" onClick={() => { const record = transcripts().find(record => record.lines.some(line => line.nodes.includes(node.id)))!; setSelectedLine(null); setSourceNode(node.id); queueMicrotask(() => { const first = record.lines.find(line => line.nodes.includes(node.id))!; const target = document.getElementById(`transcript-line-${record.id}-${first.turn}`); target?.scrollIntoView?.({ block: 'center' }); target?.focus(); }); }}>Show source lines</button></Show>
       <Show when={argumentsFor(node.id, 'support').length > 0 || argumentsFor(node.id, 'attack').length > 0}><div class="map-arguments">{renderCount(node.id)}{renderEdges(node.id, 'support', new Set([node.id]))}{renderEdges(node.id, 'attack', new Set([node.id]))}</div></Show>
     </article>}</For></section></div>
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
