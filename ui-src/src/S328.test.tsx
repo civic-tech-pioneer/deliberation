@@ -65,3 +65,30 @@ it('S328-1 ac3 a disputed link reads in brackets wherever the page names it', as
   (host.querySelector('section[aria-label="Cruxes"] button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail h3')?.textContent).toBe(`Inside ${wording}`));
 });
+
+it('S328-2 ac1 F-SHW-D1 F-CRD-5 each claim counts its arguments for and against, each side ordered by weight', async () => {
+  const nodes = [claim('r', 'Plant trees'), claim('a', 'Shade', 900), claim('b', 'Birds', 400), claim('c', 'Cost', 700), claim('lone', 'Lonely claim'), claim('x', 'Attacked claim'),
+    edge('e1', 'support', 'b', 'r', 900), edge('e2', 'support', 'a', 'r', 900), edge('e3', 'attack', 'c', 'r'), edge('e4', 'attack', 'c', 'x'), edge('e5', 'attack', 'b', 'e2')];
+  const host = mount(nodes);
+  const card = (text: string) => Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading strong')?.textContent === text)!;
+  await vi.waitFor(() => expect(card('Plant trees').querySelector('.map-argument-count')?.textContent).toBe('2 for, 1 against'));
+  expect(card('Attacked claim').querySelector('.map-argument-count')?.textContent).toBe('0 for, 1 against');
+  expect(card('Lonely claim').querySelector('.map-argument-count')).toBeNull();
+  // Ordered by weight: Shade (0.9 × 0.9) before Birds (0.9 × 0.4); replies nested under what they answer, with their own count.
+  expect(Array.from(card('Plant trees').querySelectorAll('.map-arguments > .map-support > .map-edge-card > .map-connector')).map(c => c.firstChild?.textContent)).toEqual(['Shade', 'Birds']);
+  const shade = card('Plant trees').querySelector('.map-arguments > .map-support > .map-edge-card')!;
+  expect(shade.querySelector(':scope > .map-replies > .map-argument-count')?.textContent).toBe('0 for, 1 against');
+  expect(shade.querySelector(':scope > .map-replies .map-attack .map-connector')?.textContent).toBe('Birdsargues against[Shade supports Plant trees]');
+});
+
+it('S328-2 ac2 an edge crux is clamped to two lines and keeps its full wording', async () => {
+  const nodes = [claim('r', 'Root'), claim('a', 'Costs are low'), edge('e1', 'support', 'a', 'r')];
+  const host = mount(nodes, { cruxes: [{ node: 'e1', voi: 0.2, sway: 0.1 }] });
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Cruxes"] button')).not.toBeNull());
+  const button = host.querySelector('section[aria-label="Cruxes"] button') as HTMLButtonElement;
+  expect(button.textContent).toBe('Costs are low supports Root');
+  expect(button.title).toBe('Costs are low supports Root');
+  expect(button.querySelector('.map-clamp')?.textContent).toBe('Costs are low supports Root');
+  const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(code).toMatch(/\.map-clamp \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/);
+});

@@ -8,6 +8,7 @@
 .map-arguments { margin-top: 1rem; border-top: 1px solid var(--kit-border); }
 .map-replies { margin-left: .75rem; border-left: 2px solid var(--kit-border); padding-left: .75rem; }
 .map-argument-side { min-width: 0; }
+.map-argument-count { grid-column: 1 / -1; margin: .6rem 0 0; color: var(--kit-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .map-argument-side h5 { margin: .7rem 0 .2rem; color: var(--kit-muted); }
 .map-raisers { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .4rem; font-size: .82rem; color: var(--kit-muted); }
 .map-raisers span { display: inline-flex; gap: .35rem; align-items: center; }
@@ -25,6 +26,8 @@
 .map-connector span { padding: .3rem .5rem; border-radius: .4rem; background: var(--kit-paper); font-size: .82rem; }
 .map-connector strong { padding: .4rem .6rem; border: 1px solid var(--kit-border); border-radius: .4rem; }
 .map-link { border: 0; min-height: auto; padding: 0; background: none; color: var(--kit-accent); text-decoration: underline; }
+.map-crux-link { max-width: 100%; text-align: start; }
+.map-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .live-map ol { padding-left: 1.5rem; }
 .live-map ol li { display: flex; flex-wrap: wrap; gap: .5rem; }
 .map-detail { border-top: 1px solid var(--kit-border); padding-top: 1rem; }
