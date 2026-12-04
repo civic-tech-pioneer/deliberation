@@ -145,6 +145,11 @@ fn begin_round(qrow: &mut Value, node: &str) {
     qrow["proposer"] = json!({ "target": node });
 }
 
+/// A recorded proposal on the root completes the root's round (F-EXP-6).
+fn record_root(qrow: &mut Value, _root: &str) {
+    qrow["proposer"]["state"] = json!("done");
+}
+
 fn steers_of(governance: &jobs::View) -> BTreeMap<String, explore::Steer> {
     governance
         .steers
@@ -363,7 +368,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let mut schedule = |ms: u64| delay = Some(delay.map_or(ms, |before| before.min(ms)));
     if governance.roles.iter().any(|role| role == "proposer") {
         if proposer::recorded(space, question, &root)?.is_some() {
-            data["questions"][space][question]["proposer"]["state"] = json!("done");
+            record_root(&mut data["questions"][space][question], &root);
             clear_issue(&mut data, space, question, "proposer skipped:");
             schedule(1_000);
         }
@@ -770,6 +775,22 @@ mod tests {
             data["questions"]["s"]["q"]["issues"],
             json!(["judge not available [one]: capped"])
         );
+    }
+
+    #[test]
+    fn regress_s331_recorded_root_keeps_a_later_pending_round() {
+        // F1.2: a later claim round stays pending when the root's recording lands.
+        let mut qrow = json!({"rounds": {"root": 1, "c": 1},
+            "proposer": {"state": "pending", "target": "c", "session": "s2", "attempts": 0}});
+        record_root(&mut qrow, "root");
+        assert_eq!(qrow["proposer"]["state"], "pending");
+        assert_eq!(qrow["proposer"]["target"], "c");
+        let mut first = json!({});
+        record_root(&mut first, "root");
+        assert_eq!(first["proposer"]["state"], "done");
+        let mut on_root = json!({"proposer": {"state": "pending", "target": "root"}});
+        record_root(&mut on_root, "root");
+        assert_eq!(on_root["proposer"]["state"], "done");
     }
 
     #[test]
