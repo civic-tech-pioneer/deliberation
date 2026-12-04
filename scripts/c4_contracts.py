@@ -42,6 +42,15 @@ def answer(value):
                       separators=(',', ':'))
 
 
+def extractor_subject(speaker, body):
+    return compact([{'type': 'text', 'text': compact({
+        'role': 'extractor', 'version': 1,
+        'turns': [{'turn': 1, 'speaker': speaker, 'text': body}],
+        'format': {'items': [{'turn': 1, 'claim': 'claim text',
+                              'because': 'optional supporting reason', 'stance': 0}]},
+    })}])
+
+
 def require_one(rows, predicate, description):
     matches = [row for row in rows if predicate(row)]
     assert len(matches) == 1, (description, matches, rows)
@@ -152,14 +161,116 @@ def main():
         })
         assert target['subject'].startswith('local/deliberation#deliberation.claim:'), target
         assert target['kind'] == 'local/deliberation#deliberation.stance', target
+        # F-TRN-5, F-PAG-5: unlinked imports can be inspected, stanced and linked to a root.
+        side_record = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': later, 'text': 'Eve: Unlinked bus fact.',
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        })
+        unlinked = page(port, 'deliberation', 'api.transcript-nodes', {
+            'space': SPACE, 'question': later,
+        })
+        eve_node = side_record['lines'][0]['nodes'][0]
+        assert any(node['id'] == eve_node and node['text'] == 'Unlinked bus fact' for node in unlinked), unlinked
+        assert page(port, 'deliberation', 'api.inspect', {
+            'space': SPACE, 'node': eve_node,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
+        })['id'] == eve_node
+        assert page(port, 'deliberation', 'api.stance', {
+            'space': SPACE, 'node': eve_node, 'per-mille': 300,
+            'basis': 'opinion', 'mode': 'draft',
+        })
+        assert eve_node not in {node['id'] for node in page(port, 'deliberation', 'api.map', {
+            'space': SPACE, 'question': later,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
+        })['nodes']}
+        later_root = next(row['roots'][0] for row in records if row['id'] == later)
+        edge_to_root = page(port, 'deliberation', 'api.raise-edge', {
+            'space': SPACE, 'question': later, 'polarity': 'support',
+            'source': eve_node, 'target': later_root, 'mode': 'own',
+        })
+        assert edge_to_root and eve_node in {node['id'] for node in page(port, 'deliberation', 'api.map', {
+            'space': SPACE, 'question': later,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
+        })['nodes']}
+        # F-TRN-1: every label needs exactly one valid mapping.
+        trn_args = {'space': SPACE, 'question': first, 'text': 'Bob: Night buses run.',
+                    'quotes': False, 'agent': False}
+        assert page_error(port, 'deliberation', 'api.import-transcript', {
+            **trn_args, 'speakers': [],
+        }) == 'missing_speaker_mapping'
+        assert page_error(port, 'deliberation', 'api.import-transcript', {
+            **trn_args, 'speakers': [{'speaker': 'Bob', 'target': 'member:Bob'}],
+        }) == 'invalid_speaker_mapping'
+        # F-TRN-2, F-TRN-3: rules preserve claim/reason identity and self drafts.
+        alice = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: I disagree that roads help because cars are fast.',
+            'speakers': [{'speaker': 'Alice', 'target': 'self'}],
+            'quotes': True, 'agent': False,
+        })
+        assert alice['lines'][0]['claims'] == ['roads help', 'cars are fast'], alice
+        assert alice['lines'][0]['text'] == 'I disagree that roads help because cars are fast.', alice
+        claim_id, reason_id, edge_id = alice['lines'][0]['nodes']
+        physical = [page(port, 'deliberation', 'api.stance-target', {
+            'space': SPACE, 'node': node,
+        })['subject'] for node in [claim_id, reason_id, edge_id]]
+        edge = page(port, 'attitudes', 'api.get', {'id': physical[2]})
+        assert edge['refs'] == physical[:2][::-1], edge  # Y supports X
+        drafts = page(port, 'attitudes', 'api.drafts', {'space': SPACE})
+        assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.raise') for d in drafts), drafts
+        assert any(d['subject'] == physical[0] and d['kind'].endswith('deliberation.stance')
+                   and d['value'] == [0, 0] for d in drafts), drafts
+        # F-TRN-2, F-TRN-4: rule stances from nobody are rejected, with a reason.
+        nobody = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Eve: I disagree that tram fares are fair.',
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        })
+        assert nobody['rejected'] == [{'turn': 1, 'reason': 'unmapped speaker cannot give a stance'}], nobody
+        empty = page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first, 'text': 'Eve: .',
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        })
+        assert empty['rejected'] == [{'turn': 1, 'reason': 'no claim found'}], empty
+        # F-TRN-6: same import does not add another raise to C1 history.
+        eve_subject = target['subject']
+        kinds = ['local/deliberation#deliberation.raise']
+        before_history = page(port, 'attitudes', 'api.history', {
+            'space': SPACE, 'kinds': kinds, 'subjects': [eve_subject],
+        })
+        assert page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: Trees help because shade cools.\nEve: Buses matter.',
+            'speakers': [{'speaker': 'Alice', 'target': 'self'},
+                         {'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        }) == imported
+        after_history = page(port, 'attitudes', 'api.history', {
+            'space': SPACE, 'kinds': kinds, 'subjects': [eve_subject],
+        })
+        assert after_history == before_history
+        # F-TRN-5, F-TRN-6: changed consent is explicit, and withdrawal hides quotes.
+        assert page_error(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: I disagree that roads help because cars are fast.',
+            'speakers': [{'speaker': 'Alice', 'target': 'nobody'}],
+            'quotes': True, 'agent': False,
+        }) == 'transcript_mapping_changed'
+        assert page_error(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first,
+            'text': 'Alice: I disagree that roads help because cars are fast.',
+            'speakers': [{'speaker': 'Alice', 'target': 'self'}],
+            'quotes': False, 'agent': False,
+        }) == 'transcript_quote_consent_changed'
+        assert all(line['text'] is None for line in page(port, 'deliberation', 'api.transcripts', {
+            'space': SPACE, 'question': first,
+        }) if line['id'] == alice['id'] for line in line['lines'])
         # F-TRN-2: consented agent extraction uses the scripted C5 cassette.
         agent_text = 'Eve: Our buses need lanes.'
-        extractor_input = compact([{'type': 'text', 'text': compact({
-            'role': 'extractor', 'version': 1,
-            'turns': [{'turn': 1, 'speaker': 'Eve', 'text': 'Our buses need lanes.'}],
-            'format': {'items': [{'turn': 1, 'claim': 'claim text',
-                                  'because': 'optional supporting reason', 'stance': 0}]},
-        })}])
+        extractor_input = extractor_subject('Eve', 'Our buses need lanes.')
         page(port, 'agent', 'script.install', {
             'profile': 'extractor', 'subject': extractor_input,
             'answer': compact([{'type': 'text', 'text': compact({'items': [
@@ -173,6 +284,37 @@ def main():
         })
         assert len(extracted['lines'][0]['nodes']) == 2, extracted
         assert extracted['rejected'] == [{'turn': 1, 'reason': 'unmapped speaker cannot give a stance'}], extracted
+        # F-TRN-6: a repeat with agent consent returns the cached extraction.
+        assert page(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first, 'text': agent_text,
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': True,
+        }) == extracted
+        assert page_error(port, 'deliberation', 'api.import-transcript', {
+            'space': SPACE, 'question': first, 'text': agent_text,
+            'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+            'quotes': False, 'agent': False,
+        }) == 'transcript_agent_consent_changed'
+        # F-TRN-2: a failed C5 turn is an error and may be retried.
+        failed_subject = extractor_subject('Eve', 'Night buses are empty.')
+        page(port, 'agent', 'script.install', {
+            'profile': 'extractor', 'subject': failed_subject,
+            'answer': compact([{'type': 'text', 'text': compact({'items': []})}]),
+            'failed': True,
+        })
+        failed_args = {'space': SPACE, 'question': first,
+                       'text': 'Eve: Night buses are empty.',
+                       'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
+                       'quotes': False, 'agent': True}
+        assert page_error(port, 'deliberation', 'api.import-transcript', failed_args).startswith('extractor_failed:')
+        page(port, 'agent', 'script.install', {
+            'profile': 'extractor', 'subject': failed_subject,
+            'answer': compact([{'type': 'text', 'text': compact({'items': [
+                {'turn': 1, 'claim': 'Night buses have empty seats'}]})}]),
+            'failed': False,
+        })
+        recovered = page(port, 'deliberation', 'api.import-transcript', failed_args)
+        assert 'Night buses have empty seats' in recovered['lines'][0]['claims'], recovered
         roots = original['roots']
         replay_item = page(port, 'deliberation', 'api.demo-item', {'space': SPACE, 'node': roots[0]})
         assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item
