@@ -1,0 +1,67 @@
+/** S328 acceptance: a node you can read, owned by design/TECHNICAL.md section 6. @vitest-environment jsdom */
+import { afterEach, expect, it, vi } from 'vitest';
+import { render } from 'solid-js/web';
+import Map from './Map';
+import mapCss from './Map.css?raw';
+
+afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
+type Row = { id: string; text: string; kind: string; polarity: string | null; source: string | null; target: string | null; credence: number; settled: boolean; raised: boolean };
+const claim = (id: string, text: string, credence = 500): Row => ({ id, text, kind: 'claim', polarity: null, source: null, target: null, credence, settled: true, raised: true });
+const edge = (id: string, polarity: 'support' | 'attack', source: string, target: string, credence = 500): Row => ({ id, text: '', kind: 'edge', polarity, source, target, credence, settled: true, raised: true });
+const entry = (voice: string, kind: string, perMille: number, basis = 'opinion', provenance = 'local/deliberation:s:self') => ({ author: voice === 'self' ? 'self' : voice.replace(/^person:/, ''), voice, kind: `local/deliberation#deliberation.${kind}`, 'per-mille': perMille, basis, state: 'stated', provenance });
+const mount = (nodes: Row[], options: { entries?: (node: string) => unknown[]; cruxes?: unknown[]; worklist?: unknown[] } = {}) => {
+  window.watane = { call: vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes } };
+    if (name === 'api.cruxes') return { ok: options.cruxes ?? [] };
+    if (name === 'api.worklist') return { ok: options.worklist ?? [] };
+    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: options.entries?.(args.node) ?? [], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="s" question="q" />, host);
+  return host;
+};
+const open = async (host: HTMLElement, button: () => HTMLButtonElement | undefined) => {
+  await vi.waitFor(() => expect(button()).toBeDefined());
+  button()!.click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+};
+
+it('S328-1 ac1 F-CRD-5 the opened node shows each stance and impression value with author, voice and basis', async () => {
+  const host = mount([claim('r', 'Plant trees')], { entries: () => [
+    entry('agent:local/deliberation', 'raise', 500, 'opinion', 'local/deliberation:s:caller:page;operation:raise-claim'),
+    entry('person:alice', 'stance', 650),
+    entry('agent:local/deliberation', 'impression', 420, 'assessment', 'local/deliberation:s:judge:jev;participant:page'),
+  ] });
+  await open(host, () => host.querySelector('.map-node-card button') as HTMLButtonElement ?? undefined);
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes tbody tr')).toHaveLength(2));
+  expect(host.querySelector('.map-detail-attitudes thead th')?.textContent).toBe('Value');
+  const rows = Array.from(host.querySelectorAll('.map-detail-attitudes tbody tr')) as HTMLTableRowElement[];
+  // F-CRD-5: value, author and voice, basis for each stance and impression; the raise is not a row.
+  expect(rows.map(row => [row.cells[0].textContent, row.cells[1].textContent, row.cells[2].textContent])).toEqual([
+    ['65.0% · stance', 'alicePerson · person:alice', 'opinion'],
+    ['42.0% · impression', 'judge (Jev) for youAgent voice · agent:local/deliberation', 'assessment'],
+  ]);
+  expect(rows[1].querySelector('.kit-voice-mark-agent')).not.toBeNull();
+  // The subject is not repeated in each row (S314 #71): the heading names it.
+  expect(host.querySelector('.map-detail-attitudes tbody')?.textContent).not.toContain('Plant trees');
+});
+
+it('S328-1 ac2 F-CRD-5 the compact table labels the value at phone width', () => {
+  const code = mapCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(code).not.toMatch(/\.map-detail-attitudes (th|td):first-child[^{]*\{\s*display:\s*none/);
+  expect(code).toMatch(/@media \(max-width: 480px\)[\s\S]*\.map-detail-attitudes td:nth-child\(1\)::before \{ content: 'Value: '/);
+});
+
+it('S328-1 ac3 a disputed link reads in brackets wherever the page names it', async () => {
+  const nodes = [claim('r', 'Root'), claim('a', 'Costs are low'), claim('b', 'Miscounted'), edge('e1', 'support', 'a', 'r'), edge('e2', 'attack', 'b', 'e1')];
+  const host = mount(nodes, { cruxes: [{ node: 'e2', voi: 0.2, sway: 0.1 }], worklist: [{ kind: 'stance', node: 'e2', priority: 1, detail: 'No current stance' }] });
+  const wording = 'Miscounted argues against [Costs are low supports Root]';
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Cruxes"] button')?.textContent).toBe(wording));
+  const nested = Array.from(host.querySelectorAll('.map-connector')).map(c => c.textContent).find(t => t?.startsWith('Miscounted'));
+  expect(nested).toBe('Miscountedargues against[Costs are low supports Root]');
+  expect(host.querySelector('.map-worklist strong')?.textContent).toBe(wording);
+  expect(Array.from(host.querySelectorAll('#stance-node option')).map(o => o.textContent)).toContain(wording);
+  (host.querySelector('section[aria-label="Cruxes"] button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail h3')?.textContent).toBe(`Inside ${wording}`));
+});
