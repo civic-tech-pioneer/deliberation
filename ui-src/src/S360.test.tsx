@@ -110,3 +110,40 @@ test('regress_S365_claim_frames_every_source_line', async () => {
   (host.querySelector('.map-node-card button.map-link') as HTMLButtonElement).click();
   expect([1, 2, 3].map(turn => host.querySelector(`#transcript-line-abc123-${turn}`)?.classList.contains('map-transcript-selected'))).toEqual([true, false, true]); // F-SHW-D7
 });
+test('regress_S365_detail_line_then_inspect_other_claim_reframes', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
+    if (name === 'api.transcripts') return [record];
+    if (name === 'api.utterances') return args.node === 'a' ? [{ transcript: record.id, turn: 1, speaker: 'Eve', quote: null }] : [];
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card button.map-link')).toHaveLength(2));
+  const [cardA, cardB] = Array.from(host.querySelectorAll('.map-node-card')) as HTMLElement[];
+  const selected = () => Array.from(host.querySelectorAll('.map-transcript-selected')).map(li => li.id);
+  (cardA.querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail button.map-link')).not.toBeNull());
+  (host.querySelector('.map-detail button.map-link') as HTMLButtonElement).click();
+  expect(selected()).toEqual(['transcript-line-abc123-1']);
+  (cardB.querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(selected()).toEqual(['transcript-line-abc123-2'])); // F-SHW-D7
+});
+test('regress_S365_show_on_map_clears_chosen_line', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
+    if (name === 'api.transcripts') return [record];
+    if (name === 'api.utterances') return args.node === 'a' ? [{ transcript: record.id, turn: 1, speaker: 'Eve', quote: null }] : [];
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-transcript li button[aria-pressed]')).toHaveLength(2));
+  const selected = () => Array.from(host.querySelectorAll('.map-transcript-selected')).map(li => li.id);
+  ((host.querySelector('.map-node-card') as HTMLElement).querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail button.map-link')).not.toBeNull());
+  (host.querySelector('.map-detail button.map-link') as HTMLButtonElement).click();
+  expect(selected()).toEqual(['transcript-line-abc123-1']);
+  (host.querySelectorAll('.map-transcript li button[aria-pressed]')[1] as HTMLButtonElement).click();
+  expect(selected()).toEqual([]); // F-SHW-D7
+});
