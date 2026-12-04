@@ -6,17 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S365 deliberation upkeep: a disagreeing reason attacks, a claim leads back to its lines, and the polish of S328 to S360 (#109 #117 #114 #106 #103 #91) (upkeep lane)
-Sketched 2026-12-04 16:55 UTC by Deputy Rock. Builder Codex (rule 3: S363 Claude, S364 Codex), reviewer Claude. Upkeep lane, exempt from the size rule. No spec-check: the only spec change is the P2.1 rule, which a deputy decision already took (#109).
-1. #109 P2.1 (core): in a line read by rule, "I disagree that X because Y" makes Y attack X; a plain "X because Y" still makes Y support X. design/TECHNICAL.md 4 states the rule, and the transcript contract test checks it.
-2. #109 F-SHW-D7, second half (core): from a claim on the map, a person reaches the transcript lines it came from, and those lines are highlighted (S360 built the other direction). F-SHW-D7.
-3. #117, #114, #106 (polish): add the direct tests these issues name, covering catalog, read, writes, identity (one author cannot edit another author's node), role fields and the sorter's writes. Record the S352 WIT in design/TECHNICAL.md 5. When the research view opens, it scrolls into view and takes focus. Its selected node is labelled.
-4. #103, #91 (polish): a browser layout test at 375 and 1280 px measures what a CSS model only guesses today: the width of argument cards at six reply levels, the two-line crux clamp, the transcript box that is cut off at the bottom (#117 c), and the selected-line frame (#117 b). It runs as a CI job. The reduced-motion rule is exercised.
-5. Requirement issues #94, #95, #96, #100, #101, #102: close each one whose ids a test now names, and trim the others down to the ids still open.
-- Touches: logic/ (transcript, catalog, read, writes, identity), ui-src/ and ui/ (map, research view, transcript), scripts/c4_contracts.py, design/TECHNICAL.md 4 and 5, .github/workflows/ (the browser job). Interfaces: none change; the WIT is only recorded.
-- Leaves out: #109 P2.7 (rough feel, needs a design call) and P2.8 only if it grows; #112 (formulas still to pin); #72, #34, #33 (need a FUNCTIONAL rule); F-TRN-1 waits for VISION step 5.
-- `deputy compares`: the research view at 375 px, the claim-to-lines highlight, and the transcript box, each against main.
-
 ## Done
 
 ## Deputy decisions
