@@ -353,7 +353,7 @@ pub(crate) fn research(
 }
 
 fn research_rows(data: &Computed) -> Vec<ResearchNode> {
-    let catalog = catalog_readings(&data);
+    let catalog = catalog_readings(data);
     data.report
         .nodes
         .iter()
