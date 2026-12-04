@@ -2,11 +2,11 @@
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import Map from './Map';
-import Proposals, { type ProposalRecord } from './Proposals';
+import Proposals, { roleWords, type ProposalRecord } from './Proposals';
 
 let dispose = () => {};
 afterEach(() => { dispose(); document.body.innerHTML = ''; });
-const row = (over: Partial<ProposalRecord>): ProposalRecord => ({ round: 1, proposer: 'Proposer 2', text: 'Trees cool cities', polarity: 'attack', outcome: 'add', node: 'n2', note: '', ...over });
+const row = (over: Partial<ProposalRecord>): ProposalRecord => ({ round: 1, proposer: 'proposer-2', text: 'Trees cool cities', polarity: 'attack', outcome: 'add', node: 'n2', note: '', ...over });
 const mount = (load: () => Promise<ProposalRecord[]>, onOpen = vi.fn()) => {
   const host = document.createElement('div'); document.body.append(host);
   dispose = render(() => <Proposals node="n1" load={load} present={id => `Node ${id}`} onOpen={onOpen} />, host);
@@ -64,4 +64,11 @@ test('ac1_opening_a_node_calls_proposals', async () => {
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-proposals li')?.textContent).toContain('→ added'));
   expect(calls.find(c => c.name === 'api.proposals')?.args).toEqual({ space: 'demo', question: 'q1', node: 'r1' });
+});
+
+test('ac1_role_names_read_as_words', () => {
+  // F-EXP-3: the proposer is named as the creator governed it, in words.
+  expect(roleWords('proposer')).toBe('Proposer');
+  expect(roleWords('proposer-2')).toBe('Proposer 2');
+  expect(roleWords('sorter')).toBe('Sorter');
 });

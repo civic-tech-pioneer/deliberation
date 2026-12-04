@@ -343,7 +343,7 @@ re-asked automatically when a C8 grant arrives later; the creator must reopen
 the work under a future retry control. A `changed` handler re-reads through
 checked C4 calls but does not inspect the event's `from` or `interface` fields;
 those fields carry no authority and cannot select data to read.
-**Known limit S303 R2.1:** a proposer row capped after three non-`role_disabled` failures is never retried, even after Pause/Resume or the agent becomes available; it awaits a future retry control.
+**Known limit S303 R2.1** (narrowed by S336): a round step that fails three times (other than `role_disabled`) is skipped and the round goes on; the skipped turn is not asked again in that round, and a retry control is still to come.
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
 **Accepted risk R1.1:** `scripts/c4_contracts.py` temporarily writes
@@ -423,6 +423,12 @@ it claims (F-APP-5).
   "now" line (the round in flight, or the next node), the queue with Auto,
   Expand and Stop per node for the creator, why exploration stopped and the
   budget used (F-SHW-D5, F-EXP-7, F-DEL-3).
+- **What proposals became** (S336, F-EXP-3). A node's detail lists each
+  proposal of the rounds on it, from `proposals`: the proposer in words
+  ("Proposer 2"), for or against, its text, the outcome in words (added,
+  duplicate of, replaced, merged into, refined, added on the other side,
+  undercuts, dropped), a link to the node it made or names, and the note.
+  The list loads when the node opens.
 - **What moved** (S331, F-SHW-D1, F-SHW-2). A node that arrives after the
   first read lands with a short motion and a "New" mark; a node whose
   credence moved by 10 points or more keeps a "Moved" mark with the change
