@@ -298,3 +298,13 @@ Sketched 2026-12-05 07:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. sp
 - Leaves out: several judges (#96), facilitator (#100), real Jev quality (the Mac probe), #129.
 
 Done 2026-12-05 09:58 UTC (deliberation#131, rebase, a0307184). Digest: a person types a question and clicks Explore live; two proposers and the Jev judge explore it in a demo space and the map fills live, with every wait (Attitudes grant, disabled role, proposer not picked up, judge unavailable) shown as a line that links on; the recorded shade-trees run stays as the offline preview. Builder Codex, reviewer Claude; 3 rounds (3, 2, 0/6) + deputy compare 375/1280 (passes). Cut at r2: the Demo's own live status line (the map owns live status). Accepted: AR3.1 (another caller's retry of a refused preview stays refused, not_creator). user-sim P3.3 ruled polish. Polish #132. About 3 h in flight. Closes #102 #33.
+
+### S392 deliberation: upkeep after S380 and S386 (upkeep lane; #132, #129, #109)
+Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
+1. core: a refused offline preview no longer leaves a paused question in the viewer's live list ("your live questions stay separate"), and a successful retry resumes that question with a test that fails when the resume is deleted (#132 P3.3, P3.1).
+2. core: the S380 pins hold under their mutants: Jev off at tick, transcript import provenance and basis, the agent 'because' path, catalog non-finite bases (#129 P1.1, P1.3, P1.5).
+3. polish: gate cost and flake risk: the 8 s sleep cut to what FIRST_TICK_MS needs, the c4 state-unchanged race, the unwired regress script wired or deleted, the journey reload dropped (#132 P3.2, #129 P1.2, P1.8).
+4. polish: #132 P3.4 to P3.6 (role names, the misnamed Demo test, the WIT-checked mock), AR3.1 recorded in design/TECHNICAL known limits, and #109 P2.8 if the consolidation stays small; #109 P2.7 (transcript panel design) stays open.
+- Touches: logic/src (demo, jobs, runner, transcript, catalog, writes), scripts/, ui-src/src (Demo, tests), ui-src/scripts/journey.mjs, design/TECHNICAL.md (known limits only). Interfaces: none change. Fixes #132, #129; Refs #109.
+- Leaves out: #96, #100, #112 (requirements with their own decisions).
+- Done 2026-12-05 14:10 UTC, PR #134 e7bd05c4. A refused offline preview no longer leaves a question in the live list; a second proposer's skip names it. Builder Codex, reviewer Claude, 2 rounds (r1 2/7, r2 0/7). ~4 h in flight. Leftovers #135.
