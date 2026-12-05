@@ -37,6 +37,22 @@ it('regress_S386_live_status_not_waiting_after_budget_end', async () => {
   expect(host.querySelector('[role="status"]')?.textContent).not.toContain('Waiting for the proposers to pick up');
 });
 
+it('regress_S386_live_status_follows_run_with_real_worklist_args', async () => {
+  window.watane = { call: vi.fn(async (name: string, args: Record<string, unknown>) => {
+    if (name === 'api.worklist' && !('lens' in args)) throw new Error('$.lens: expected record');
+    return name === 'api.open' ? { ok: 'q-live' }
+      : name === 'api.exploration' ? { ok: { state: 'exploring', stopped: 'budget', 'rounds-used': 1, 'claims-used': 2, budget: { claims: 4, rounds: 1 }, now: null, next: null, queue: [], threshold: 0.01 } }
+      : name === 'api.worklist' ? { ok: [] }
+      : { ok: null };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const field = host.querySelector('#demo-question') as HTMLInputElement;
+  field.value = 'Should we plant trees?'; field.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Explore live') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Exploration ended'), { timeout: 3000 });
+});
+
 it('F-PAG-6 ac2 shows the Attitudes action when a live open needs a grant', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
