@@ -882,8 +882,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             jobs::consume_expand(space, question, &node)?;
             begin_round(&mut data["questions"][space][question], &node);
             open_round(&mut data["questions"][space][question], &node, &governance);
-        } else if exploring
-            && matches!(status.as_deref(), Some("pending" | "failed"))
+        } else if matches!(status.as_deref(), Some("pending" | "failed"))
             && data["questions"][space][question]["round"].is_null()
         {
             // A round in flight from before S336: go on with it as a fresh round on its node.
