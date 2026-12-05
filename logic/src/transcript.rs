@@ -319,8 +319,15 @@ pub(crate) fn import(
                 });
                 continue;
             }
-            let claim = writes::raise_claim_with_source(
-                space, question, claim_text, None, None, mode, &source,
+            let claim = writes::raise_claim_with(
+                space,
+                question,
+                claim_text,
+                None,
+                None,
+                mode,
+                (&source, None),
+                (&source, None),
             )?;
             if !nodes.contains(&claim) {
                 nodes.push(claim.clone());
@@ -346,23 +353,24 @@ pub(crate) fn import(
                         reason: "empty because reason".into(),
                     });
                 } else {
-                    let supporting = writes::raise_claim_with_source(
+                    let supporting = writes::raise_claim_with(
                         space,
                         question,
                         reason.trim(),
                         None,
                         None,
                         mode,
-                        &source,
+                        (&source, None),
+                        (&source, None),
                     )?;
-                    let edge = writes::raise_edge_with_source(
+                    let edge = writes::raise_edge_with(
                         space,
                         question,
                         reason_polarity(disagreement.is_some()),
                         &supporting,
                         &claim,
                         mode,
-                        &source,
+                        (&source, None),
                     )?;
                     for node in [supporting, edge] {
                         if !nodes.contains(&node) {
@@ -421,8 +429,15 @@ pub(crate) fn import(
             "transcript:{id};turn:{turn};speaker:{};extractor:agent",
             speaker.replace(';', "%3B")
         );
-        let claim = writes::raise_claim_with_source(
-            space, question, claim_text, None, None, mode, &source,
+        let claim = writes::raise_claim_with(
+            space,
+            question,
+            claim_text,
+            None,
+            None,
+            mode,
+            (&source, None),
+            (&source, None),
         )?;
         let row = &mut result.lines[turn as usize - 1];
         if !row.claims.iter().any(|text| text == claim_text) {
@@ -439,17 +454,24 @@ pub(crate) fn import(
                 });
             } else {
                 let reason = reason.trim();
-                let supporting = writes::raise_claim_with_source(
-                    space, question, reason, None, None, mode, &source,
+                let supporting = writes::raise_claim_with(
+                    space,
+                    question,
+                    reason,
+                    None,
+                    None,
+                    mode,
+                    (&source, None),
+                    (&source, None),
                 )?;
-                let edge = writes::raise_edge_with_source(
+                let edge = writes::raise_edge_with(
                     space,
                     question,
                     Polarity::Support,
                     &supporting,
                     &claim,
                     mode,
-                    &source,
+                    (&source, None),
                 )?;
                 for node in [supporting, edge] {
                     if !row.nodes.contains(&node) {
@@ -484,7 +506,14 @@ pub(crate) fn import(
         }
     }
     for ((_, claim), (_, value, source)) in pending_stances {
-        writes::stance_with_source(space, &claim, value, WriteMode::Draft, &source)?;
+        writes::stance_with(
+            space,
+            &claim,
+            value,
+            "opinion",
+            WriteMode::Draft,
+            (&source, None),
+        )?;
     }
     data["spaces"][space][question][&id] = json!({"id": id, "mapping": mapping, "quotes": quotes, "agent": agent, "lines": result.lines.iter().map(|line| json!({"turn":line.turn,"speaker":line.speaker,"text":line.text,"claims":line.claims,"nodes":line.nodes})).collect::<Vec<_>>(), "rejected": result.rejected.iter().map(|row| json!({"turn":row.turn,"reason":row.reason})).collect::<Vec<_>>()});
     save(&data)?;
