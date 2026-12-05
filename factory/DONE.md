@@ -274,3 +274,16 @@ Sketched 2026-12-05 02:55 UTC by Deputy Scissors. Main line, VISION order of wor
 - Leaves out: F-PAG-6 live typed demo (#102), F-JDG-4 several judges (#96), F-WLS-2 (#100, step 5), the catalog layers (#112, blocked on formulas), the polish of #109 #114 #117.
 
 Done 2026-12-05 (PR #125, rebase 1c7da1d): step 1 closed out: a creator stops a deliberation, governs its judges, and confirms on the page; a non-creator cannot govern, steer, pause, resume, stop or archive. Builder Codex, reviewer Claude, 2 rounds (r1 2/7 F1.1 F1.2 tests that could not fail; r2 0/2 approve, user-sim ACCEPTED). In flight 02:55 to 04:33 UTC (~1.6 h). Polish -> #126.
+
+### S380 deliberation upkeep: #126, #117, #114, #109 (upkeep lane)
+Sketched 2026-12-05 04:36 UTC by Deputy Paper. Builder Codex (rule 3: S378 Codex, S379 Claude), reviewer Claude. Upkeep: no spec-check.
+Outcomes are each issue's check, core first:
+1. #126 (core): going back from Attitudes keeps the map on the real page (P1.3); the pending note leaves once the draft is confirmed elsewhere (P1.6); the F-PAG-5 journey's assertions fail under the hand mutations the S376 r1 review lists (P1.2); S376 r2 P2.1 (Jev off in `tick`) and P2.2 (the wrappers' `?`) pinned, each shown red under its mutation.
+2. #117 P1.1, P1.2 and #114 P1.1 to P1.6: each item's test or fix as the issue states; new tests shown red under a mutation.
+3. #109: P2.8 (duplicated `*_with_source`) only; P2.7 (transcript panel feel) needs a design call and stays open (say so on the issue).
+4. #94: if main's tests name F-DEL-4 (in-flight stop) and F-DEL-5 (judge governance) and they hold, close it with the S376 merge commit 1c7da1d; else list what is left on it.
+- Touches: deliberation only: `logic/src/` (read.rs, writes.rs, identity.rs, catalog.rs, runner.rs), `ui-src/` (Map, journey tests), `ui/` (rebuilt), `design/TECHNICAL.md` section 5. Interfaces: none change.
+- PR body: `Fixes #126`, `#117`, `#114`; #109 stays open with P2.7.
+- `deputy compares` the map after Back from Attitudes and the stance panel at 375 and 1280 against main.
+
+Done 2026-12-05 (PR #128, rebase dd12a6e): upkeep #126 #117 #114 #109(P2.8): demo Back keeps the URL, the pending note clears by the right node, the Worklist no longer covers the transcript at 1280 px, F-MAP-4 kept-subject pinned. Builder Codex, reviewer Claude, 2 rounds (r1 3/8, r2 0/4 approve; accepted: pending note per page session, typed-space race). Polish -> #129. In flight ~04:20 to 06:50 UTC.
