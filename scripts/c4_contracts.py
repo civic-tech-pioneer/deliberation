@@ -1003,6 +1003,57 @@ def main():
             'space': off_space, 'question': off_id, 'lens': lens,
         })
         assert not any('judge not available' in item['detail'] for item in off_items), off_items
+        # F-PAG-6, regress_S392_role_refused_preview_leaves_no_question_in_live_space.
+        # A live space without replay roles must not gain a paused preview.
+        live_preview_space = f'regress-s392-live-{int(time.time())}'
+        live_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': live_preview_space}))
+        page(port, 'attitudes', 'owner.approve', {
+            'space': live_preview_space, 'identity': live_access['identity'],
+            'reads': live_access['declared-reads'], 'writes': live_access['declared-writes'],
+        })
+        live_question = page(port, 'deliberation', 'api.open', {
+            'space': live_preview_space, 'subject': None,
+            'question': 'Should our block add a rain garden?', 'positions': [],
+        })
+        live_root = page(port, 'deliberation', 'api.list', {'space': live_preview_space})[0]['roots'][0]
+        page(port, 'deliberation', 'api.raise-claim', {
+            'space': live_preview_space, 'question': live_question,
+            'text': 'Rain gardens absorb runoff', 'target': live_root,
+            'polarity': 'support', 'mode': 'own',
+        })
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': live_preview_space}) == 'role_disabled'
+        titles = [item['title'] for item in page(port, 'deliberation', 'api.list', {'space': live_preview_space})]
+        assert titles == ['Should our block add a rain garden?'], titles
+        # F-EXP-8, regress_S392_disabled_second_proposer_is_named.
+        second_space = f'regress-s392-p2-{int(time.time())}'
+        second_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': second_space}))
+        page(port, 'attitudes', 'owner.approve', {
+            'space': second_space, 'identity': second_access['identity'],
+            'reads': second_access['declared-reads'], 'writes': second_access['declared-writes'],
+        })
+        for name in ['proposer-round', 'proposer-claim', 'proposer-edge', 'demo-judge-claim']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': second_space, 'identity': second_access['identity'],
+                'name': name, 'enabled': True,
+            })
+        second_question = page(port, 'deliberation', 'api.open', {
+            'space': second_space, 'subject': None,
+            'question': 'Should our town add bus lanes?', 'positions': [],
+        })
+        page(port, 'deliberation', 'api.govern', {
+            'space': second_space, 'question': second_question,
+            'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'],
+            'judges': ['jev'], 'muted': [],
+        })
+        failures = []
+        for _ in range(30):
+            failures = [item['detail'] for item in page(port, 'deliberation', 'api.worklist', {
+                'space': second_space, 'question': second_question, 'lens': lens,
+            }) if item['kind'] == 'failure' and 'role_disabled' in item['detail']]
+            if failures:
+                break
+            time.sleep(1)
+        assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
         print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:
