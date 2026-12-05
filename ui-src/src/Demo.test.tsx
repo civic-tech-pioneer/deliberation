@@ -20,6 +20,23 @@ it('F-PAG-6 ac1 opens a typed live question with proposer roles and Jev', async 
   expect(host.textContent).toContain('Offline preview');
 });
 
+it('regress_S386_live_status_not_waiting_after_budget_end', async () => {
+  const handlers: ((e: unknown) => void)[] = [];
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.open' ? { ok: 'q-live' }
+    : name === 'api.exploration' ? { ok: { state: 'exploring', stopped: 'budget', 'rounds-used': 1, 'claims-used': 2, budget: { claims: 4, rounds: 1 }, now: null, next: null, queue: [], threshold: 0.01 } }
+    : name === 'api.list' ? { ok: [{ id: 'q-live', state: 'exploring', budget: { claims: 4, rounds: 1 } }] }
+    : { ok: null }), on: vi.fn((_n: string, h: (e: unknown) => void) => { handlers.push(h); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const field = host.querySelector('#demo-question') as HTMLInputElement;
+  field.value = 'Should we plant trees?'; field.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Explore live') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Exploration ends'));
+  handlers.forEach(h => h({ name: 'changed', args: { space: 'demo', question: 'q-live' } }));
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  expect(host.querySelector('[role="status"]')?.textContent).not.toContain('Waiting for the proposers to pick up');
+});
+
 it('F-PAG-6 ac2 shows the Attitudes action when a live proposer role is disabled', async () => {
   window.watane = { call: vi.fn(async name => name === 'api.open' ? { ok: 'q-live' } : { err: 'role_disabled' }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
