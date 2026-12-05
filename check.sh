@@ -31,7 +31,7 @@ if [ -f wit/world.wit ]; then
   step python3 scripts/c4_contracts.py
 fi
 if [ -f ui-src/package.json ]; then
-  ( cd ui-src && step npm ci && step npm run typecheck && step npm test && step npm run build )
+  ( cd ui-src && step npm ci && step npm run typecheck && step npm test && step npm run test:regress-s380-layout && step npm run build )
   step git diff --exit-code -- ui  # the built page is committed: a stale ui/ fails
 fi
 echo "check.sh: ok"
