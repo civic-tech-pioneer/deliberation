@@ -6,16 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S386 deliberation: the live demo on a question the viewer types (main line, #102, #33)
-Sketched 2026-12-05 07:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. spec-check: Sonnet survey at origin/main after S380 (no Codex confirm): no interface change needed; one contradiction, settled below. Smaller than 1,500 lines on purpose: it is the last open F-PAG requirement; the area's other open ids need their own decisions (#96 per-judge voice, #100 facilitator, #112 catalog formulas).
-1. On the deliberation page a person types a question and starts the demo; deliberation opens it in a demo space with the proposer roles and the default judge governing it, and the map fills live: proposer-voiced claims arrive and a judge-labelled impression appears, with nothing stamped recorded. F-PAG-6.
-2. What stands between the click and the first claim is shown on the page, never a dead wait: a missing Attitudes grant or a disabled role links to the Attitudes page and the demo resumes after it; a proposer not yet picked up and a judge not available each show their line; the run ends in a visible end state within its small budget. F-PAG-6, known limits S309.1 and AR1.1 narrowed where the page can now say it.
-3. The recorded one-click run stays, named the offline preview: design/TECHNICAL.md's "Demo seed" paragraph and the S309/S316 claims say it previews F-PAG-6 and does not deliver it; FUNCTIONAL wording only if the two need telling apart for a person. Outcomes 1 and 2 run on the scripted mock provider and the C8 fake (no real model); a contract test drives a typed question end to end. F-PAG-6.
-4. If after S380 any part of F-PAG-5 (confirm drafts, import a transcript from the page) has no browser journey that fails under its mutation, add it; else say so in the PR. F-PAG-5. Fixes #102, #33 when 1 to 4 hold.
-- Touches: ui-src/src (Demo, App, tests), ui/, ui-src/scripts (journey), scripts/test_c4_contracts.py or tests/, design/TECHNICAL.md (demo seed, known limits); logic/ only for a convenience path that composes existing calls. Interfaces: none change: compose `open`, `govern` (roles, judges), `map`, `list`; a new C4 call or a C1/C8/C5 change is BLOCKED, not built. `deputy compares` the demo page with the design.
-- Leaves out: several judges (#96), facilitator (#100), real Jev quality (the Mac probe), #129.
-
-
 ## Done
 
 ## Deputy decisions
