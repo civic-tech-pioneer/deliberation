@@ -63,11 +63,16 @@ pub(crate) fn run(space: &str) -> Result<String, String> {
         }
         Ok(())
     })();
-    // Opening persisted a C4 question. Give it governance on both success and
-    // refusal so a failed replay never makes api.list fail for the whole space.
+    // A refused replay leaves a readable, paused question and no C7 tick.
+    if let Err(reason) = replayed {
+        jobs::initialize_paused(space, &question, &caller::identity())?;
+        return Err(reason);
+    }
     jobs::initialize(space, &question, &caller::identity())?;
-    replayed?;
     let _ = proposer::recorded(space, &question, root)?;
+    if jobs::view(space, &question)?.state == "paused" {
+        jobs::resume(space, &question)?;
+    }
     progress[space][&question]["done"] = json!(true);
     save(&progress)?;
     crate::mods::deliberation::changes::changed(space, &question);
