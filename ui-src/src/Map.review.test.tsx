@@ -188,14 +188,21 @@ it('f1_2_failure_on_edge_with_retracted_source_is_not_unknown_claim', async () =
 it('p1_4_exploring_proposer_off_line_is_historical', async () => {
   const host = mount([], [root], 'exploring', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer skipped: role_disabled' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
-  expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.');
+  expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer was off when this question last tried. Enable proposer-round in Attitudes; this question will retry.');
   expect(host.querySelector('.map-failures li a')?.getAttribute('href')).toContain('space=demo');
 });
 
 it('s392_p3_4_names_the_disabled_second_proposer', async () => {
   const host = mount([], [root], 'exploring', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer-2 skipped: role_disabled' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer-2 was off'));
+  expect(host.querySelector('.map-failures li')?.textContent).toContain('Enable proposer-2-round in Attitudes');
   expect(host.querySelector('.map-failures li a')?.getAttribute('href')).toContain('space=demo');
+});
+
+it('s392_r1_stopped_second_proposer_does_not_promise_retry', async () => {
+  const host = mount([], [root], 'stopped', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer-2 skipped: role_disabled' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer-2 was off'));
+  expect(host.querySelector('.map-failures li')?.textContent).toContain('This question will not retry.');
 });
 
 it.each([

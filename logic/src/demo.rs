@@ -34,6 +34,23 @@ fn has_recorded(space: &str, item: &str, kind: &str, role: &str) -> Result<bool,
         .any(|entry| entry.prov.source == "recorded" && entry.voice.contains(role)))
 }
 
+fn has_live_attitudes(space: &str) -> Result<bool, String> {
+    let kinds = [
+        "deliberation.raise",
+        "deliberation.stance",
+        "deliberation.impression",
+    ]
+    .map(|name| format!("{}#{name}", crate::CAPABILITY_IDENTITY));
+    let history = api::history(space, &kinds, None)?;
+    Ok(history.iter().any(|entry| {
+        let attitude = &entry.attitude;
+        attitude.prov.source != "recorded"
+            || !attitude
+                .voice
+                .starts_with(&format!("agent:{}/", crate::CAPABILITY_IDENTITY))
+    }))
+}
+
 pub(crate) fn run(space: &str) -> Result<String, String> {
     if space.trim().is_empty() {
         return Err("invalid_space".into());
@@ -59,10 +76,16 @@ pub(crate) fn run(space: &str) -> Result<String, String> {
         }
         Ok(())
     })();
-    // A role refusal leaves a readable, paused question and no C7 tick.
-    // C1's live-attitudes refusal leaves the viewer's live list untouched.
+    // A role refusal in an empty preview space leaves a readable, paused question.
+    // A live space stays untouched even when C1 checks roles before live logs.
     if let Err(reason) = replayed {
-        if reason == "live_attitudes_present" {
+        if reason == "live_attitudes_present"
+            || has_live_attitudes(space)?
+            || open::snapshot(space)?
+                .questions
+                .iter()
+                .any(|question| question.title != QUESTION)
+        {
             return Err(reason);
         }
         let opened = open::open(space, None, Some(QUESTION), &[])?;

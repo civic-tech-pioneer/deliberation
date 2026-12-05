@@ -120,7 +120,7 @@ fn prepare_claim_target(
     Ok(())
 }
 
-pub(crate) type Details<'a> = (&'a str, Option<&'a str>);
+type Details<'a> = (&'a str, Option<&'a str>);
 
 pub(crate) fn raise_claim(
     space: &str,

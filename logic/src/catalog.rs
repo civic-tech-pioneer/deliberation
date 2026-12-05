@@ -105,12 +105,10 @@ pub fn solve(
         }
     }
     let mut by_layer: BTreeMap<&str, BTreeMap<&str, f64>> = BTreeMap::new();
-    for (layer, kind) in [
-        ("wlo", Layer::Wlo),
-        ("jnb", Layer::Jnb),
-        ("woe", Layer::Woe),
-        ("glo", Layer::Glo),
-    ] {
+    for (layer, kind) in LAYERS
+        .into_iter()
+        .zip([Layer::Wlo, Layer::Jnb, Layer::Woe, Layer::Glo])
+    {
         let mut values = BTreeMap::new();
         for id in &ordered {
             let mut supports = 0.0;
@@ -128,12 +126,10 @@ pub fn solve(
             } else {
                 bases[*id].clamp(0.01, 0.99)
             };
-            let gain = if layer == "wlo" {
-                2.4
-            } else if layer == "woe" {
-                1.2
-            } else {
-                1.0
+            let gain = match kind {
+                Layer::Wlo => 2.4,
+                Layer::Woe => 1.2,
+                Layer::Jnb | Layer::Glo => 1.0,
             };
             values.insert(
                 *id,
@@ -151,8 +147,9 @@ pub fn solve(
                     .map(|layer| (layer, by_layer[layer][id.as_str()]))
                     .collect::<BTreeMap<_, _>>();
                 let consensus = logistic(
-                    ["wlo", "jnb", "woe"]
-                        .into_iter()
+                    LAYERS[..3]
+                        .iter()
+                        .copied()
                         .map(|layer| logit(values[layer].clamp(0.001, 0.999)))
                         .sum::<f64>()
                         / 3.0,
@@ -226,6 +223,15 @@ mod tests {
             let bases = BTreeMap::from([("root".into(), value)]);
             let reading = solve(&bases, &[], &BTreeMap::new()).expect("acyclic");
             assert!(reading["root"].values.values().all(|v| v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn s392_ac3_f_crd_7_glo_energy_at_exact_source_0_and_1() {
+        assert!((energy(Layer::Glo, 0.9, 1.0) - 2.0 * 0.9_f64.atanh()).abs() < 1e-12);
+        assert_eq!(energy(Layer::Glo, 0.9, 0.0), 0.0);
+        for layer in [Layer::Wlo, Layer::Jnb, Layer::Woe, Layer::Glo] {
+            assert!(energy(layer, 1.0, 1.0).is_finite() && energy(layer, 1.0, 0.0).is_finite());
         }
     }
 
