@@ -6,19 +6,10 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S392 deliberation: upkeep after S380 and S386 (upkeep lane; #132, #129, #109)
-Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
-1. core: a refused offline preview no longer leaves a paused question in the viewer's live list ("your live questions stay separate"), and a successful retry resumes that question with a test that fails when the resume is deleted (#132 P3.3, P3.1).
-2. core: the S380 pins hold under their mutants: Jev off at tick, transcript import provenance and basis, the agent 'because' path, catalog non-finite bases (#129 P1.1, P1.3, P1.5).
-3. polish: gate cost and flake risk: the 8 s sleep cut to what FIRST_TICK_MS needs, the c4 state-unchanged race, the unwired regress script wired or deleted, the journey reload dropped (#132 P3.2, #129 P1.2, P1.8).
-4. polish: #132 P3.4 to P3.6 (role names, the misnamed Demo test, the WIT-checked mock), AR3.1 recorded in design/TECHNICAL known limits, and #109 P2.8 if the consolidation stays small; #109 P2.7 (transcript panel design) stays open.
-- Touches: logic/src (demo, jobs, runner, transcript, catalog, writes), scripts/, ui-src/src (Demo, tests), ui-src/scripts/journey.mjs, design/TECHNICAL.md (known limits only). Interfaces: none change. Fixes #132, #129; Refs #109.
-- Leaves out: #96, #100, #112 (requirements with their own decisions).
-
-
 ## Done
 
 ## Deputy decisions
+- 2026-12-05 (Deputy Scissors) S392 r2: accepted AR-S392.1 (a role-refused preview can add a paused question in a space whose only live attitudes come from another capability; fix is attitudes C1 replay ordering), merged with 7 polish left to #135. undo: #135.
 - 2026-12-05 (Deputy Rock, rung 1) S386 scope: F-PAG-6 is the typed live demo as FUNCTIONAL says; the recorded run-demo is the offline preview (TECHNICAL "Demo seed", S309/S316 claims restated). Sketched on a Sonnet survey, no Codex spec-check confirm. undo: cheap (page and docs; no interface).
 - Readings (decided by the sync session 2026-12-04 ~17:45 CET, open to the human's veto): option (a). Add an F-DEL rule that a question can be opened with up to 3 readings (interpretations of the question), each a root like a position. The vision already names readings, so this is no vision change and not a question for the human. It goes into FUNCTIONAL through spec-change before the step 4 follow-up is sketched.
 - S352 BLOCKED ruling (Rock, 2026-12-04, rung 1, option A narrowed): build `wlo`, `jnb`, `woe`, `glo` exactly as computenet `demo/deliberate/doc/claim-reuse/layers.py` (its `Semantics.kt` defaults) and SPEC.md CRED-04, and write them into TECHNICAL 4 "Catalog". Base b clamped to [0.01, 0.99]; each argument is a (strength s, source credence c) pair; ‖·‖ is the p-norm with p 2; σ logistic, lg logit. `wlo` = σ(lg b + 2.4·(‖g(S)‖ − ‖g(A)‖)), g = clamp(s·c, 0, 1)^1.3. `jnb` = σ(lg b + ‖e(S)‖ − ‖e(A)‖), e = ln(c·LR + (1 − c)), LR = ((1 + s′)/(1 − s′))^0.7, s′ = clamp(s, 0, 0.8). `woe` = σ(lg b + 1.2·(‖w(S)‖ − ‖w(A)‖)), w = −ln(1 − clamp(s·c, 0, 0.7)). `glo` = σ(lg b + ‖h(S)‖ − ‖h(A)‖), h = 2·atanh(min(s·u(c), 0.999)), u(c) = max(0, 2·σ(5·lg c) − 1). An edge's strength per layer is that same layer applied to the edge (its own stance as base, edges targeting it as arguments), as DF-QuAD already treats undercutters; c is the source's credence in the same layer. Consensus: σ(mean of lg clamp(cᵢ, 0.001, 0.999) over `wlo`, `jnb`, `woe`); spread [min, max] over the layers built. `euler`, `qe`, `mlp` cut to https://github.com/civic-tech-pioneer/deliberation/issues/112. Undo: add the three layers when pinned.
