@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S376 deliberation: step 1 closed out: stop, judge governance, page confirmation (main line)
+Sketched 2026-12-05 02:55 UTC by Deputy Scissors. Main line, VISION order of work 1 ("One person, one question"): the open remainder of #94 and of #102's F-PAG-5. Smaller than the size rule because it closes step 1's last gaps; each outcome may need a fix where the behaviour turns out missing. Builder Codex (rule 3: the last two, S374 Codex and S375 Claude, include Claude, so Codex), reviewer Claude. spec-check not run: it pins and, where missing, builds existing ids, with no spec change.
+1. F-DEL-4: a participant who stops exploration while a round is in flight sees that round finish and land its results, and no queued round starts after the stop; pause holds queued rounds and resume releases them. A test names `f_del_4` and carries `// F-DEL-4` and fails if a queued round runs after stop or an in-flight round is dropped. Fixes the F-DEL-4 part of #94.
+2. F-DEL-5: the deliberation's creator turns a role and a judge on and off and mutes and unmutes a voice, and the next round follows each choice; another participant who tries any of these is refused and nothing changes. Tests name `f_del_5` with `// F-DEL-5`, one per case (role, judge, muted voice, non-creator). Fixes #94.
+3. F-PAG-5: on the page, a person confirms a draft and imports a pasted transcript, and the map shows the confirmed claim and the imported drafts; one browser journey test, in CI, carries `// F-PAG-5`. #102 stays open for F-PAG-6 (the typed live demo).
+- Touches: logic/ (the round queue and governance checks, if a behaviour is missing; tests), ui-src/ and ui/ (only if the confirmation or import path on the page is broken; the journey test), tests/. Interfaces: none change; a WIT or `api.*` change needs the deputy first.
+- Leaves out: F-PAG-6 live typed demo (#102), F-JDG-4 several judges (#96), F-WLS-2 (#100, step 5), the catalog layers (#112, blocked on formulas), the polish of #109 #114 #117.
+
+
 ## Done
 
 ## Deputy decisions
