@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:layout": "node scripts/layout.mjs",
+    "test:regress-s380-layout": "node scripts/regress_S380_layout.mjs",
     "test:journey": "node scripts/journey.mjs"
   },
   "dependencies": {
