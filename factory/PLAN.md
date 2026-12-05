@@ -7,7 +7,7 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 ## Sketched
 
 ### S392 deliberation: upkeep after S380 and S386 (upkeep lane; #132, #129, #109)
-Sketched 2026-12-05 11:20 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
+Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
 1. core: a refused offline preview no longer leaves a paused question in the viewer's live list ("your live questions stay separate"), and a successful retry resumes that question with a test that fails when the resume is deleted (#132 P3.3, P3.1).
 2. core: the S380 pins hold under their mutants: Jev off at tick, transcript import provenance and basis, the agent 'because' path, catalog non-finite bases (#129 P1.1, P1.3, P1.5).
 3. polish: gate cost and flake risk: the 8 s sleep cut to what FIRST_TICK_MS needs, the c4 state-unchanged race, the unwired regress script wired or deleted, the journey reload dropped (#132 P3.2, #129 P1.2, P1.8).
