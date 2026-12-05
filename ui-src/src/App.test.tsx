@@ -19,6 +19,19 @@ it('F-PAG-5 ac1 keeps the demo map in the URL for Back from Attitudes', async ()
   expect([url.searchParams.get('space'), url.searchParams.get('question')]).toEqual(['demo', 'q-demo']);
 });
 
+it('F-PAG-5 ac1 removes a stale question from the URL when refresh deselects it', async () => {
+  history.replaceState(null, '', '?space=demo&question=q-demo');
+  let listed = true;
+  const handlers: ((event: { type: string }) => void)[] = [];
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: listed ? [{ id: 'q-demo', subject: 's', title: 'Shade trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: [] }), on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
+  listed = false; handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(host.querySelector('.live-map')).toBeNull());
+  expect(new URL(window.location.href).searchParams.get('question')).toBeNull();
+});
+
 it('F-PAG-5 ac1 restores the selected map from its URL after Attitudes Back', async () => {
   const before = window.location.href;
   history.replaceState(null, '', '?space=journey&question=q1');

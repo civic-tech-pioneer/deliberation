@@ -38,10 +38,10 @@ export default function App() {
   const [loading, setLoading] = createSignal(false);
   const creatorLabel = (creator: string) => creator === 'page' || creator === 'self' ? 'you' : creator.startsWith('agent:') ? `agent (${creator.slice(6)})` : creator;
   const active = () => rows().find(row => row.id === selected());
-  const select = (id: string) => {
+  const select = (id: string, target = space().trim()) => {
     setSelected(id);
     const url = new URL(window.location.href);
-    url.searchParams.set('space', space().trim());
+    url.searchParams.set('space', target);
     if (id) url.searchParams.set('question', id);
     else url.searchParams.delete('question');
     history.replaceState(null, '', url);
@@ -56,7 +56,7 @@ export default function App() {
       const listed = await call<Record[]>('list', { space: target });
       if (target !== space().trim()) return;
       setRows(listed);
-      setSelected(id => listed.some(row => row.id === (pick || id)) ? (pick || id) : '');
+      select(listed.some(row => row.id === (pick || selected())) ? (pick || selected()) : '', target);
       setLoaded(target);
       const values = await Promise.all(listed.map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const));
       if (target === space().trim()) setAnswers(Object.fromEntries(values));

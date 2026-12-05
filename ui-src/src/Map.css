@@ -71,7 +71,6 @@
   .map-board > .map-grid { grid-column: 1; grid-row: 1; }
   .map-board > .map-side { grid-row: 1; }
   .map-board > .map-side { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
-  .map-side > .map-worklist { position: sticky; top: 0; z-index: 1; background: var(--kit-surface); }
   .map-side > .map-transcript { max-height: calc(100vh - 12rem); overflow-y: auto; }
 }
 
@@ -117,7 +116,7 @@
 .map-transcript textarea { min-height: 8rem; }
 .map-transcript li { margin-block: .5rem; }
 .map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }
-.map-transcript-selected { padding: .5rem 1rem; outline: 2px solid currentColor; outline-offset: 4px; }
+.map-transcript-selected { padding: .5rem; outline: 2px solid currentColor; outline-offset: 4px; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
 
 /* Research view for the catalog (TECHNICAL 2, F-SHW-D6). */

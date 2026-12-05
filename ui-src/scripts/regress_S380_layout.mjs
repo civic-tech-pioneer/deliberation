@@ -7,7 +7,7 @@ const html = `<style>body{margin:0;font:15px/1.5 sans-serif;--kit-surface:white;
 <section class="map-board"><div class="map-grid" style="height:3000px">map</div>
 <aside class="map-side"><div class="map-worklist"><h3>Worklist</h3><ol class="kit-worklist">${items}</ol><a href="#">Confirm pending drafts in Attitudes</a></div>
 <section class="map-transcript"><h3>Transcript</h3><textarea id="transcript-text"></textarea><button type="submit" id="import">Import transcript</button><article><ol><li class="map-transcript-selected" id="selected" tabindex="-1"><button id="open-line">Open claim</button> Selected source line</li></ol></article></section></aside></section>`;
-const executablePath = process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
+const executablePath = process.env.CHROMIUM_PATH || ['/usr/bin/chromium', '/usr/bin/google-chrome'].find(path => existsSync(path));
 const browser = await chromium.launch({ executablePath });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -27,5 +27,8 @@ try {
   await side.evaluate(element => { element.scrollTop = element.scrollHeight; });
   const atEnd = await side.evaluate(element => element.scrollTop > 0);
   if (!atEnd) throw new Error('regress_S380_layout FAILED: the side panel never scrolled');
+  const workItem = page.locator('.map-worklist button').first();
+  await workItem.scrollIntoViewIfNeeded();
+  await workItem.click({ timeout: 1500 });
   console.log('regress_S380_transcript_not_under_worklist ok');
 } finally { await browser.close(); }
