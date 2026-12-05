@@ -816,6 +816,10 @@ fn judge_step(exploring: bool, row: &Value) -> Option<JudgeStep> {
     }
 }
 
+fn drive_round(roles: &[String], round: &Value) -> bool {
+    roles.iter().any(|role| role != "sorter") || !round.is_null()
+}
+
 /// One timer firing performs bounded calls and schedules another for pending or retryable work.
 pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let governance = jobs::view(space, question)?;
@@ -835,13 +839,12 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     let mut data = load()?;
     let mut delay: Option<u64> = None;
     let mut schedule = |ms: u64| delay = Some(delay.map_or(ms, |before| before.min(ms)));
-    let proposers = governance
-        .roles
-        .iter()
-        .filter(|role| role.as_str() != "sorter")
-        .cloned()
-        .collect::<Vec<_>>();
-    if !proposers.is_empty() {
+    // A round keeps its own proposer list. Turning all roles off while it is
+    // in flight must not discard its result (F-DEL-4, F-DEL-5).
+    if drive_round(
+        &governance.roles,
+        &data["questions"][space][question]["round"],
+    ) {
         if proposer::recorded(space, question, &root)?.is_some() {
             record_root(&mut data["questions"][space][question], &root);
             clear_issue(&mut data, space, question, "proposer skipped:");
@@ -879,7 +882,8 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             jobs::consume_expand(space, question, &node)?;
             begin_round(&mut data["questions"][space][question], &node);
             open_round(&mut data["questions"][space][question], &node, &governance);
-        } else if matches!(status.as_deref(), Some("pending" | "failed"))
+        } else if exploring
+            && matches!(status.as_deref(), Some("pending" | "failed"))
             && data["questions"][space][question]["round"].is_null()
         {
             // A round in flight from before S336: go on with it as a fresh round on its node.
@@ -968,6 +972,18 @@ pub(crate) fn in_flight(space: &str, question: &str) -> Result<bool, String> {
 mod tests {
     use super::*;
     use crate::exports::mods::deliberation::api::MapNode;
+
+    #[test]
+    fn f_del_4_f_del_5_ac1_disabled_roles_still_finish_in_flight_round() {
+        // F-DEL-4, F-DEL-5: a creator can turn roles off mid-round without dropping its result.
+        assert!(drive_round(
+            &[],
+            &json!({"target": "root", "proposers": ["proposer"]})
+        ));
+        assert!(!drive_round(&[], &Value::Null));
+        assert!(!drive_round(&["sorter".into()], &Value::Null));
+        assert!(drive_round(&["proposer".into()], &Value::Null));
+    }
 
     #[test]
     fn s365_ac1_f_exp_3_sorter_actions_write_and_retract_expected_nodes() {
