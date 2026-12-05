@@ -274,7 +274,8 @@ export default function Map(props: { space: string; question: string; state?: st
   };
   /** One end of a link: a disputed link reads in brackets, "X argues against [Y supports Z]" (#88). */
   const presentPart = (id: string, seen = new Set<string>()): string => nodes.find(row => row.id === id)?.kind === 'edge' && !seen.has(id) ? `[${present(id, seen)}]` : present(id, seen);
-  const failureText = (item: WorkItem) => item.detail.includes('proposer skipped: role_disabled') ? `${props.state === 'stopped' || props.state === 'archived' ? 'The proposer was off when this question last tried. This question will not retry.' : 'The proposer was off when this question last tried. Enable it in Attitudes; this question will retry.'}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
+  const disabledProposer = (item: WorkItem) => /(?:proposer|proposer-2) skipped: role_disabled/.test(item.detail);
+  const failureText = (item: WorkItem) => disabledProposer(item) ? `${props.state === 'stopped' || props.state === 'archived' ? `The ${item.detail.startsWith('proposer-2') ? 'proposer-2' : 'proposer'} was off when this question last tried. This question will not retry.` : `The ${item.detail.startsWith('proposer-2') ? 'proposer-2' : 'proposer'} was off when this question last tried. Enable it in Attitudes; this question will retry.`}` : readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(node => node.id === (item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node)) ? present(item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node) : 'this claim');
   /** A row's own actions in the detail (F-CRD-5): drop a page draft, or open your stance in Attitudes. */
   const canDrop = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;');
   const canOpen = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self';
@@ -353,11 +354,14 @@ export default function Map(props: { space: string; question: string; state?: st
   </article>}</For></div></Show>;
   createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
+  const onReturn = () => { void refresh(); };
+  window.addEventListener('pageshow', onReturn);
+  onCleanup(() => window.removeEventListener('pageshow', onReturn));
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
-    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={item.detail.includes('proposer skipped: role_disabled')}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
+    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={props.state === 'exploring' && !exploration()?.stopped && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />

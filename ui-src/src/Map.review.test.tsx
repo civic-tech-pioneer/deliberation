@@ -192,6 +192,12 @@ it('p1_4_exploring_proposer_off_line_is_historical', async () => {
   expect(host.querySelector('.map-failures li a')?.getAttribute('href')).toContain('space=demo');
 });
 
+it('s392_p3_4_names_the_disabled_second_proposer', async () => {
+  const host = mount([], [root], 'exploring', [{ kind: 'failure', node: 'r', priority: 0, detail: 'proposer-2 skipped: role_disabled' }]);
+  await vi.waitFor(() => expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer-2 was off'));
+  expect(host.querySelector('.map-failures li a')?.getAttribute('href')).toContain('space=demo');
+});
+
 it.each([
   ['argument exists', [root, { ...root, id: 'e', kind: 'edge', source: 'r', target: 'r', polarity: 'support' }], 'exploring', []],
   ['paused', [root], 'paused', []],

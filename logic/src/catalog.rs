@@ -123,7 +123,7 @@ pub fn solve(
                     attacks += e * e;
                 }
             }
-            let b = if bases[*id].is_nan() {
+            let b = if !bases[*id].is_finite() {
                 0.5
             } else {
                 bases[*id].clamp(0.01, 0.99)
@@ -208,6 +208,25 @@ mod tests {
         assert!((reading.consensus - 0.8114212159653728).abs() < 1e-12); // F-CRD-7
         assert_eq!(reading.high, 0.95);
         assert!(reading.low <= reading.values["wlo"]);
+    }
+
+    #[test]
+    fn s392_ac3_non_finite_bases_are_neutral_and_boundary_bases_are_finite() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let bases = BTreeMap::from([("root".into(), value)]);
+            let reading = solve(&bases, &[], &BTreeMap::new()).expect("acyclic");
+            assert!(
+                reading["root"]
+                    .values
+                    .values()
+                    .all(|v| (*v - 0.5).abs() < 1e-12)
+            );
+        }
+        for value in [0.0, 1.0] {
+            let bases = BTreeMap::from([("root".into(), value)]);
+            let reading = solve(&bases, &[], &BTreeMap::new()).expect("acyclic");
+            assert!(reading["root"].values.values().all(|v| v.is_finite()));
+        }
     }
 
     #[test]

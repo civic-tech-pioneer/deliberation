@@ -1,5 +1,5 @@
 /** Deliberation management page, owned by design/TECHNICAL.md section 6. */
-import { createSignal, For, onMount, Show } from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { LensSwitch, type Lens, Subject } from './kit';
 import Map from './Map';
 import Demo from './Demo';
@@ -86,6 +86,9 @@ export default function App() {
     finally { setBusy(false); }
   };
   onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });
+  const onReturn = () => { void refresh(); };
+  window.addEventListener('pageshow', onReturn);
+  onCleanup(() => window.removeEventListener('pageshow', onReturn));
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>

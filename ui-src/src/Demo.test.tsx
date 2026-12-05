@@ -20,7 +20,7 @@ it('F-PAG-6 ac1 opens a typed live question with proposer roles and Jev', async 
   expect(host.textContent).toContain('Offline preview');
 });
 
-it('regress_S386_resume_after_back_uses_restored_question', async () => {
+it('regress_S386_restored_field_value_is_used_without_an_input_event', async () => {
   const call = vi.fn(async (name: string) => ({ ok: name === 'api.open' ? 'q-live' : null }));
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -61,7 +61,7 @@ it('ac2_refusals_name_first_use_grants_and_roles', async () => {
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Enable the demo roles'));
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Enable proposer-claim and demo-judge-claim'));
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Attitudes');
 });
 

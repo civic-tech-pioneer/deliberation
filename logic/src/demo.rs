@@ -38,15 +38,11 @@ pub(crate) fn run(space: &str) -> Result<String, String> {
     if space.trim().is_empty() {
         return Err("invalid_space".into());
     }
-    // Opening creates C1 subjects and private governance, but no live C1 attitude.
-    let opened = open::open(space, None, Some(QUESTION), &[])?;
-    let question = opened.question_id;
-    let root = opened.root_ids.first().ok_or("demo_root_missing")?;
-    let item = open::demo_item(space, root)?;
+    // The owned claim can be seeded without adding a question to the live list.
+    // C1 decides whether the whole space is eligible for recorded replay.
+    let root = open::claim(space, QUESTION)?;
+    let item = open::demo_item(space, &root)?;
     let mut progress = load()?;
-    if progress[space][&question]["done"] == true {
-        return Ok(question);
-    }
     let replayed = (|| -> Result<(), String> {
         proposer::declare("proposer")?;
         proposer::declare_demo_judge()?;
@@ -63,13 +59,24 @@ pub(crate) fn run(space: &str) -> Result<String, String> {
         }
         Ok(())
     })();
-    // A refused replay leaves a readable, paused question and no C7 tick.
+    // A role refusal leaves a readable, paused question and no C7 tick.
+    // C1's live-attitudes refusal leaves the viewer's live list untouched.
     if let Err(reason) = replayed {
+        if reason == "live_attitudes_present" {
+            return Err(reason);
+        }
+        let opened = open::open(space, None, Some(QUESTION), &[])?;
+        let question = opened.question_id;
         jobs::initialize_paused(space, &question, &caller::identity())?;
         return Err(reason);
     }
+    let opened = open::open(space, None, Some(QUESTION), &[])?;
+    let question = opened.question_id;
+    if progress[space][&question]["done"] == true {
+        return Ok(question);
+    }
     jobs::initialize(space, &question, &caller::identity())?;
-    let _ = proposer::recorded(space, &question, root)?;
+    let _ = proposer::recorded(space, &question, &root)?;
     if jobs::view(space, &question)?.state == "paused" {
         jobs::resume(space, &question)?;
     }

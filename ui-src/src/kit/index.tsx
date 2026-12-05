@@ -5,7 +5,7 @@ import geistLicence from './fonts/Geist-OFL.txt?url';
 import spaceMonoLicence from './fonts/SpaceMono-OFL.txt?url';
 
 export type Lens = { voices: 'people' | 'agents' | 'both'; basis: 'opinion' | 'assessment' | 'both' };
-export type WorkItem = { subject: string; need: string; reason: string; priority: number };
+export type WorkItem = { id?: string; subject: string; need: string; reason: string; priority: number; claim?: { expires: number } };
 export type AttitudeRow = { subject: string; author: string; voice: string; basis: string; state: string; provenance: string; history?: string };
 export type AggregateNode = { id: string; label: string; reads: string[]; value?: number; previous?: number; note?: string };
 export type Flow = { key: string; from: string; to: string };
@@ -50,8 +50,27 @@ export function LensSwitch(props: Lens & { onChange: (lens: Lens) => void }) {
     <label>Basis <select aria-label="Basis" value={props.basis} onChange={event => props.onChange({ voices: props.voices, basis: event.currentTarget.value as Lens['basis'] })}><option value="both">Opinions and assessments</option><option value="opinion">Opinions</option><option value="assessment">Assessments</option></select></label>
   </fieldset>;
 }
-export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) => void }) {
-  return <aside class="kit-worklist" aria-label="Worklist"><h2>Worklist</h2><ul><For each={props.items}>{item => <li><strong>{item.subject}</strong> · {item.need}<p>{item.reason}</p><small>Priority {item.priority}</small> <button onClick={() => props.onTake(item)}>Take item</button></li>}</For></ul></aside>;
+export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) => void | Promise<void> }) {
+  const [now, setNow] = createSignal(Date.now());
+  const [pending, setPending] = createSignal<string | undefined>();
+  const [taken, setTaken] = createSignal<string | undefined>();
+  const [failure, setFailure] = createSignal<{ id: string; message: string } | undefined>();
+  createEffect(() => {
+    const expires = props.items.map(item => item.claim?.expires).filter((value): value is number => value !== undefined && value > now());
+    if (!expires.length) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(1, Math.min(...expires) - now() + 1));
+    onCleanup(() => clearTimeout(timer));
+  });
+  const key = (item: WorkItem) => item.id ?? item.subject;
+  const take = async (item: WorkItem) => {
+    const id = key(item);
+    if (pending() || item.claim && item.claim.expires > now()) return;
+    setPending(id); setFailure(undefined);
+    try { await props.onTake(item); setTaken(id); }
+    catch (error) { setFailure({ id, message: error instanceof Error ? error.message : String(error) }); }
+    finally { setPending(undefined); }
+  };
+  return <aside class="kit-worklist" aria-label="Worklist"><h2>Worklist</h2><ul><For each={props.items}>{item => <li><strong>{item.subject}</strong> · {item.need}<p>{item.reason}</p><small>Priority {item.priority}</small> <button disabled={!!pending() || !!(item.claim && item.claim.expires > now())} onClick={() => void take(item)}>{item.claim && item.claim.expires > now() ? 'Taken' : pending() === key(item) ? 'Taking…' : 'Take item'}</button><Show when={taken() === key(item) && (!item.claim || item.claim.expires > now())}><span role="status">Taken</span></Show><Show when={failure()?.id === key(item)}><p role="alert">{failure()?.message}</p></Show></li>}</For></ul></aside>;
 }
 export function Provenance(props: { capability: string; source: string; voice?: string }) {
   return <details class="kit-provenance"><summary>Provenance</summary><p><Show when={props.voice}>{voice => <VoiceMark voice={voice()} />}</Show> <span>{props.capability}: {props.source}</span></p></details>;
