@@ -895,7 +895,42 @@ def main():
             ('proposer', 'Dawn swims suit commuters', 'add')], off_rows
         off_plan = page(port, 'deliberation', 'api.exploration', off_node)
         assert off_plan['rounds-used'] == 1 and off_plan['now'] is None, off_plan
-        print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded proposer and judge demo passed')
+        # F-PAG-6: the page's typed open/govern composition uses the scripted
+        # C5 provider and C8 fake. No recorded replay enters this question.
+        live_text = 'Should our block add a rain garden?'
+        live_id = page(port, 'deliberation', 'api.open', {
+            'space': role_space, 'subject': None, 'question': live_text, 'positions': [],
+        })
+        live_args = {'space': role_space, 'question': live_id}
+        for profile in ['proposer', 'proposer-2']:
+            page(port, 'agent', 'script.install', {
+                'profile': profile, 'subject': proposer_round(live_text, live_text, by=profile),
+                'answer': answer({'text': f'{profile} says gardens absorb runoff', 'polarity': 'support'}),
+                'failed': False,
+            })
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': role_space, 'identity': row['identity'],
+                'name': f'{profile}-round', 'enabled': True,
+            })
+        page(port, 'deliberation', 'api.govern', {
+            **live_args, 'budget': {'claims': 4, 'rounds': 1},
+            'roles': ['proposer', 'proposer-2'], 'judges': ['jev'], 'muted': [],
+        })
+        for _ in range(20):
+            live_map = page(port, 'deliberation', 'api.map', {**live_args, 'lens': lens})
+            live_plan = page(port, 'deliberation', 'api.exploration', live_args)
+            if live_plan['stopped'] == 'budget':
+                break
+            time.sleep(1)
+        assert live_plan['stopped'] == 'budget' and live_plan['rounds-used'] == 1, live_plan
+        assert any(node['kind'] == 'edge' for node in live_map['nodes']), live_map
+        assert not any('recorded' in str(node) for node in live_map['nodes']), live_map
+        live_root = require_one(page(port, 'deliberation', 'api.list', {'space': role_space}),
+                                lambda item: item['id'] == live_id, 'typed live question')['roots'][0]
+        live_detail = page(port, 'deliberation', 'api.inspect', {'space': role_space, 'node': live_root, 'lens': lens})
+        assert any('judge:jev;' in entry['provenance'] and 'recorded' not in entry['provenance']
+                   for entry in live_detail['entries']), live_detail
+        print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:
             stop()
