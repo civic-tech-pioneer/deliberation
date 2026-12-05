@@ -120,7 +120,7 @@ fn prepare_claim_target(
     Ok(())
 }
 
-type Details<'a> = (&'a str, Option<&'a str>);
+pub(crate) type Details<'a> = (&'a str, Option<&'a str>);
 
 pub(crate) fn raise_claim(
     space: &str,
@@ -131,41 +131,6 @@ pub(crate) fn raise_claim(
     mode: WriteMode,
 ) -> Result<String, String> {
     raise_claim_with_role_result(space, question, text, target, polarity, mode, None)
-}
-
-pub(crate) fn raise_claim_with_source(
-    space: &str,
-    question: &str,
-    text: &str,
-    target: Option<&str>,
-    polarity: Option<Polarity>,
-    mode: WriteMode,
-    source: &str,
-) -> Result<String, String> {
-    let details = (source, None);
-    raise_claim_with(
-        space, question, text, target, polarity, mode, details, details,
-    )
-}
-
-pub(crate) fn raise_edge_with_source(
-    space: &str,
-    question: &str,
-    polarity: Polarity,
-    source: &str,
-    target: &str,
-    mode: WriteMode,
-    provenance: &str,
-) -> Result<String, String> {
-    raise_edge_with(
-        space,
-        question,
-        polarity,
-        source,
-        target,
-        mode,
-        (provenance, None),
-    )
 }
 
 pub(crate) fn raise_claim_with_role_result(
@@ -210,7 +175,7 @@ pub(crate) fn raise_edge(
 
 /// The one claim path: `claim_details` is the claim's provenance pair, `edge_details` the edge's.
 #[expect(clippy::too_many_arguments, reason = "the callers' signatures stay")]
-fn raise_claim_with(
+pub(crate) fn raise_claim_with(
     space: &str,
     question: &str,
     text: &str,
@@ -239,7 +204,7 @@ fn raise_claim_with(
 }
 
 /// The one edge path, with the provenance pair the caller names.
-fn raise_edge_with(
+pub(crate) fn raise_edge_with(
     space: &str,
     question: &str,
     polarity: Polarity,
@@ -270,17 +235,7 @@ pub(crate) fn stance(
     stance_with(space, node, per_mille, basis, mode, ("stance", None))
 }
 
-pub(crate) fn stance_with_source(
-    space: &str,
-    node: &str,
-    per_mille: u16,
-    mode: WriteMode,
-    source: &str,
-) -> Result<String, String> {
-    stance_with(space, node, per_mille, "opinion", mode, (source, None))
-}
-
-fn stance_with(
+pub(crate) fn stance_with(
     space: &str,
     node: &str,
     per_mille: u16,
