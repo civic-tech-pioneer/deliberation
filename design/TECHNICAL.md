@@ -353,7 +353,7 @@ never gives a stance. A stance is 0–1000; an impression is an assessment.
 `retract` with `mode: own` clears only deliberation's own C1 voice, including
 page-raised nodes that carry its voice; a page stance is a draft and is dropped
 by the participant on the Attitudes page. The detail puts that draft's Drop
-link beside its percentage. **Accepted risk AR4.1:** a page raise uses Deliberation’s capability voice, so it cannot be identified as the person’s own raise. **Accepted risk S343 AR1.1:** a page raise with the same text replaces the extractor's raise because both use that capability voice; the transcript record still identifies the source turn. **Accepted risk AR1.1:** after a proposer role is enabled on an open question, the old off line may remain for about 40 seconds until pickup; C4 `api.map` exposes no pending-role state to distinguish waiting from pickup. **Known limit S309.2:** a confirmed person's
+link beside its percentage. **Accepted risk AR4.1:** a page raise uses Deliberation’s capability voice, so it cannot be identified as the person’s own raise. **Accepted risk S343 AR1.1:** a page raise with the same text replaces the extractor's raise because both use that capability voice; the transcript record still identifies the source turn. **Accepted risk AR1.1:** after a proposer role is enabled on an open question, the old off line may remain for about 60 seconds until pickup; C4 `api.map` exposes no pending-role state to distinguish waiting from pickup. **Known limit S309.2:** a confirmed person's
 stance has C1 voice `self`. Deliberation has no participant-authenticated C1
 clear for it, so its detail offers only an Attitudes link. Attitudes now has a current-stance Retract control and a `subject`/`kind` link. The detail uses `stance-target` to hand the participant to that control. A confirmed stance is still cleared on the Attitudes page. C1's voice check is unchanged.
 
@@ -414,7 +414,7 @@ both recorded results exist, it materializes the proposal and opens the live
 map. A retry reuses the question and skips recorded answers already present;
 it never replays over a live attitude. C1's replay gate is unchanged.
 **Known limit S309.1:** first use still needs Attitudes grants and enabled
-roles for this demo space. A refusal names the needed action there. This
+roles for the selected demo space. A refusal names the needed action there; after a grant, the viewer clicks Explore live again to resume the typed path. This
 replaces the S269 owner-page cassette handoff as the recorded offline preview path. It previews F-PAG-6; the typed live demo on the page delivers F-PAG-6 by composing `open` and `govern` with two proposer roles, Jev and a small budget.
 It can also replay into any approved empty space with roles enabled; C1
 refuses a space with live attitudes and stamps replay entries recorded.
@@ -491,7 +491,7 @@ it claims (F-APP-5).
   for eight seconds; the answer and each node's percentage glide through the
   kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
   as text.
-- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in the dedicated `demo` space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the existing map shows the live exploration (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
+- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A replay refusal leaves an opened question listable. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the existing map shows the live exploration (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.
