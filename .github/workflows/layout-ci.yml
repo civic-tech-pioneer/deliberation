@@ -24,3 +24,5 @@ jobs:
         working-directory: ui-src
       - run: npm run test:layout
         working-directory: ui-src
+      - run: npm run test:journey
+        working-directory: ui-src
