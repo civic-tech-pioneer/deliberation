@@ -2,10 +2,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import Demo from './Demo';
+import { witChecked } from './witMock';
 
 it('F-PAG-6 ac1 opens a typed live question with proposer roles and Jev', async () => {
   const calls: { name: string; args: any }[] = [];
-  window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); return { ok: name === 'api.open' ? 'q-live' : undefined }; }), on: vi.fn() };
+  window.watane = { call: vi.fn(witChecked(async (name, args) => { calls.push({ name, args }); return { ok: name === 'api.open' ? 'q-live' : undefined }; })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   const onOpen = vi.fn();
   render(() => <Demo space="own" onOpen={onOpen} />, host);
