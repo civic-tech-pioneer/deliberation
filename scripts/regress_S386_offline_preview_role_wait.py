@@ -17,6 +17,10 @@ def main():
     plan = page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': opened['id']})
     assert plan['state'] != 'exploring' and plan['rounds-used'] == 0, plan
     time.sleep(8)  # the person walks to Attitudes and finds the two roles
+    waited = page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': opened['id']})
+    assert waited['state'] != 'exploring' and waited['rounds-used'] == 0, waited
+    assert not page(port, 'attitudes', 'api.current', {'space': SPACE,
+        'kinds': ['local/deliberation#deliberation.impression'], 'subjects': None})
     for name in ['proposer-claim', 'demo-judge-claim']:
         page(port, 'attitudes', 'owner.enable-role', {'space': SPACE, 'identity': row['identity'], 'name': name, 'enabled': True})
     result = page(port, 'deliberation', 'api.run-demo', {'space': SPACE})

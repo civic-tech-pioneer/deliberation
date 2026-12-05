@@ -19,6 +19,10 @@ Deputy: "First-use grants and roles stay a known limit."
 - TECHNICAL 6 replaces the owner-page cassette handoff with capability replay.
 - Known limit S309.1 records first-use grants and role enablement in Attitudes.
 
+## 2026-12-05: S386 typed live demo and offline preview
+
+F-PAG-6 is the viewer's typed question explored live in `demo` with proposer roles and Jev. `run-demo` is the recorded offline preview, defaulting to `demo-preview`; its earlier F-PAG-6 claim above is historical. A refused preview remains paused and starts no live work while the viewer enables grants and roles.
+
 ## 2026-12-02: record judge retry and event limits
 
 S277 issue #13 records the accepted S269 review risks in TECHNICAL 5–6: capped judge rows are not retried on a later grant, and `changed` handlers do not inspect `from` or `interface`.

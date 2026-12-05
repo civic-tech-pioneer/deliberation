@@ -636,6 +636,19 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
+        # F-PAG-6: a person may spend time in Attitudes before enabling roles.
+        # A refused preview remains readable but cannot start proposer or Jev work.
+        refused = require_one(page(port, 'deliberation', 'api.list', {'space': demo_space}),
+                              lambda item: item['title'] == 'Should our street plant shade trees?', 'refused preview')
+        refused_args = {'space': demo_space, 'question': refused['id']}
+        refused_plan = page(port, 'deliberation', 'api.exploration', refused_args)
+        assert refused_plan['state'] != 'exploring' and refused_plan['rounds-used'] == 0, refused_plan
+        time.sleep(8)
+        refused_plan = page(port, 'deliberation', 'api.exploration', refused_args)
+        assert refused_plan['state'] != 'exploring' and refused_plan['rounds-used'] == 0, refused_plan
+        assert not page(port, 'attitudes', 'api.current', {
+            'space': demo_space, 'kinds': ['local/deliberation#deliberation.impression'], 'subjects': None,
+        }), 'refused preview asked Jev to judge'
         page(port, 'attitudes', 'owner.enable-role', {
             'space': demo_space, 'identity': 'local/deliberation', 'name': 'proposer-claim', 'enabled': True,
         })

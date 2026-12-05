@@ -161,15 +161,31 @@ fn unschedule(data: &mut Value, space: &str, question: &str) {
 }
 
 pub(crate) fn initialize(space: &str, question: &str, creator: &str) -> Result<(), String> {
+    initialize_with_state(space, question, creator, "exploring")
+}
+
+/// Keep a question opened by a refused recorded replay readable without asking C7 to run it.
+pub(crate) fn initialize_paused(space: &str, question: &str, creator: &str) -> Result<(), String> {
+    initialize_with_state(space, question, creator, "paused")
+}
+
+fn initialize_with_state(
+    space: &str,
+    question: &str,
+    creator: &str,
+    initial_state: &str,
+) -> Result<(), String> {
     let mut data = load()?;
     if !data["questions"][space][question].is_null() {
         return Ok(());
     }
     data["questions"][space][question] = json!({
-        "creator": creator, "state": "exploring", "budget": {"claims": 60, "rounds": 1},
+        "creator": creator, "state": initial_state, "budget": {"claims": 60, "rounds": 1},
         "roles": ["proposer"], "judges": ["jev"], "muted": [], "timer": null
     });
-    schedule(&mut data, space, question, FIRST_TICK_MS)?;
+    if initial_state == "exploring" {
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
+    }
     save(&data)
 }
 

@@ -414,7 +414,7 @@ both recorded results exist, it materializes the proposal and opens the live
 map. A retry reuses the question and skips recorded answers already present;
 it never replays over a live attitude. C1's replay gate is unchanged.
 **Known limit S309.1:** first use still needs Attitudes grants and enabled
-roles for the selected demo space. A refusal names the needed action there; after a grant, the viewer clicks Explore live again to resume the typed path. This
+roles for the selected demo space. A refusal names the needed action there. After a grant the viewer clicks Start offline preview again in the preview space, or Explore live again in `demo` for a typed question. This
 replaces the S269 owner-page cassette handoff as the recorded offline preview path. It previews F-PAG-6; the typed live demo on the page delivers F-PAG-6 by composing `open` and `govern` with two proposer roles, Jev and a small budget.
 It can also replay into any approved empty space with roles enabled; C1
 refuses a space with live attitudes and stamps replay entries recorded.
@@ -491,7 +491,7 @@ it claims (F-APP-5).
   for eight seconds; the answer and each node's percentage glide through the
   kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
   as text.
-- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A replay refusal leaves an opened question listable. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the existing map shows the live exploration (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
+- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A replay refusal leaves an opened question listable and paused with zero rounds used: it schedules no proposer or judge tick. Once grants and roles are ready, a successful retry resumes that question. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the map's Exploration and failure lines show the live status (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.

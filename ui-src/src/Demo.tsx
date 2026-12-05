@@ -1,5 +1,5 @@
 /** Typed live demo and recorded offline preview, owned by design/TECHNICAL.md sections 5–6. */
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { readableError } from './readableError';
 
 const attitudesUrl = (space: string) => {
@@ -11,40 +11,15 @@ const attitudesUrl = (space: string) => {
   return url.toString();
 };
 
-export default function Demo(props: { space: string; activeQuestion?: string; onOpen: (space: string, question: string) => void }) {
+export default function Demo(props: { space: string; onOpen: (space: string, question: string) => void }) {
   const [question, setQuestion] = createSignal('');
   const [liveBusy, setLiveBusy] = createSignal(false);
   const [liveStatus, setLiveStatus] = createSignal('');
   const [liveNeedsAttitudes, setLiveNeedsAttitudes] = createSignal(false);
-  const [liveId, setLiveId] = createSignal('');
-  const updateLive = async (id: string) => {
-    const [plan, work] = await Promise.all([
-      window.watane.call('api.exploration', { space: 'demo', question: id }),
-      window.watane.call('api.worklist', { space: 'demo', question: id }),
-    ]);
-    if (id !== liveId()) return;
-    const value = 'ok' in plan && plan.ok && typeof plan.ok === 'object' ? plan.ok as { stopped?: string | null; 'rounds-used'?: number; budget?: { rounds: number } } : null;
-    const failures = 'ok' in work && Array.isArray(work.ok) ? work.ok as { kind: string; detail: string }[] : [];
-    const off = failures.some(item => item.kind === 'failure' && item.detail.includes('proposer skipped: role_disabled'));
-    const judge = failures.some(item => item.kind === 'failure' && item.detail.includes('judge not available'));
-    setLiveNeedsAttitudes(off);
-    if (value?.stopped === 'budget') setLiveStatus(`Exploration ended: budget spent (${value['rounds-used'] ?? 0} of ${value.budget?.rounds ?? 1} rounds).${off ? ' A proposer was off; enable it in Attitudes before another run.' : ''}${judge ? ' Jev was not available for a claim.' : ''}`);
-    else if (value?.stopped) setLiveStatus(`Exploration ended: ${value.stopped}.${off ? ' A proposer was off; enable it in Attitudes.' : ''}${judge ? ' Jev was not available for a claim.' : ''}`);
-    else if (off) setLiveStatus('A proposer is off. Enable it in Attitudes; this question will retry.');
-    else if (judge) setLiveStatus('Jev is not available for a claim. The map shows what was explored.');
-    else setLiveStatus('Waiting for the proposers to pick up the question. The map updates as claims arrive; Jev assesses them. Exploration ends after one round or four claims.');
-  };
-  onMount(() => {
-    const timer = window.setInterval(() => { if (liveId()) void updateLive(liveId()); }, 1000);
-    onCleanup(() => window.clearInterval(timer));
-  });
-  createEffect(() => {
-    if (props.space === 'demo' && props.activeQuestion) { setLiveId(props.activeQuestion); void updateLive(props.activeQuestion); }
-    else if (props.space !== 'demo') { setLiveId(''); setLiveStatus(''); }
-  });
   const startLive = async () => {
-    const typed = question().trim();
+    const typed = (document.getElementById('demo-question') as HTMLInputElement | null)?.value.trim() || question().trim();
     if (!typed) { setLiveStatus('Type a question to explore.'); return; }
+    setQuestion(typed);
     setLiveBusy(true);
     setLiveStatus('Opening your question in the demo space…');
     setLiveNeedsAttitudes(false);
@@ -55,9 +30,8 @@ export default function Demo(props: { space: string; activeQuestion?: string; on
       setLiveStatus('Starting the proposers and Jev…');
       const governed = await window.watane.call('api.govern', { space: 'demo', question: id, budget: { claims: 4, rounds: 1 }, roles: ['proposer', 'proposer-2'], judges: ['jev'], muted: [] });
       if ('err' in governed) throw new Error(governed.err);
-      setLiveId(id);
       props.onOpen('demo', id);
-      setLiveStatus('Waiting for the proposers to pick up the question. The map updates as claims arrive; Jev assesses them. Exploration ends after one round or four claims.');
+      setLiveStatus('');
     } catch (reason) {
       const message = String(reason);
       setLiveNeedsAttitudes(message.includes('not_granted') || message.includes('role_disabled') || message.includes('role_missing'));
@@ -93,6 +67,7 @@ export default function Demo(props: { space: string; activeQuestion?: string; on
   return <><section aria-label="Live demo" class="demo-preview">
     <h2>Explore your question live</h2>
     <p>Two proposers explore your question and Jev judges their claims. The small budget ends the run automatically.</p>
+    <p>After starting, follow the Exploration and What needs attention sections in the map below.</p>
     <label for="demo-question">Your question</label><input id="demo-question" value={question()} onInput={event => setQuestion(event.currentTarget.value)} />
     <button class="primary" disabled={liveBusy() || !props.space} onClick={() => void startLive()}>Explore live</button>
     <Show when={liveStatus()}><p role="status">{liveStatus()} <Show when={liveNeedsAttitudes()}><a href={attitudesUrl('demo')}>Open Attitudes for this space</a></Show></p></Show>
