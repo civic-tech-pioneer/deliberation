@@ -71,6 +71,8 @@
   .map-board > .map-grid { grid-column: 1; grid-row: 1; }
   .map-board > .map-side { grid-row: 1; }
   .map-board > .map-side { grid-column: 2; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .map-side > .map-worklist { position: sticky; top: 0; z-index: 1; background: var(--kit-surface); }
+  .map-side > .map-transcript { max-height: calc(100vh - 12rem); overflow-y: auto; }
 }
 
 /* S331: sway on hover or focus (F-SHW-D4) and the exploration panel (F-SHW-D5, F-EXP-7). */
@@ -115,13 +117,13 @@
 .map-transcript textarea { min-height: 8rem; }
 .map-transcript li { margin-block: .5rem; }
 .map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }
-.map-transcript-selected { padding: .5rem; outline: 2px solid currentColor; outline-offset: 4px; }
+.map-transcript-selected { padding: .5rem 1rem; outline: 2px solid currentColor; outline-offset: 4px; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
 
 /* Research view for the catalog (TECHNICAL 2, F-SHW-D6). */
 .map-research { margin-block: 1.5rem; }
 .map-research summary { cursor: pointer; font-weight: 650; }
-.map-research article { margin-block: .75rem; }
+.map-research article { margin-block: .35rem; }
 .map-research-table { overflow-x: auto; }
 .map-research table { width: 100%; text-align: left; border-collapse: collapse; }
 .map-research th, .map-research td { padding: .35rem .75rem; border-bottom: 1px solid var(--kit-border); }

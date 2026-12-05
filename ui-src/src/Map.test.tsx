@@ -4,6 +4,27 @@ import { render } from 'solid-js/web';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
+it('F-PAG-5 ac2 removes the pending stance note after confirmation elsewhere', async () => {
+  const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
+  let confirmed = false;
+  let changed: ((event: { type: string }) => void) | undefined;
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
+    if (name === 'api.answer') return { ok: [{ root: 'r', 'per-mille': confirmed ? 700 : 500, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
+    if (name === 'api.worklist') return { ok: confirmed ? [] : [{ kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm draft' }] };
+    return { ok: [] };
+  }), on: vi.fn(handler => { changed = handler; }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
+  const select = host.querySelector('#stance-node') as HTMLSelectElement;
+  select.value = 'r'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Draft stance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Your stance is pending confirmation'));
+  confirmed = true; changed?.({ type: 'changed' });
+  await vi.waitFor(() => expect(host.querySelector('.map-answer-value')?.textContent).toContain('70.0%'));
+  expect(host.textContent).not.toContain('Your stance is pending confirmation');
+});
 it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
   const calls: string[] = [];
   window.watane = { call: vi.fn(async name => {
@@ -315,6 +336,38 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
   const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
   (shade.querySelector('button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(10));
-  expect(host.querySelector('.map-research')?.textContent).toContain('Shade (selected node)');
+  expect(host.querySelector('.map-research h4')?.textContent).toBe('Selected node: Shade');
+  expect(host.querySelectorAll('.map-research article')[0]?.textContent).not.toContain('Consensus:');
   expect(window.watane.call).toHaveBeenCalledWith('api.research', expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
+});
+
+it('F-CRD-7 ac3 names unavailable cyclic readings and refreshes the research lens', async () => {
+  const root = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
+  const call = vi.fn(async (name: string, args: any) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
+    if (name === 'api.answer') return { ok: [{ root: 'r', 'per-mille': 500, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
+    if (name === 'api.research') return { ok: [{ node: 'r', readings: [{ semantics: 'dfquad-1', 'per-mille': 500 }, { semantics: 'wlo', 'per-mille': args.lens.voices === 'people' ? 600 : null }], consensus: null, 'spread-low': null, 'spread-high': null }] };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-consensus')?.textContent).toContain('Consensus unavailable · Spread unavailable'));
+  expect(host.querySelector('.map-research')?.textContent).toContain('only DF-QuAD is defined');
+  expect(host.querySelector('.map-research tbody')?.textContent).toContain('WLOUnavailable');
+  const voices = host.querySelector('.kit-lens select[aria-label="Voices"]') as HTMLSelectElement;
+  voices.value = 'people'; voices.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.research', expect.objectContaining({ lens: { voices: 'people', basis: 'both', dropped: [] } })));
+  await vi.waitFor(() => expect(host.querySelector('.map-research tbody')?.textContent).toContain('WLO60.0%'));
+});
+
+it('F-CRD-7 ac4 tells the reader when research cannot load', async () => {
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.research') return { err: 'research_unavailable' };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-research [role="status"]')?.textContent).toContain('Consensus unavailable'));
 });

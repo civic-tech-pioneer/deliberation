@@ -3,7 +3,21 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import App from './App';
 
-afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
+afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
+
+it('F-PAG-5 ac1 restores the selected map from its URL after Attitudes Back', async () => {
+  const before = window.location.href;
+  history.replaceState(null, '', '?space=journey&question=q1');
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list'
+    ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] }
+    : { ok: [] }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
+  expect(window.watane.call).toHaveBeenCalledWith('api.list', { space: 'journey' });
+  expect(host.querySelector('#space')).toHaveProperty('value', 'journey');
+  dispose(); history.replaceState(null, '', before);
+});
 
 it('ac1_page_shell lists deliberations and exposes creator controls through C4', async () => {
   const calls: string[] = [];
