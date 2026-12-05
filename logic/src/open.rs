@@ -473,4 +473,39 @@ mod tests {
         );
         assert_eq!(lookup(&data, "two", "deliberation.claim:key"), None);
     }
+
+    #[test]
+    fn s380_3_f_map_4_a_second_raise_of_a_kept_claim_never_rewrites_it() {
+        // F-MAP-4: a second author using another spelling of the same key
+        // reuses the first title without creating or changing a C1 subject.
+        let first = identity::claim_key("Trees cool streets");
+        let second = identity::claim_key("trees cool streets.");
+        assert_eq!(first, second);
+        let public_id = format!("deliberation.claim:{first}");
+        let mut data = json!({"subjects": {"one": {public_id.clone(): {
+            "id": "physical:1", "kind": "deliberation.claim", "title": "Trees cool streets",
+            "source": null, "target": null, "polarity": null
+        }}}});
+        let before = data.clone();
+        assert_eq!(
+            subject(
+                &mut data,
+                "one",
+                "deliberation.claim",
+                &second,
+                "trees cool streets.",
+                "",
+                vec![],
+                None,
+                None,
+                None
+            ),
+            Ok(public_id.clone())
+        );
+        assert_eq!(data, before);
+        assert_eq!(
+            data["subjects"]["one"][&public_id]["title"],
+            "Trees cool streets"
+        );
+    }
 }

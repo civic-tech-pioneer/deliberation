@@ -150,7 +150,7 @@ export default function Map(props: { space: string; question: string; state?: st
   };
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
-  const [drafted, setDrafted] = createSignal(false);
+  const [draftedNode, setDraftedNode] = createSignal('');
   const [claimText, setClaimText] = createSignal('');
   const [claimTarget, setClaimTarget] = createSignal('');
   const [claimPolarity, setClaimPolarity] = createSignal<Polarity>('support');
@@ -178,7 +178,7 @@ export default function Map(props: { space: string; question: string; state?: st
     const timer = setTimeout(() => { markTimers.delete(timer); set(current => { const next = { ...current }; for (const [id, value] of ids) if (next[id] === value) delete next[id]; return next; }); }, MARK_MS);
     markTimers.add(timer);
   };
-  const refresh = async () => {
+  const refresh = async (afterWrite = false) => {
     const current = ++request;
     setResearchFailed(false);
     try {
@@ -203,7 +203,22 @@ export default function Map(props: { space: string; question: string; state?: st
       if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
-      if (drafted() && !worklist.some(item => item.kind === 'confirm' && item.node === stanceNode())) setDrafted(false);
+      if (!afterWrite) {
+        const pending = [draftedNode(), takenDrafted()].filter(Boolean);
+        for (const id of new Set(pending)) {
+          if (worklist.some(item => item.kind === 'confirm' && item.node === id)) continue;
+          if (!map.nodes.some(node => node.id === id)) {
+            // C4 omits transcript-only drafts from this question's worklist.
+            // Inspect that node's attitudes before removing either pending note.
+            const inspected = await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() }).catch(() => null);
+            if (current !== request || !inspected || !Array.isArray(inspected.entries)) continue;
+            if (inspected.entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft')) continue;
+          }
+          if (draftedNode() === id) setDraftedNode('');
+          if (takenDrafted() === id) setTakenDrafted('');
+        }
+      }
+      if (current !== request) return;
       mark(setMovers, moved); mark(setArrived, fresh);
       // S331: sway on every node and the exploration plan; a backend without them leaves the map as it was.
       const [swayRows, plan] = await Promise.all([
@@ -243,7 +258,7 @@ export default function Map(props: { space: string; question: string; state?: st
   };
   const write = async (name: string, args: object) => {
     setBusy(true);
-    try { await api(name, { space: props.space, ...args }); if (name === 'stance') setDrafted(true); await refresh(); if (detail()) await inspect(detail()!.id); setError(''); }
+    try { await api(name, { space: props.space, ...args }); if (name === 'stance') setDraftedNode((args as { node: string }).node); await refresh(name === 'stance'); if (detail()) await inspect(detail()!.id); setError(''); }
     catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
@@ -391,6 +406,6 @@ export default function Map(props: { space: string; question: string; state?: st
       <Proposals node={value().id} load={node => api<ProposalRecord[]>('proposals', { space: props.space, question: props.question, node })} present={present} onOpen={id => void inspect(id)} /></section>}</Show>
     <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) return; void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>
     <form onSubmit={event => { event.preventDefault(); if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise edge</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' }); }}><h4>Give a stance</h4><p>Stances from this page are drafts awaiting confirmation on the attitudes page.</p><Show when={drafted()}><p role="status">Your stance is pending confirmation. The answer and cruxes update after you confirm it.</p></Show><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => setStanceNode(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">Draft stance</button></form></section>
+    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'draft' }); }}><h4>Give a stance</h4><p>Stances from this page are drafts awaiting confirmation on the attitudes page.</p><Show when={draftedNode()}><p role="status">Your stance is pending confirmation. The answer and cruxes update after you confirm it.</p></Show><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => setStanceNode(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">Draft stance</button></form></section>
   </section>;
 }

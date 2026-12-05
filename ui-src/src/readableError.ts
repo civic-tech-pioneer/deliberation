@@ -27,7 +27,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.includes('node_missing') || message.includes('target_missing') || message.includes('edge_source_missing') || message.includes('edge_target_missing')) return 'Select a claim from the current map, then try again.';
   if (message.includes('subject_missing')) return 'Choose a subject from this space, then try again.';
   if (message.includes('unsupported_semantics')) return 'Choose a supported answer method.';
-  if (message.includes('semantics_unavailable')) return 'This map has a cycle; only the DF-QuAD answer is available.';
+  if (message.includes('semantics_unavailable')) return 'This map has a cycle; only the DF-QuAD answer is available. Choose DF-QuAD, or remove the cycle before comparing methods.';
   if (message.includes('demo_item_requires_claim')) return 'Select a claim for the demo replay.';
   if (message.startsWith('unsupported_role:')) return `The role ${message.slice('unsupported_role:'.length)} is not available here. Choose a supported role.`;
   if (message.startsWith('unsupported_judge:')) return `The judge ${message.slice('unsupported_judge:'.length)} is not available here. Choose a supported judge.`;
