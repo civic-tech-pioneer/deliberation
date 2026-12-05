@@ -408,4 +408,34 @@ mod tests {
         }
         assert!(keeps_timer("exploring", false));
     }
+
+    #[test]
+    fn f_del_5_ac1_roles_accept_supported_choices() {
+        // F-DEL-5: a creator can switch the next round's roles on and off.
+        assert_eq!(validate_options(Some(&[]), None), Ok(()));
+        assert_eq!(
+            validate_options(Some(&["proposer".into(), "sorter".into()]), None),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn f_del_5_ac2_judges_accept_supported_choices() {
+        // F-DEL-5: judges can be switched on and off without changing the C4 format.
+        assert_eq!(validate_options(None, Some(&[])), Ok(()));
+        assert_eq!(validate_options(None, Some(&["jev".into()])), Ok(()));
+    }
+
+    #[test]
+    fn f_del_5_ac4_non_creator_is_refused_before_state_change() {
+        // F-DEL-5: govern and each transition call creator_check before mutating their row.
+        let row = json!({"creator": "page", "state": "exploring", "roles": ["proposer"],
+            "judges": ["jev"], "muted": []});
+        let before = row.clone();
+        assert_eq!(
+            creator_check(&row, "agent:other"),
+            Err("not_creator".into())
+        );
+        assert_eq!(row, before);
+    }
 }

@@ -27,7 +27,10 @@ try {
   await link.waitFor();
   const href = await link.getAttribute('href');
   if (!href?.includes('space=journey') || !href.endsWith('#drafts')) throw new Error(`bad confirmation handoff ${href}`);
-  await page.evaluate(() => window.journey.confirm());
+  await page.route('**/?space=journey', route => route.fulfill({ contentType: 'text/html', body: '<button id="confirm" onclick="localStorage.setItem(\'journey-confirmed\', \'yes\'); history.back()">Confirm draft</button>' }));
+  await link.click();
+  await page.locator('#confirm').click();
+  await page.locator('#transcript-text').waitFor();
   await page.getByRole('link', { name: 'Confirm pending drafts in Attitudes' }).first().waitFor();
   await page.getByText('70.0%').first().waitFor();
   // F-PAG-5: paste a transcript with Alice mapped to herself and find its draft on the map.
