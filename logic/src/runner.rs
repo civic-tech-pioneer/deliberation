@@ -528,6 +528,10 @@ fn step_failed(data: &mut Value, ctx: &RoundCtx, label: &str, cause: &str) -> Op
     None
 }
 
+fn turn_label(by: &str, sorting: bool) -> &str {
+    if sorting { "sorter" } else { by }
+}
+
 /// Drive the round in flight as far as it goes now: start or poll its step, take each answer,
 /// and apply the round when its turns and sorting are done (F-EXP-1, F-EXP-3).
 fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
@@ -550,13 +554,14 @@ fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
             finish_round(data, ctx)?;
             return Ok(Some(1_000));
         }
-        let (label, by, role) = if sorting {
-            ("sorter", "sorter".to_string(), "sorter-round")
+        let (by, role) = if sorting {
+            ("sorter".to_string(), "sorter-round")
         } else {
             let by = proposers[turn].clone();
             let role = proposer::round_role(&by).ok_or("unsupported_role")?;
-            ("proposer", by, role)
+            (by, role)
         };
+        let label = turn_label(&by, sorting);
         let Some(_session) = qrow["proposer"]["session"].as_str() else {
             let item = match state["item"].as_str() {
                 Some(item) => item.to_string(),
@@ -898,56 +903,50 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             schedule(wait);
         }
     }
-    {
-        for node in map.nodes {
-            let row = &data["questions"][space][question]["judges"][&node.id];
-            match judge_step(exploring, &governance.judges, row) {
-                Some(JudgeStep::Start) => {
-                    let subject = snapshot
-                        .subjects
-                        .iter()
-                        .find(|row| row.public_id == node.id)
-                        .ok_or("node_missing")?;
-                    let request = judge_request(
-                        space,
-                        question,
-                        &question_row.title,
-                        subject,
-                        &snapshot.subjects,
-                    )?;
-                    if let Some(wait) = apply_judge_status(
-                        &mut data,
-                        space,
-                        question,
-                        &node.id,
-                        judge::start(&request),
-                    ) {
-                        schedule(wait);
-                    }
+    for node in map.nodes {
+        let row = &data["questions"][space][question]["judges"][&node.id];
+        match judge_step(exploring, &governance.judges, row) {
+            Some(JudgeStep::Start) => {
+                let subject = snapshot
+                    .subjects
+                    .iter()
+                    .find(|row| row.public_id == node.id)
+                    .ok_or("node_missing")?;
+                let request = judge_request(
+                    space,
+                    question,
+                    &question_row.title,
+                    subject,
+                    &snapshot.subjects,
+                )?;
+                if let Some(wait) =
+                    apply_judge_status(&mut data, space, question, &node.id, judge::start(&request))
+                {
+                    schedule(wait);
                 }
-                Some(JudgeStep::Poll) => {
-                    let id = data["questions"][space][question]["judges"][&node.id]["request"]
-                        .as_str()
-                        .ok_or("corrupt_runner_store")?
-                        .to_string();
-                    if let Some(wait) = apply_judge_status(
-                        &mut data,
-                        space,
-                        question,
-                        &node.id,
-                        judge::poll(
-                            space,
-                            &node.id,
-                            &governance.creator,
-                            crate::CAPABILITY_IDENTITY,
-                            &id,
-                        ),
-                    ) {
-                        schedule(wait);
-                    }
-                }
-                _ => {}
             }
+            Some(JudgeStep::Poll) => {
+                let id = data["questions"][space][question]["judges"][&node.id]["request"]
+                    .as_str()
+                    .ok_or("corrupt_runner_store")?
+                    .to_string();
+                if let Some(wait) = apply_judge_status(
+                    &mut data,
+                    space,
+                    question,
+                    &node.id,
+                    judge::poll(
+                        space,
+                        &node.id,
+                        &governance.creator,
+                        crate::CAPABILITY_IDENTITY,
+                        &id,
+                    ),
+                ) {
+                    schedule(wait);
+                }
+            }
+            _ => {}
         }
     }
     let finishing = !data["questions"][space][question]["round"].is_null();
@@ -1282,6 +1281,34 @@ mod tests {
             (2, Some("claim-x"))
         );
         assert_eq!(data["questions"]["s"]["q"]["round"]["turn"], 0);
+    }
+
+    #[test]
+    fn s392_r1_f1_2_names_the_second_proposer_and_clears_its_own_issue() {
+        assert_eq!(turn_label("proposer-2", false), "proposer-2");
+        assert_eq!(turn_label("sorter", true), "sorter");
+        let (map, snapshot) = ctx_parts();
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = round_data();
+        step_failed(
+            &mut data,
+            &ctx,
+            turn_label("proposer-2", false),
+            "role_disabled",
+        );
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["proposer-2 skipped: role_disabled"])
+        );
+        clear_issue(&mut data, "s", "q", "proposer-2 skipped:");
+        assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
     }
 
     #[test]

@@ -982,7 +982,7 @@ def main():
         live_list = page(port, 'deliberation', 'api.list', {'space': role_space})
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': role_space}) == 'live_attitudes_present'
         assert page(port, 'deliberation', 'api.list', {'space': role_space}) == live_list
-        # F-DEL-5: the tick reads governed judges, not a hard-coded Jev list.
+        # F-EXP-3: the tick reads governed judges, not a hard-coded Jev list.
         off_space = 's392-judge-off'
         off_open = {
             'space': off_space, 'subject': None, 'question': 'Should the judge stay off?', 'positions': [],
@@ -1003,6 +1003,35 @@ def main():
             'space': off_space, 'question': off_id, 'lens': lens,
         })
         assert not any('judge not available' in item['detail'] for item in off_items), off_items
+        off_root = require_one(page(port, 'deliberation', 'api.list', {'space': off_space}),
+                               lambda item: item['id'] == off_id, 'judge-off question')['roots'][0]
+        off_detail = page(port, 'deliberation', 'api.inspect', {'space': off_space, 'node': off_root, 'lens': lens})
+        assert not any('judge:jev;request:' in item['provenance'] for item in off_detail['entries']), off_detail
+        on_id = page(port, 'deliberation', 'api.open', {
+            'space': off_space, 'subject': None,
+            'question': 'Should the judge now run?', 'positions': [],
+        })
+        page(port, 'deliberation', 'api.govern', {
+            'space': off_space, 'question': on_id, 'budget': None,
+            'roles': [], 'judges': ['jev'], 'muted': [],
+        })
+        on_root = require_one(page(port, 'deliberation', 'api.list', {'space': off_space}),
+                              lambda item: item['id'] == on_id, 'judge-on question')['roots'][0]
+        for _ in range(10):
+            off_items = page(port, 'deliberation', 'api.worklist', {
+                'space': off_space, 'question': on_id, 'lens': lens,
+            })
+            on_detail = page(port, 'deliberation', 'api.inspect', {
+                'space': off_space, 'node': on_root, 'lens': lens,
+            })
+            if any('judge not available' in item['detail'] for item in off_items) or any(
+                'judge:jev;' in item['provenance'] for item in on_detail['entries']
+            ):
+                break
+            time.sleep(1)
+        assert any('judge not available' in item['detail'] for item in off_items) or any(
+            'judge:jev;' in item['provenance'] for item in on_detail['entries']
+        ), (off_items, on_detail)
         # F-PAG-6, regress_S392_role_refused_preview_leaves_no_question_in_live_space.
         # A live space without replay roles must not gain a paused preview.
         live_preview_space = f'regress-s392-live-{int(time.time())}'
