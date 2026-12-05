@@ -7,7 +7,8 @@
     "build": "vite build --outDir ../ui",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:layout": "node scripts/layout.mjs"
+    "test:layout": "node scripts/layout.mjs",
+    "test:journey": "node scripts/journey.mjs"
   },
   "dependencies": {
     "solid-js": "^1.9.9"
