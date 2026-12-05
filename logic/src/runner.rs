@@ -805,8 +805,8 @@ enum JudgeStep {
 
 /// What a tick does for one node's judge row: nothing unless the question is exploring, since a
 /// paused or stopped question only finishes its round in flight (F-DEL-4).
-fn judge_step(exploring: bool, row: &Value) -> Option<JudgeStep> {
-    if !exploring {
+fn judge_step(exploring: bool, judges: &[String], row: &Value) -> Option<JudgeStep> {
+    if !exploring || !judges.iter().any(|name| name == "jev") {
         return None;
     }
     match row["state"].as_str() {
@@ -898,10 +898,10 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             schedule(wait);
         }
     }
-    if governance.judges.iter().any(|name| name == "jev") {
+    {
         for node in map.nodes {
             let row = &data["questions"][space][question]["judges"][&node.id];
-            match judge_step(exploring, row) {
+            match judge_step(exploring, &governance.judges, row) {
                 Some(JudgeStep::Start) => {
                     let subject = snapshot
                         .subjects
@@ -1248,8 +1248,13 @@ mod tests {
             (retryable, Some(JudgeStep::Start)),
             (pending, Some(JudgeStep::Poll)),
         ] {
-            assert_eq!(judge_step(true, &row), exploring_step, "{row}");
-            assert_eq!(judge_step(false, &row), None, "{row}");
+            assert_eq!(
+                judge_step(true, &["jev".into()], &row),
+                exploring_step,
+                "{row}"
+            );
+            assert_eq!(judge_step(false, &["jev".into()], &row), None, "{row}");
+            assert_eq!(judge_step(true, &[], &row), None, "{row}"); // F-DEL-5, #126 P2.1
         }
     }
 
