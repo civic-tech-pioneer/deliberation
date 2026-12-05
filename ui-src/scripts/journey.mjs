@@ -23,6 +23,13 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(`http://deliberation.localhost:${server.address().port}/?space=journey`);
+  if (process.env.S386_SCREENSHOTS) {
+    mkdirSync(process.env.S386_SCREENSHOTS, { recursive: true });
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.screenshot({ path: join(process.env.S386_SCREENSHOTS, `demo-${width}.png`), fullPage: true });
+    }
+  }
   await page.getByRole('button', { name: 'Inspect and govern' }).click();
   if (!page.url().includes('question=q')) throw new Error('selected map missing from URL');
   // F-PAG-5: the page offers the approved Attitudes confirmation handoff.
