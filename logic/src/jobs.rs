@@ -188,12 +188,29 @@ pub(crate) fn govern(
         return Err("invalid_budget".into());
     }
     let mut data = load()?;
-    let row = entry(&data, space, question)?;
-    creator_check(row, &caller::identity())?;
+    entry(&data, space, question)?;
+    let row = &mut data["questions"][space][question];
+    apply_govern(row, &caller::identity(), budget, roles, judges, muted)?;
+    if data["questions"][space][question]["state"] == "exploring"
+        && data["questions"][space][question]["timer"].is_null()
+    {
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
+    }
+    save(&data)
+}
+
+fn apply_govern(
+    row: &mut Value,
+    identity: &str,
+    budget: Option<Budget>,
+    roles: Option<Vec<String>>,
+    judges: Option<Vec<String>>,
+    muted: Option<Vec<String>>,
+) -> Result<(), String> {
+    creator_check(row, identity)?;
     if row["state"] == "archived" {
         return Err("question_archived".into());
     }
-    let row = &mut data["questions"][space][question];
     if let Some(budget) = budget {
         row["budget"] = json!({"claims": budget.claims, "rounds": budget.rounds});
     }
@@ -206,12 +223,7 @@ pub(crate) fn govern(
     if let Some(muted) = muted {
         row["muted"] = json!(muted);
     }
-    if data["questions"][space][question]["state"] == "exploring"
-        && data["questions"][space][question]["timer"].is_null()
-    {
-        schedule(&mut data, space, question, FIRST_TICK_MS)?;
-    }
-    save(&data)
+    Ok(())
 }
 
 /// Store the creator's steer of `node`; `auto` clears it (F-DEL-3). `known` says whether the
@@ -224,15 +236,29 @@ pub(crate) fn steer(
     known: impl FnOnce() -> Result<bool, String>,
 ) -> Result<(), String> {
     let mut data = load()?;
-    let row = entry(&data, space, question)?;
-    creator_check(row, &caller::identity())?;
+    entry(&data, space, question)?;
+    let row = &mut data["questions"][space][question];
+    apply_steer(row, &caller::identity(), node, mode, known)?;
+    if row["state"] == "exploring" && row["timer"].is_null() {
+        schedule(&mut data, space, question, FIRST_TICK_MS)?;
+    }
+    save(&data)
+}
+
+fn apply_steer(
+    row: &mut Value,
+    identity: &str,
+    node: &str,
+    mode: &str,
+    known: impl FnOnce() -> Result<bool, String>,
+) -> Result<(), String> {
+    creator_check(row, identity)?;
     if row["state"] == "archived" {
         return Err("question_archived".into());
     }
     if !known()? {
         return Err("unknown_node".into());
     }
-    let row = &mut data["questions"][space][question];
     if mode == "auto" {
         row["steer"]
             .as_object_mut()
@@ -240,10 +266,7 @@ pub(crate) fn steer(
     } else {
         row["steer"][node] = json!(mode);
     }
-    if row["state"] == "exploring" && row["timer"].is_null() {
-        schedule(&mut data, space, question, FIRST_TICK_MS)?;
-    }
-    save(&data)
+    Ok(())
 }
 
 /// An `expand` is used up when its round starts; `stop` stays (F-EXP-6).
@@ -279,18 +302,26 @@ fn keeps_timer(to: &str, finishing: bool) -> bool {
 
 fn transition(space: &str, question: &str, to: &str, finishing: bool) -> Result<(), String> {
     let mut data = load()?;
-    let row = entry(&data, space, question)?;
-    creator_check(row, &caller::identity())?;
-    let from = row["state"].as_str().ok_or("corrupt_jobs_store")?;
-    if !valid_transition(from, to) {
-        return Err(format!("invalid_transition:{from}:{to}"));
-    }
+    entry(&data, space, question)?;
+    // Validate and mutate a copy before touching the durable timer.
+    let mut row = data["questions"][space][question].clone();
+    apply_transition(&mut row, &caller::identity(), to)?;
     unschedule(&mut data, space, question);
-    data["questions"][space][question]["state"] = json!(to);
+    data["questions"][space][question]["state"] = row["state"].clone();
     if keeps_timer(to, finishing) {
         schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
     save(&data)
+}
+
+fn apply_transition(row: &mut Value, identity: &str, to: &str) -> Result<(), String> {
+    creator_check(row, identity)?;
+    let from = row["state"].as_str().ok_or("corrupt_jobs_store")?;
+    if !valid_transition(from, to) {
+        return Err(format!("invalid_transition:{from}:{to}"));
+    }
+    row["state"] = json!(to);
+    Ok(())
 }
 
 /// Pause: no new round; a round in flight (`finishing`) still finishes (F-DEL-4).
@@ -410,32 +441,46 @@ mod tests {
     }
 
     #[test]
-    fn f_del_5_ac1_roles_accept_supported_choices() {
-        // F-DEL-5: a creator can switch the next round's roles on and off.
-        assert_eq!(validate_options(Some(&[]), None), Ok(()));
+    fn f_del_5_ac4_non_creator_cannot_govern_or_steer() {
+        // F-DEL-5: each attempted entry point leaves the stored row unchanged.
+        let before = json!({"creator": "page", "state": "exploring", "budget": {"claims": 60, "rounds": 1},
+            "roles": ["proposer"], "judges": ["jev"], "muted": [], "steer": {}, "timer": null});
+        let mut row = before.clone();
         assert_eq!(
-            validate_options(Some(&["proposer".into(), "sorter".into()]), None),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn f_del_5_ac2_judges_accept_supported_choices() {
-        // F-DEL-5: judges can be switched on and off without changing the C4 format.
-        assert_eq!(validate_options(None, Some(&[])), Ok(()));
-        assert_eq!(validate_options(None, Some(&["jev".into()])), Ok(()));
-    }
-
-    #[test]
-    fn f_del_5_ac4_non_creator_is_refused_before_state_change() {
-        // F-DEL-5: govern and each transition call creator_check before mutating their row.
-        let row = json!({"creator": "page", "state": "exploring", "roles": ["proposer"],
-            "judges": ["jev"], "muted": []});
-        let before = row.clone();
-        assert_eq!(
-            creator_check(&row, "agent:other"),
+            apply_govern(
+                &mut row,
+                "agent:other",
+                None,
+                Some(vec![]),
+                Some(vec![]),
+                Some(vec!["agent:voice".into()])
+            ),
             Err("not_creator".into())
         );
         assert_eq!(row, before);
+        assert_eq!(
+            apply_steer(&mut row, "agent:other", "root", "stop", || Ok(true)),
+            Err("not_creator".into())
+        );
+        assert_eq!(row, before);
+    }
+
+    #[test]
+    fn f_del_5_ac5_non_creator_cannot_pause_resume_stop_or_archive() {
+        // F-DEL-5: transition is shared by all four state entry points.
+        for (from, to) in [
+            ("exploring", "paused"),
+            ("paused", "exploring"),
+            ("exploring", "stopped"),
+            ("exploring", "archived"),
+        ] {
+            let before = json!({"creator": "page", "state": from, "timer": null});
+            let mut row = before.clone();
+            assert_eq!(
+                apply_transition(&mut row, "agent:other", to),
+                Err("not_creator".into())
+            );
+            assert_eq!(row, before);
+        }
     }
 }

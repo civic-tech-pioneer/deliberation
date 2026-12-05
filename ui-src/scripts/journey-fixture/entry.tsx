@@ -8,14 +8,12 @@ const imported = { id: 'claim-1', text: 'Shade cools the street', kind: 'claim',
 let confirmed = localStorage.getItem('journey-confirmed') === 'yes';
 let record: unknown = null;
 const calls: { name: string; args: unknown }[] = [];
-const listeners: ((event: { type: string }) => void)[] = [];
 const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? 'agent:local/deliberation' : 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state, provenance: state === 'draft' ? 'local/deliberation:journey:caller:page;operation:stance' : 'agent-assisted:page' });
 (window as unknown as { journey: unknown }).journey = {
   calls,
-  confirm: () => { confirmed = true; localStorage.setItem('journey-confirmed', 'yes'); listeners.forEach(listener => listener({ type: 'changed' })); },
 };
 (window as unknown as { watane: unknown }).watane = {
-  on: (listener: (event: { type: string }) => void) => listeners.push(listener),
+  on: () => {},
   call: async (name: string, args: unknown) => {
     calls.push({ name, args });
     const node = (args as { node?: string }).node;

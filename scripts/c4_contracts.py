@@ -513,13 +513,15 @@ def main():
         assert no_answer() == 900
         assert no_answer(basis='assessment') == 900
         assert no_answer(basis='opinion') == 500
-        # F-DEL-5: muting the voice drops its entries from the answer; unmuting restores them.
-        govern_judges(None, ['agent:local/deliberation'])
-        assert no_answer() == 500
-        assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
-                           lambda x: x['id'] == no, 'No node')['credence'] == 500
-        govern_judges(None, [])
-        assert no_answer() == 900
+        def f_del_5_muted_voice_drops_and_restores_answer():
+            # F-DEL-5: this live read fails if governance's mute is ignored.
+            govern_judges(None, ['agent:local/deliberation'])
+            assert no_answer() == 500
+            assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
+                               lambda x: x['id'] == no, 'No node')['credence'] == 500
+            govern_judges(None, [])
+            assert no_answer() == 900
+        f_del_5_muted_voice_drops_and_restores_answer()
         # F-DEL-5, F-ROL-1: switching judges off drops their impressions; on again restores them.
         govern_judges([], None)
         assert no_answer() == 500
@@ -837,6 +839,38 @@ def main():
         assert page(port, 'deliberation', 'api.map', {**stop_node, 'lens': lens}) == stopped_map
         stop_plan = page(port, 'deliberation', 'api.exploration', stop_node)
         assert stop_plan['stopped'] == 'creator' and stop_plan['now'] is None and stop_plan['rounds-used'] == 1, stop_plan
+        # F-DEL-4, F-DEL-5: disabling every proposer during an active round must
+        # still let that round land. The script arrives after roles go off, so
+        # the old roles-only tick filter leaves proposals empty forever.
+        off_q = 'Should the pool open at dawn?'
+        off_question = page(port, 'deliberation', 'api.open', {**sorted_args, 'question': off_q})
+        off_node = {'space': sorted_space, 'question': off_question}
+        page(port, 'deliberation', 'api.govern', {**off_node, 'budget': {'claims': 60, 'rounds': 5},
+                                                 'roles': ['proposer'], 'judges': [], 'muted': None})
+        off_root = require_one(page(port, 'deliberation', 'api.list', {'space': sorted_space}),
+                               lambda x: x['id'] == off_question, 'roles-off question')['roots'][0]
+        for _ in range(20):
+            if page(port, 'deliberation', 'api.exploration', off_node)['now']:
+                break
+            time.sleep(0.25)
+        assert page(port, 'deliberation', 'api.exploration', off_node)['now'], 'round never started'
+        assert page(port, 'deliberation', 'api.proposals', {**off_node, 'node': off_root}) == []
+        page(port, 'deliberation', 'api.govern', {**off_node, 'budget': None,
+                                                 'roles': [], 'judges': None, 'muted': None})
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': proposer_round(off_q, off_q),
+            'answer': answer({'proposals': [{'text': 'Dawn swims suit commuters', 'polarity': 'support'}]}),
+            'failed': False,
+        })
+        for _ in range(25):
+            off_rows = page(port, 'deliberation', 'api.proposals', {**off_node, 'node': off_root})
+            if off_rows:
+                break
+            time.sleep(1)
+        assert [(r['proposer'], r['text'], r['outcome']) for r in off_rows] == [
+            ('proposer', 'Dawn swims suit commuters', 'add')], off_rows
+        off_plan = page(port, 'deliberation', 'api.exploration', off_node)
+        assert off_plan['rounds-used'] == 1 and off_plan['now'] is None, off_plan
         print('C4 live contracts: idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded proposer and judge demo passed')
     finally:
         if started:
