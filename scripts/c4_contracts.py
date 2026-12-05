@@ -930,6 +930,14 @@ def main():
         live_detail = page(port, 'deliberation', 'api.inspect', {'space': role_space, 'node': live_root, 'lens': lens})
         assert any('judge:jev;' in entry['provenance'] and 'recorded' not in entry['provenance']
                    for entry in live_detail['entries']), live_detail
+        # F-PAG-6: a refused offline replay in this live space cannot orphan
+        # its newly opened question and make api.list fail for every question.
+        for replay_role in ['proposer-claim', 'demo-judge-claim']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': role_space, 'identity': row['identity'], 'name': replay_role, 'enabled': True,
+            })
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': role_space}) == 'live_attitudes_present'
+        assert any(item['id'] == live_id for item in page(port, 'deliberation', 'api.list', {'space': role_space}))
         print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:

@@ -100,6 +100,7 @@ const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
 const attitudesUrl = (space: string, drafts = true, target?: { subject: string; kind: string } | null) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
+  if (!url.hostname.startsWith('attitudes.')) url.hostname = `attitudes.${url.hostname}`;
   url.pathname = '/';
   url.search = `?space=${encodeURIComponent(space)}`;
   if (target) { url.searchParams.set('subject', target.subject); url.searchParams.set('kind', target.kind); }
@@ -356,7 +357,7 @@ export default function Map(props: { space: string; question: string; state?: st
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
-    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)}</li>}</For></ul></section></Show>
+    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={item.detail.includes('proposer skipped: role_disabled')}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={props.state === 'exploring' && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />

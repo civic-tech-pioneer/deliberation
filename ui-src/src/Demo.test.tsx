@@ -37,14 +37,14 @@ it('regress_S386_live_status_not_waiting_after_budget_end', async () => {
   expect(host.querySelector('[role="status"]')?.textContent).not.toContain('Waiting for the proposers to pick up');
 });
 
-it('F-PAG-6 ac2 shows the Attitudes action when a live proposer role is disabled', async () => {
-  window.watane = { call: vi.fn(async name => name === 'api.open' ? { ok: 'q-live' } : { err: 'role_disabled' }), on: vi.fn() };
+it('F-PAG-6 ac2 shows the Attitudes action when a live open needs a grant', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
   const field = host.querySelector('#demo-question') as HTMLInputElement;
   field.value = 'Should we plant trees?'; field.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Enable both proposer roles'));
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Approve Deliberation'));
   expect(host.querySelector('[role="status"] a')?.getAttribute('href')).toContain('space=demo');
 });
 
@@ -56,9 +56,9 @@ it('ac1_one_click_replays_through_deliberation_and_opens_live_map', async () => 
   const onOpen = vi.fn();
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={onOpen} />, host);
-  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('demo', 'q-demo'));
-  expect(calls).toEqual([{ name: 'api.run-demo', args: { space: 'demo' } }]);
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('demo-preview', 'q-demo'));
+  expect(calls).toEqual([{ name: 'api.run-demo', args: { space: 'demo-preview' } }]);
   expect(host.textContent).not.toContain('Claim item ID');
   expect(host.textContent).not.toContain('replay cassette');
 });
@@ -67,7 +67,7 @@ it('ac2_refusals_name_first_use_grants_and_roles', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'role_disabled' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
-  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Enable the demo roles'));
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Attitudes');
 });
@@ -76,16 +76,16 @@ it('regress_S309_first_use_not_granted_has_attitudes_action', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
-  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation for the demo space'));
-  expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo');
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation for the preview space'));
+  expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo-preview');
 });
 
 it('regress_S309_live_attitudes_are_not_fixed_by_attitudes_link', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'live_attitudes_present' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
-  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('already has live attitudes'));
   expect(host.querySelector('[role="alert"] a')).toBeNull();
 });

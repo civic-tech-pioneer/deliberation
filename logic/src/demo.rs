@@ -47,21 +47,27 @@ pub(crate) fn run(space: &str) -> Result<String, String> {
     if progress[space][&question]["done"] == true {
         return Ok(question);
     }
-    proposer::declare("proposer")?;
-    proposer::declare_demo_judge()?;
-    if !has_recorded(space, &item, "deliberation.raise", "/proposer-claim/")? {
-        api::replay(space, "proposer-claim", &item, PROPOSAL)?;
-    }
-    if !has_recorded(
-        space,
-        &item,
-        "deliberation.impression",
-        "/demo-judge-claim/",
-    )? {
-        api::replay(space, "demo-judge-claim", &item, JUDGE)?;
-    }
-    let _ = proposer::recorded(space, &question, root)?;
+    let replayed = (|| -> Result<(), String> {
+        proposer::declare("proposer")?;
+        proposer::declare_demo_judge()?;
+        if !has_recorded(space, &item, "deliberation.raise", "/proposer-claim/")? {
+            api::replay(space, "proposer-claim", &item, PROPOSAL)?;
+        }
+        if !has_recorded(
+            space,
+            &item,
+            "deliberation.impression",
+            "/demo-judge-claim/",
+        )? {
+            api::replay(space, "demo-judge-claim", &item, JUDGE)?;
+        }
+        Ok(())
+    })();
+    // Opening persisted a C4 question. Give it governance on both success and
+    // refusal so a failed replay never makes api.list fail for the whole space.
     jobs::initialize(space, &question, &caller::identity())?;
+    replayed?;
+    let _ = proposer::recorded(space, &question, root)?;
     progress[space][&question]["done"] = json!(true);
     save(&progress)?;
     crate::mods::deliberation::changes::changed(space, &question);

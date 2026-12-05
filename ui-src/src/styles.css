@@ -42,6 +42,9 @@ section[aria-labelledby="access-title"] article { margin: 1rem 0; }
 .demo-field { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
 .demo-field input { width: 100%; min-width: 0; }
 .demo-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.demo-preview label, .demo-preview input { display: block; }
+.demo-preview label { margin: .75rem 0 .35rem; }
+.demo-preview input { width: min(100%, 36rem); margin-bottom: .75rem; }
 #cassette { width: 100%; min-width: 0; max-width: 100%; }
 @media (max-width: 600px) { .demo-controls { grid-template-columns: 1fr; } .demo-actions { flex-direction: column; align-items: stretch; } main { min-width: 0; } fieldset { grid-template-columns: auto minmax(0, 1fr); } }
 @media (prefers-reduced-transparency: reduce) { article { background: var(--kit-surface); backdrop-filter: none; } }

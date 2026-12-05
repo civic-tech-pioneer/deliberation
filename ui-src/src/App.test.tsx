@@ -8,15 +8,15 @@ afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '
 it('F-PAG-5 ac1 keeps the demo map in the URL for Back from Attitudes', async () => {
   window.watane = { call: vi.fn(async (name: string, args: { space?: string }) => {
     if (name === 'api.run-demo') return { ok: 'q-demo' };
-    if (name === 'api.list') return { ok: args.space === 'demo' ? [{ id: 'q-demo', subject: 's', title: 'Shade trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] };
+    if (name === 'api.list') return { ok: args.space === 'demo-preview' ? [{ id: 'q-demo', subject: 's', title: 'Shade trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
   render(() => <App />, host);
-  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Start demo') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
   const url = new URL(window.location.href);
-  expect([url.searchParams.get('space'), url.searchParams.get('question')]).toEqual(['demo', 'q-demo']);
+  expect([url.searchParams.get('space'), url.searchParams.get('question')]).toEqual(['demo-preview', 'q-demo']);
 });
 
 it('F-PAG-5 ac1 removes a stale question from the URL when refresh deselects it', async () => {
