@@ -92,10 +92,26 @@ try {
     if (result.lineOutline !== 'solid' || result.outlineOffset < 0 || result.frameGap < 4) throw new Error(`${width}px: selected line frame touches links (${result.frameGap}px)`);
     const badFrame = await measure('.map-transcript-selected{outline-offset:-2px}');
     if (badFrame.outlineOffset >= 0 && badFrame.frameGap >= 4) throw new Error(`${width}px: frame check missed the review mutation`);
-    const badBottom = await measure('.map-transcript{max-height:40px;overflow:hidden}');
+    const badBottom = await measure('.map-transcript{max-height:40px !important;overflow:hidden !important}');
     if (!badBottom.clipped) throw new Error(`${width}px: bottom check missed the review mutation`);
-    const reviewMutation = await measure('.map-transcript-selected{outline-offset:-2px} .map-transcript{max-height:40px;overflow:hidden}');
+    const reviewMutation = await measure('.map-transcript-selected{outline-offset:-2px} .map-transcript{max-height:40px !important;overflow:hidden !important}');
     if (reviewMutation.outlineOffset >= 0 || !reviewMutation.clipped) throw new Error(`${width}px: combined review mutation escaped`);
+    if (width === 1280) {
+      // #117(a): the Worklist stays visible while the transcript scrolls in the side panel.
+      const longTranscript = '<p>Meeting transcript line with enough content to scroll.</p>'.repeat(80);
+      await page.setContent(`<style>*{box-sizing:border-box}body{margin:0;padding:16px;font:16px Arial;--kit-border:#bbb;--kit-accent:#124;--kit-paper:#eee;--kit-surface:white}${css}</style><section class="live-map"><div class="map-board"><div class="map-side"><div class="map-worklist">Worklist</div><section class="map-transcript">${longTranscript}</section></div></div></section>`);
+      const sticky = await page.evaluate(() => {
+        const side = document.querySelector('.map-side');
+        const list = document.querySelector('.map-worklist');
+        const transcript = document.querySelector('.map-transcript');
+        transcript.scrollTop = 500;
+        return { scrolled: transcript.scrollTop, top: list.getBoundingClientRect().top - side.getBoundingClientRect().top, bottom: transcript.getBoundingClientRect().bottom };
+      });
+      if (sticky.scrolled < 400 || sticky.top < -1 || sticky.top > 17 || sticky.bottom > 800) throw new Error(`1280px: Worklist or transcript out of view ${JSON.stringify(sticky)}`);
+      await page.addStyleTag({ content: '.map-side > .map-transcript{max-height:none !important;overflow:visible !important}' });
+      const mutantBottom = await page.evaluate(() => document.querySelector('.map-transcript').getBoundingClientRect().bottom);
+      if (mutantBottom <= 800) throw new Error('1280px: transcript containment check missed the no-height mutation');
+    }
     await page.close();
     console.log(`${width}px real-page layout and mutation checks passed`, r.widths.map(Math.round), `clamp ${r.clampHeight}px`);
   }

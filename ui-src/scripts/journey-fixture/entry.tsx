@@ -1,6 +1,6 @@
 /** Browser journey fixture using the real Map and C4 calls (design/TECHNICAL.md section 6). */
 import { render } from 'solid-js/web';
-import Map from '../../src/Map';
+import App from '../../src/App';
 import '../../src/styles.css';
 
 const root = { id: 'root', text: 'Plant shade trees?', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
@@ -17,7 +17,8 @@ const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? '
   call: async (name: string, args: unknown) => {
     calls.push({ name, args });
     const node = (args as { node?: string }).node;
-    if (name === 'api.map') return { ok: { question: 'q', nodes: [root, ...(record ? [imported] : [])] } };
+    if (name === 'api.list') return { ok: [{ id: 'q', subject: 's', title: 'Plant shade trees?', roots: ['root'], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }] };
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [{ ...root, credence: confirmed ? 700 : 500 }] } };
     if (name === 'api.answer') return { ok: [{ root: 'root', 'per-mille': confirmed ? 700 : 500, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
     if (name === 'api.worklist') return { ok: confirmed ? [] : [{ kind: 'confirm', node: 'root', priority: 1, detail: 'Confirm draft' }] };
     if (name === 'api.inspect') return { ok: { id: node, base: 500, credence: node === 'root' && confirmed ? 700 : 500, settled: true, semantics: 'dfquad-1', entries: node === 'root' ? [entry(confirmed ? 'stated' : 'draft')] : [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:journey:caller:page;operation:transcript:t1;turn:1;speaker:Alice' }], arguments: [] } };
@@ -27,4 +28,4 @@ const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? '
     return { ok: [] };
   },
 };
-render(() => <main><Map space="journey" question="q" /></main>, document.getElementById('root')!);
+render(() => <App />, document.getElementById('root')!);

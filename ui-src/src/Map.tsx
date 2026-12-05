@@ -123,6 +123,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [nodes, setNodes] = createStore<Node[]>([]);
   const [roots, setRoots] = createSignal<Root[]>([]);
   const [research, setResearch] = createSignal<ResearchNode[]>([]);
+  const [researchFailed, setResearchFailed] = createSignal(false);
   const [cruxes, setCruxes] = createSignal<Crux[]>([]);
   const [failures, setFailures] = createSignal<WorkItem[]>([]);
   const [workItems, setWorkItems] = createSignal<WorkItem[]>([]);
@@ -179,6 +180,7 @@ export default function Map(props: { space: string; question: string; state?: st
   };
   const refresh = async () => {
     const current = ++request;
+    setResearchFailed(false);
     try {
       const args = { space: props.space, question: props.question, lens: lensArg() };
       const [map, answer, crux, worklist, researchRows] = await Promise.all([
@@ -186,7 +188,7 @@ export default function Map(props: { space: string; question: string; state?: st
         api<Root[]>('answer', { ...args, semantics: null }),
         api<Crux[]>('cruxes', args),
         api<WorkItem[]>('worklist', args),
-        api<ResearchNode[]>('research', args).catch(() => [] as ResearchNode[]),
+        api<ResearchNode[]>('research', args).catch(() => null),
       ]);
       if (current !== request) return;
       const previous = new globalThis.Map(nodes.map(node => [node.id, node.credence]));
@@ -197,9 +199,11 @@ export default function Map(props: { space: string; question: string; state?: st
       const fresh = known ? map.nodes.filter(node => !previous.has(node.id)).map(node => [node.id, true] as [string, true]) : [];
       setPrior(known ? { ...Object.fromEntries(previous), ...Object.fromEntries(roots().map(root => [`answer:${root.root}`, root['per-mille']])) } : {});
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux); setResearch(Array.isArray(researchRows) ? researchRows : []);
+      setResearchFailed(researchRows === null);
       if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
+      if (drafted() && !worklist.some(item => item.kind === 'confirm' && item.node === stanceNode())) setDrafted(false);
       mark(setMovers, moved); mark(setArrived, fresh);
       // S331: sway on every node and the exploration plan; a backend without them leaves the map as it was.
       const [swayRows, plan] = await Promise.all([
@@ -344,9 +348,11 @@ export default function Map(props: { space: string; question: string; state?: st
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={research().find(row => row.node === root().root)}>{row => <p class="map-consensus">Consensus {row().consensus === null ? 'unavailable' : percent(row().consensus!)} · Spread {row()['spread-low'] === null || row()['spread-high'] === null ? 'unavailable' : `${percent(row()['spread-low']!)}–${percent(row()['spread-high']!)}`}</p>}</Show><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
     <details class="map-research" aria-label="Research view" onToggle={event => { if (event.currentTarget.open) { event.currentTarget.scrollIntoView?.({ block: 'start' }); event.currentTarget.querySelector('summary')?.focus(); } }}><summary tabindex="0">Research view · compare semantics</summary>
       <p>These are readings under the current lens. Consensus combines WLO, JNB and WOE. Spread spans all five methods.</p>
-      <For each={research().filter(row => roots().some(root => root.root === row.node) || detail()?.id === row.node)}>{row => <article>
-        <h4>{present(row.node)}{detail()?.id === row.node ? ' (selected node)' : ''}</h4><p>Consensus: {row.consensus === null ? 'Unavailable' : percent(row.consensus)} · Spread: {row['spread-low'] === null || row['spread-high'] === null ? 'Unavailable' : `${percent(row['spread-low'])}–${percent(row['spread-high'])}`}</p>
-        <div class="map-research-table"><table><thead><tr><th scope="col">Semantics</th><th scope="col">Credence</th></tr></thead><tbody><For each={row.readings}>{reading => <tr><th scope="row">{reading.semantics}</th><td>{reading['per-mille'] === null ? 'Unavailable' : percent(reading['per-mille'])}</td></tr>}</For></tbody></table></div>
+      <Show when={researchFailed()}><p role="status">Consensus unavailable: the research reading could not load.</p></Show>
+      <Show when={research().some(row => row.readings.some(reading => reading.semantics !== 'dfquad-1' && reading['per-mille'] === null))}><p>On a map with a cycle, only DF-QuAD is defined.</p></Show>
+      <For each={research().filter(row => roots().some(root => root.root === row.node) || detail()?.id === row.node).sort((a, b) => Number(b.node === detail()?.id) - Number(a.node === detail()?.id))}>{row => <article>
+        <h4>{detail()?.id === row.node ? 'Selected node: ' : 'Answer root: '}{present(row.node)}</h4>
+        <div class="map-research-table"><table><thead><tr><th scope="col">Semantics</th><th scope="col">Credence</th></tr></thead><tbody><For each={row.readings}>{reading => <tr><th scope="row">{{ 'dfquad-1': 'DF-QuAD', wlo: 'WLO', jnb: 'JNB', woe: 'WOE', glo: 'GLO' }[reading.semantics] ?? reading.semantics}</th><td>{reading['per-mille'] === null ? 'Unavailable' : percent(reading['per-mille'])}</td></tr>}</For></tbody></table></div>
       </article>}</For>
     </details>
     <div class="map-board"><div class="map-side"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
