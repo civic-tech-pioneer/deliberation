@@ -3,6 +3,34 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import Demo from './Demo';
 
+it('F-PAG-6 ac1 opens a typed live question with proposer roles and Jev', async () => {
+  const calls: { name: string; args: any }[] = [];
+  window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); return { ok: name === 'api.open' ? 'q-live' : undefined }; }), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const onOpen = vi.fn();
+  render(() => <Demo space="own" onOpen={onOpen} />, host);
+  (host.querySelector('#demo-question') as HTMLInputElement).value = 'Should we plant trees?';
+  (host.querySelector('#demo-question') as HTMLInputElement).dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith('demo', 'q-live'));
+  expect(calls.slice(0, 2)).toEqual([
+    { name: 'api.open', args: { space: 'demo', subject: null, question: 'Should we plant trees?', positions: [] } },
+    { name: 'api.govern', args: { space: 'demo', question: 'q-live', budget: { claims: 4, rounds: 1 }, roles: ['proposer', 'proposer-2'], judges: ['jev'], muted: [] } },
+  ]);
+  expect(host.textContent).toContain('Offline preview');
+});
+
+it('F-PAG-6 ac2 shows the Attitudes action when a live proposer role is disabled', async () => {
+  window.watane = { call: vi.fn(async name => name === 'api.open' ? { ok: 'q-live' } : { err: 'role_disabled' }), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const field = host.querySelector('#demo-question') as HTMLInputElement;
+  field.value = 'Should we plant trees?'; field.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Enable both proposer roles'));
+  expect(host.querySelector('[role="status"] a')?.getAttribute('href')).toContain('space=demo');
+});
+
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
 it('ac1_one_click_replays_through_deliberation_and_opens_live_map', async () => {
@@ -31,7 +59,7 @@ it('regress_S309_first_use_not_granted_has_attitudes_action', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
-  (host.querySelector('button') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation for the demo space'));
   expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo');
 });
@@ -40,7 +68,7 @@ it('regress_S309_live_attitudes_are_not_fixed_by_attitudes_link', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'live_attitudes_present' })), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Demo space="own" onOpen={vi.fn()} />, host);
-  (host.querySelector('button') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start demo') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('already has live attitudes'));
   expect(host.querySelector('[role="alert"] a')).toBeNull();
 });
