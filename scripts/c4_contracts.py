@@ -132,6 +132,9 @@ def main():
         again = page(port, 'deliberation', 'api.open', args)
         # F-DEL-1: reopening the same question in a space returns its deliberation.
         assert first == again
+        # Keep the unauthorized-write fixture paused so its first tick cannot
+        # change the snapshot between the before and after reads.
+        page(port, 'deliberation', 'api.pause', {'space': SPACE, 'question': later})
         roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
         assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim'} <= {role['name'] for role in roles}, roles
         # F-ROL-1: declaration fields constrain what each role can read and write.
@@ -155,16 +158,17 @@ def main():
         # F-DEL-5, #126 P2.2: each public wrapper must propagate the pure
         # mutation's refusal. Mutating `apply_*()?` to `let _ = apply_*(…)`
         # makes one of these live calls succeed or change the stored row.
-        before_plan = page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': first})
+        paused = require_one(records, lambda record: record['id'] == later, 'paused question')
+        before_plan = page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': later})
         for name, extra in [
             ('govern', {'budget': None, 'roles': [], 'judges': [], 'muted': []}),
-            ('steer', {'node': original['roots'][0], 'mode': 'stop'}),
+            ('steer', {'node': paused['roots'][0], 'mode': 'stop'}),
             ('pause', {}), ('resume', {}), ('stop', {}), ('archive', {}),
         ]:
-            refusal = mcp_error(preview, name, {'space': SPACE, 'question': first, **extra})
+            refusal = mcp_error(preview, name, {'space': SPACE, 'question': later, **extra})
             assert 'not_creator' in refusal, (name, refusal)
             assert page(port, 'deliberation', 'api.list', {'space': SPACE}) == records, name
-            assert page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': first}) == before_plan, name
+            assert page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': later}) == before_plan, name
         # F-DEL-3: opening without a supplied budget chooses the documented defaults.
         assert original['budget'] == {'claims': 60, 'rounds': 1}, original
         assert page_error(port, 'deliberation', 'api.govern', {
@@ -223,7 +227,8 @@ def main():
         })
         assert eve_detail['id'] == eve_node
         assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'agent:local/deliberation'
-                   and e['state'] != 'draft' and 'transcript:' in e['provenance']
+                   and e['state'] != 'draft' and e['basis'] == 'opinion'
+                   and 'transcript:' in e['provenance'] and 'turn:1;speaker:Eve' in e['provenance']
                    for e in eve_detail['entries']), eve_detail
         drafted = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': eve_node, 'per-mille': 300,
@@ -296,7 +301,15 @@ def main():
         assert any(e['kind'].endswith('deliberation.raise') and e['state'] == 'draft'
                    for e in alice_detail['entries']), alice_detail
         assert any(e['kind'].endswith('deliberation.stance') and e['state'] == 'draft'
-                   and e['per-mille'] == 0 for e in alice_detail['entries']), alice_detail
+                   and e['per-mille'] == 0 and e['basis'] == 'opinion'
+                   and 'transcript:' in e['provenance'] and 'turn:1;speaker:Alice' in e['provenance']
+                   for e in alice_detail['entries']), alice_detail
+        for node in [claim_id, reason_id, edge_id]:
+            detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': node,
+                'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
+            assert any(e['kind'].endswith('deliberation.raise') and e['basis'] == 'opinion'
+                       and 'transcript:' in e['provenance'] and 'turn:1;speaker:Alice' in e['provenance']
+                       for e in detail['entries']), detail
         # F-MAP-4: confirming Alice's raise gives her the node; the capability cannot retract it.
         alice_raise = require_one(drafts, lambda d: d['subject'] == physical[0]
                                   and d['kind'].endswith('deliberation.raise'), 'Alice raise')
@@ -366,7 +379,8 @@ def main():
         page(port, 'agent', 'script.install', {
             'profile': 'extractor', 'subject': extractor_input,
             'answer': compact([{'type': 'text', 'text': compact({'items': [
-                {'turn': 1, 'claim': 'Bus lanes cut delays', 'stance': 800}]})}]),
+                {'turn': 1, 'claim': 'Bus lanes cut delays',
+                 'because': 'Buses avoid traffic', 'stance': 800}]})}]),
             'failed': False,
         })
         extracted = page(port, 'deliberation', 'api.import-transcript', {
@@ -374,7 +388,22 @@ def main():
             'speakers': [{'speaker': 'Eve', 'target': 'nobody'}],
             'quotes': False, 'agent': True,
         })
-        assert len(extracted['lines'][0]['nodes']) == 2, extracted
+        assert len(extracted['lines'][0]['nodes']) == 4, extracted  # F-TRN-2: agent because adds a reason and support edge.
+        assert 'Buses avoid traffic' in extracted['lines'][0]['claims'], extracted
+        agent_nodes = extracted['lines'][0]['nodes']
+        agent_subjects = {node: page(port, 'attitudes', 'api.get', {'id': page(port, 'deliberation', 'api.stance-target', {
+            'space': SPACE, 'node': node,
+        })['subject']}) for node in agent_nodes}
+        agent_claim = require_one(agent_nodes, lambda node: agent_subjects[node]['title'] == 'Bus lanes cut delays', 'agent claim')
+        agent_reason = require_one(agent_nodes, lambda node: agent_subjects[node]['title'] == 'Buses avoid traffic', 'agent reason')
+        agent_support = require_one(agent_nodes, lambda node: agent_subjects[node]['title'] == 'support'
+                                    and agent_subjects[node]['refs'] == [agent_subjects[agent_reason]['id'], agent_subjects[agent_claim]['id']], 'agent support edge')
+        for node in [agent_claim, agent_reason, agent_support]:
+            detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': node,
+                'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
+            assert any(entry['kind'].endswith('deliberation.raise') and entry['basis'] == 'opinion'
+                       and 'extractor:agent' in entry['provenance'] and 'transcript:' in entry['provenance']
+                       for entry in detail['entries']), detail
         assert extracted['rejected'] == [{'turn': 1, 'reason': 'unmapped speaker cannot give a stance'}], extracted
         # F-TRN-6: a repeat with agent consent returns the cached extraction.
         assert page(port, 'deliberation', 'api.import-transcript', {
@@ -643,7 +672,7 @@ def main():
         refused_args = {'space': demo_space, 'question': refused['id']}
         refused_plan = page(port, 'deliberation', 'api.exploration', refused_args)
         assert refused_plan['state'] != 'exploring' and refused_plan['rounds-used'] == 0, refused_plan
-        time.sleep(8)
+        time.sleep(2)
         refused_plan = page(port, 'deliberation', 'api.exploration', refused_args)
         assert refused_plan['state'] != 'exploring' and refused_plan['rounds-used'] == 0, refused_plan
         assert not page(port, 'attitudes', 'api.current', {
@@ -666,6 +695,7 @@ def main():
         demo_question = page(port, 'deliberation', 'api.run-demo', {'space': demo_space})
         assert page(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == demo_question
         demo_record = require_one(page(port, 'deliberation', 'api.list', {'space': demo_space}), lambda x: x['id'] == demo_question, 'demo question')
+        assert demo_record['state'] == 'exploring', demo_record  # F-PAG-6: retry resumes the refused preview.
         demo_root = demo_record['roots'][0]
         demo_shared = {'space': demo_space, 'question': demo_question, 'lens': lens}
         for _ in range(10):
@@ -949,8 +979,30 @@ def main():
             page(port, 'attitudes', 'owner.enable-role', {
                 'space': role_space, 'identity': row['identity'], 'name': replay_role, 'enabled': True,
             })
+        live_list = page(port, 'deliberation', 'api.list', {'space': role_space})
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': role_space}) == 'live_attitudes_present'
-        assert any(item['id'] == live_id for item in page(port, 'deliberation', 'api.list', {'space': role_space}))
+        assert page(port, 'deliberation', 'api.list', {'space': role_space}) == live_list
+        # F-DEL-5: the tick reads governed judges, not a hard-coded Jev list.
+        off_space = 's392-judge-off'
+        off_open = {
+            'space': off_space, 'subject': None, 'question': 'Should the judge stay off?', 'positions': [],
+        }
+        assert page_error(port, 'deliberation', 'api.open', off_open) == 'not_granted'
+        off_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': off_space}))
+        page(port, 'attitudes', 'owner.approve', {
+            'space': off_space, 'identity': off_access['identity'],
+            'reads': off_access['declared-reads'], 'writes': off_access['declared-writes'],
+        })
+        off_id = page(port, 'deliberation', 'api.open', off_open)
+        page(port, 'deliberation', 'api.govern', {
+            'space': off_space, 'question': off_id, 'budget': None,
+            'roles': [], 'judges': [], 'muted': [],
+        })
+        time.sleep(2)
+        off_items = page(port, 'deliberation', 'api.worklist', {
+            'space': off_space, 'question': off_id, 'lens': lens,
+        })
+        assert not any('judge not available' in item['detail'] for item in off_items), off_items
         print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:

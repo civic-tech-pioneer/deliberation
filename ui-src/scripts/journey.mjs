@@ -39,11 +39,10 @@ try {
   const href = await link.getAttribute('href');
   if (!href?.startsWith(`http://attitudes.localhost:${server.address().port}/?space=journey`) || !href.endsWith('#drafts')) throw new Error(`bad confirmation handoff ${href}`);
   await page.route('http://attitudes.localhost:**/*', route => route.fulfill({ contentType: 'text/html', body: '<button id="confirm" onclick="history.back()">Confirm draft</button>' }));
+  await page.evaluate(() => localStorage.setItem('journey-confirmed', 'yes'));
   await link.click();
   await page.locator('#confirm').click();
   await page.waitForURL(/deliberation\.localhost/);
-  await page.evaluate(() => localStorage.setItem('journey-confirmed', 'yes'));
-  await page.reload();
   await page.locator('#transcript-text').waitFor();
   await page.getByRole('region', { name: 'Claims' }).waitFor();
   if (!page.url().includes('question=q')) throw new Error('Back did not restore the map');

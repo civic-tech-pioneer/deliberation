@@ -60,7 +60,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
         : message.includes('live_attitudes_present')
           ? 'This space already has live attitudes, so recorded replay cannot start here. Enter a new empty preview space and try again.'
         : message.includes('role_disabled') || message.includes('role_missing')
-          ? 'Enable the demo roles for this space in Attitudes, then try again.'
+          ? 'Enable proposer-claim and demo-judge-claim for this space in Attitudes, then try again.'
           : `The demo could not start: ${readableError(message)}`);
     } finally { setBusy(false); }
   };
