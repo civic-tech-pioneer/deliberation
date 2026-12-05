@@ -85,6 +85,17 @@ def page_error(port, host, name, args):
     return result['err']
 
 
+def mcp_error(preview, name, args):
+    """Call C4 as the preview agent, not the page creator (#126 P2.2)."""
+    mcp = preview['result']['mcp']
+    request = urllib.request.Request(mcp['url'], json.dumps({
+        'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+        'params': {'name': 'deliberation_api_' + name, 'arguments': args},
+    }).encode(), headers={'Authorization': 'Bearer ' + mcp['token'], 'Content-Type': 'application/json'})
+    response = json.load(urllib.request.urlopen(request))
+    return response['result']['content'][0]['text']
+
+
 def main():
     started = False
     try:
@@ -141,6 +152,19 @@ def main():
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 2 and any(record['id'] == first for record in records)
         original = require_one(records, lambda record: record['id'] == first, 'original question')
+        # F-DEL-5, #126 P2.2: each public wrapper must propagate the pure
+        # mutation's refusal. Mutating `apply_*()?` to `let _ = apply_*(…)`
+        # makes one of these live calls succeed or change the stored row.
+        before_plan = page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': first})
+        for name, extra in [
+            ('govern', {'budget': None, 'roles': [], 'judges': [], 'muted': []}),
+            ('steer', {'node': original['roots'][0], 'mode': 'stop'}),
+            ('pause', {}), ('resume', {}), ('stop', {}), ('archive', {}),
+        ]:
+            refusal = mcp_error(preview, name, {'space': SPACE, 'question': first, **extra})
+            assert 'not_creator' in refusal, (name, refusal)
+            assert page(port, 'deliberation', 'api.list', {'space': SPACE}) == records, name
+            assert page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': first}) == before_plan, name
         # F-DEL-3: opening without a supplied budget chooses the documented defaults.
         assert original['budget'] == {'claims': 60, 'rounds': 1}, original
         assert page_error(port, 'deliberation', 'api.govern', {
