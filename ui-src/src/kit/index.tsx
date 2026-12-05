@@ -50,7 +50,7 @@ export function LensSwitch(props: Lens & { onChange: (lens: Lens) => void }) {
     <label>Basis <select aria-label="Basis" value={props.basis} onChange={event => props.onChange({ voices: props.voices, basis: event.currentTarget.value as Lens['basis'] })}><option value="both">Opinions and assessments</option><option value="opinion">Opinions</option><option value="assessment">Assessments</option></select></label>
   </fieldset>;
 }
-export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) => void | Promise<void> }) {
+export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) => void | Promise<void>; emptyMessage?: string }) {
   const [now, setNow] = createSignal(Date.now());
   const [pending, setPending] = createSignal<string | undefined>();
   const [taken, setTaken] = createSignal<string | undefined>();
@@ -70,7 +70,7 @@ export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) =>
     catch (error) { setFailure({ id, message: error instanceof Error ? error.message : String(error) }); }
     finally { setPending(undefined); }
   };
-  return <aside class="kit-worklist" aria-label="Worklist"><h2>Worklist</h2><ul><For each={props.items}>{item => <li><strong>{item.subject}</strong> · {item.need}<p>{item.reason}</p><small>Priority {item.priority}</small> <button disabled={!!pending() || !!(item.claim && item.claim.expires > now())} onClick={() => void take(item)}>{item.claim && item.claim.expires > now() ? 'Taken' : pending() === key(item) ? 'Taking…' : 'Take item'}</button><Show when={taken() === key(item) && (!item.claim || item.claim.expires > now())}><span role="status">Taken</span></Show><Show when={failure()?.id === key(item)}><p role="alert">{failure()?.message}</p></Show></li>}</For></ul></aside>;
+  return <aside class="kit-worklist" aria-label="Worklist"><h2>Worklist</h2><Show when={props.items.length === 0 && props.emptyMessage}><p>{props.emptyMessage}</p></Show><ul><For each={props.items}>{item => <li><strong>{item.subject}</strong> · {item.need}<p>{item.reason}</p><small>Priority {item.priority}</small> <button disabled={!!pending() || !!(item.claim && item.claim.expires > now())} onClick={() => void take(item)}>{item.claim && item.claim.expires > now() ? 'Taken' : pending() === key(item) ? 'Taking…' : 'Take item'}</button><Show when={taken() === key(item) && (!item.claim || item.claim.expires > now())}><span role="status">Taken</span></Show><Show when={failure()?.id === key(item)}><p role="alert">{failure()?.message}</p></Show></li>}</For></ul></aside>;
 }
 export function Provenance(props: { capability: string; source: string; voice?: string }) {
   return <details class="kit-provenance"><summary>Provenance</summary><p><Show when={props.voice}>{voice => <VoiceMark voice={voice()} />}</Show> <span>{props.capability}: {props.source}</span></p></details>;
