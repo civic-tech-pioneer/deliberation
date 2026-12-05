@@ -5,6 +5,14 @@ use crate::credence::Argument;
 
 pub const LAYERS: [&str; 4] = ["wlo", "jnb", "woe", "glo"];
 
+#[derive(Clone, Copy)]
+enum Layer {
+    Wlo,
+    Jnb,
+    Woe,
+    Glo,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
     pub values: BTreeMap<&'static str, f64>,
@@ -24,22 +32,20 @@ fn logistic(x: f64) -> f64 {
 fn logit(x: f64) -> f64 {
     (x / (1.0 - x)).ln()
 }
-fn energy(layer: &str, strength: f64, source: f64) -> f64 {
+fn energy(layer: Layer, strength: f64, source: f64) -> f64 {
     let product = (strength * source).clamp(0.0, 1.0);
     match layer {
-        "wlo" => product.powf(1.3),
-        "jnb" => {
+        Layer::Wlo => product.powf(1.3),
+        Layer::Jnb => {
             let s = strength.clamp(0.0, 0.8);
             let lr = ((1.0 + s) / (1.0 - s)).powf(0.7);
             (source * lr + (1.0 - source)).ln()
         }
-        "woe" => -(1.0 - product.min(0.7)).ln(),
-        "glo" => {
-            let c = source.clamp(0.001, 0.999);
-            let u = (2.0 * logistic(5.0 * logit(c)) - 1.0).max(0.0);
+        Layer::Woe => -(1.0 - product.min(0.7)).ln(),
+        Layer::Glo => {
+            let u = (2.0 * logistic(5.0 * logit(source)) - 1.0).max(0.0);
             2.0 * (strength * u).min(0.999).atanh()
         }
-        _ => unreachable!("catalog layer"),
     }
 }
 
@@ -99,24 +105,29 @@ pub fn solve(
         }
     }
     let mut by_layer: BTreeMap<&str, BTreeMap<&str, f64>> = BTreeMap::new();
-    for layer in LAYERS {
+    for (layer, kind) in [
+        ("wlo", Layer::Wlo),
+        ("jnb", Layer::Jnb),
+        ("woe", Layer::Woe),
+        ("glo", Layer::Glo),
+    ] {
         let mut values = BTreeMap::new();
         for id in &ordered {
             let mut supports = 0.0;
             let mut attacks = 0.0;
             for edge in &incoming[id] {
-                let e = energy(
-                    layer,
-                    values[edge.id.as_str()],
-                    values[edge.source.as_str()],
-                );
+                let e = energy(kind, values[edge.id.as_str()], values[edge.source.as_str()]);
                 if edge.supports {
                     supports += e * e;
                 } else {
                     attacks += e * e;
                 }
             }
-            let b = bases[*id].clamp(0.01, 0.99);
+            let b = if bases[*id].is_nan() {
+                0.5
+            } else {
+                bases[*id].clamp(0.01, 0.99)
+            };
             let gain = if layer == "wlo" {
                 2.4
             } else if layer == "woe" {
@@ -272,6 +283,24 @@ mod tests {
             assert!((all["hi"].values[layer] - 0.99).abs() < 1e-12, "{layer}");
             assert!((all["lo"].values[layer] - 0.01).abs() < 1e-12, "{layer}");
         }
+    }
+
+    #[test]
+    fn s380_4_ac4_f_crd_7_non_finite_base_uses_neutral_and_glo_handles_extreme_source() {
+        let bases = BTreeMap::from([
+            ("n".into(), f64::NAN),
+            ("one".into(), 1.0),
+            ("zero".into(), 0.0),
+        ]);
+        let edge = Argument {
+            id: "one".into(),
+            source: "zero".into(),
+            target: "n".into(),
+            supports: true,
+        };
+        let readings = solve(&bases, &[edge], &BTreeMap::new()).expect("acyclic");
+        assert!(readings["n"].values.values().all(|value| value.is_finite())); // F-CRD-7
+        assert!((readings["n"].values["glo"] - 0.5).abs() < 1e-12); // zero source gives no force
     }
 
     #[test]
