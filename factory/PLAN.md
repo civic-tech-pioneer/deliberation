@@ -6,17 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S380 deliberation upkeep: #126, #117, #114, #109 (upkeep lane)
-Sketched 2026-12-05 04:36 UTC by Deputy Paper. Builder Codex (rule 3: S378 Codex, S379 Claude), reviewer Claude. Upkeep: no spec-check.
-Outcomes are each issue's check, core first:
-1. #126 (core): going back from Attitudes keeps the map on the real page (P1.3); the pending note leaves once the draft is confirmed elsewhere (P1.6); the F-PAG-5 journey's assertions fail under the hand mutations the S376 r1 review lists (P1.2); S376 r2 P2.1 (Jev off in `tick`) and P2.2 (the wrappers' `?`) pinned, each shown red under its mutation.
-2. #117 P1.1, P1.2 and #114 P1.1 to P1.6: each item's test or fix as the issue states; new tests shown red under a mutation.
-3. #109: P2.8 (duplicated `*_with_source`) only; P2.7 (transcript panel feel) needs a design call and stays open (say so on the issue).
-4. #94: if main's tests name F-DEL-4 (in-flight stop) and F-DEL-5 (judge governance) and they hold, close it with the S376 merge commit 1c7da1d; else list what is left on it.
-- Touches: deliberation only: `logic/src/` (read.rs, writes.rs, identity.rs, catalog.rs, runner.rs), `ui-src/` (Map, journey tests), `ui/` (rebuilt), `design/TECHNICAL.md` section 5. Interfaces: none change.
-- PR body: `Fixes #126`, `#117`, `#114`; #109 stays open with P2.7.
-- `deputy compares` the map after Back from Attitudes and the stance panel at 375 and 1280 against main.
-
 ## Done
 
 ## Deputy decisions
