@@ -125,6 +125,35 @@ it('ac4_commas_stay_inside_positions', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open', expect.objectContaining({ positions: ['No, keep it closed', 'Yes'] })));
 });
 
+it('F-DEL-6 F-PAG-2 ac1 opens readings through C4', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'What does access mean?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const readings = host.querySelector('#readings') as HTMLTextAreaElement;
+  readings.value = 'Access to a building\nAccess to services'; readings.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-readings', expect.objectContaining({ readings: ['Access to a building', 'Access to services'] })));
+});
+
+it('F-DEL-6 ac2 refuses positions alongside readings before C4', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  for (const [selector, value] of [['#question', 'Meaning?'], ['#positions', 'Yes'], ['#readings', 'One\nTwo']]) {
+    const field = host.querySelector(selector) as HTMLInputElement;
+    field.value = value; field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('positions or readings');
+  expect(call.mock.calls.some(args => args[0] === 'api.open-readings')).toBe(false);
+});
+
 it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: name === 'api.list' ? [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: null });
   window.watane = { call, on: vi.fn() } as never;
