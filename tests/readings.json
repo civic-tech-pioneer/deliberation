@@ -1,0 +1,6 @@
+{
+  "steps": [
+    { "call": "api.open-readings", "args": { "space": "readings", "subject": null, "question": "Meaning?", "readings": ["One", "Two", "Three", "Four"] }, "returns": { "err": "too_many_readings" } },
+    { "call": "api.open-readings", "args": { "space": "readings", "subject": null, "question": "Meaning?", "readings": ["One"] }, "returns": { "err": "too_few_readings" } }
+  ]
+}

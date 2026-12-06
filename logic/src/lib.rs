@@ -58,6 +58,27 @@ impl Guest for Mod {
         }
         Ok(opened.question_id)
     }
+    fn open_readings(
+        space: String,
+        subject: Option<String>,
+        question: Option<String>,
+        readings: Vec<String>,
+    ) -> Result<String, String> {
+        let opened =
+            open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings)?;
+        if opened.created {
+            proposer::declare("proposer")?;
+            proposer::declare_demo_judge()?;
+            proposer::declare_rounds()?;
+            jobs::initialize(
+                &space,
+                &opened.question_id,
+                &watane::host::caller::identity(),
+            )?;
+            changes::changed(&space, &opened.question_id);
+        }
+        Ok(opened.question_id)
+    }
     fn govern(
         space: String,
         question: String,
