@@ -6,9 +6,20 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S414 deliberation: open a question with readings (order of work step 4 follow-up; main line)
+Story: Alice is not sure what a question means, so she opens it with two or three readings instead of positions, and sees the answer for each reading.
+1. On the page, Alice opens a typed question with two or three readings; the map shows each reading as a root, and the answer shows a credence per reading (F-DEL-6, F-PAG-2).
+2. A calling mod opens a deliberation with readings through C4; the same reading text under another question is a different node, while an ordinary claim raised under both stays one (F-DEL-6, F-MAP-1, F-MAP-5).
+3. Opening with both positions and readings, or with more than three readings, is refused with a named error; opening with neither keeps the question as the one root, and opening with positions works as before (F-DEL-6, F-DEL-2, F-DEL-1).
+4. A reading root takes stances, arguments, cruxes, sway and the research view like a position root, so exploration runs on a readings deliberation unchanged (F-DEL-6).
+Touches: wit/deliberation.wit (C4, public), logic/, ui-src/ and ui/, tests/, design/TECHNICAL.md.
+Interface: C4 gains readings at open, additively (Deputy decisions, S414): `open` keeps its signature, so no caller breaks. `deliberation.setup` already carries framing `readings`.
+Constraints: TECHNICAL 5 uses a bare "readings" for semantics values (spec-check J6 drift on a1add55): the build renames those to "semantics readings" when it writes the readings design into TECHNICAL, and moves "Readings as roots" out of Not designed yet. No new semantics, no change to the catalog. Builder Codex (rule 3), reviewer Claude. spec-check a1add55: 0 critical, 0 high, 1 medium (that J6), 6 pairs.
+
 ## Done
 
 ## Deputy decisions
+- 2026-12-06 (Deputy Scissors, rung 1) S414 interface: readings enter C4 additively (a new call or option beside `open`, the build team picks), never by changing `open`'s signature, so the calling mods of watane-mods keep working. Clauses: F-DEL-6, TECHNICAL Not designed yet. undo: cheap until a caller uses it.
 - 2026-12-05 (Deputy Scissors) S392 r2: accepted AR-S392.1 (a role-refused preview can add a paused question in a space whose only live attitudes come from another capability; fix is attitudes C1 replay ordering), merged with 7 polish left to #135. undo: #135.
 - 2026-12-05 (Deputy Rock, rung 1) S386 scope: F-PAG-6 is the typed live demo as FUNCTIONAL says; the recorded run-demo is the offline preview (TECHNICAL "Demo seed", S309/S316 claims restated). Sketched on a Sonnet survey, no Codex spec-check confirm. undo: cheap (page and docs; no interface).
 - Readings (decided by the sync session 2026-12-04 ~17:45 CET, open to the human's veto): option (a). Add an F-DEL rule that a question can be opened with up to 3 readings (interpretations of the question), each a root like a position. The vision already names readings, so this is no vision change and not a question for the human. It goes into FUNCTIONAL through spec-change before the step 4 follow-up is sketched. Written 2026-12-07 by Deputy Paper as F-DEL-6 (F-DEL-2, F-MAP-1, F-MAP-5 and terms follow; TECHNICAL Not designed yet holds the interface); spec-check of that diff not yet run.
