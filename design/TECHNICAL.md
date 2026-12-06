@@ -515,3 +515,7 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
   and send "Bob said X" only to Bob until private channels? The human decides.
 - **Q4 Stances from words.** How sure before "I think X" is a drafted stance?
 - **Q5 Agents ahead.** How many unread agent nodes before exploration waits?
+
+## Not designed yet
+
+- Readings as roots (F-DEL-6): how `open` takes readings (C4 has `positions` only), how a reading is keyed beside a position, and how the page and `answer` show them. Needed by the order of work step 4 follow-up; the build team that builds it designs it.

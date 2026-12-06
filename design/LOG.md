@@ -1,5 +1,14 @@
 # Design change log
 
+## 2026-12-07: readings as roots (F-DEL-6)
+
+Decided by the sync session (2026-12-04 ~17:45 CET), recorded under Deputy decisions in factory/PLAN.md, open to the human's veto: "option (a). Add an F-DEL rule that a question can be opened with up to 3 readings (interpretations of the question), each a root like a position. The vision already names readings, so this is no vision change." Written by Deputy Paper.
+
+- F-DEL-6 (new, said): a deliberation can be opened with up to three readings instead of positions, each a root claim belonging to its question. "A deliberation has positions or readings, not both" is inferred from TECHNICAL's `setup` framing (`none`, `readings`, `positions`) and the calibration's "3 readings or 5 positions".
+- F-DEL-2, F-MAP-1, F-MAP-5 (changed, inferred from "a root like a position"): readings are scoped to their question as positions are.
+- Terms: `root` names readings; new term `reading`, kept apart from TECHNICAL 5's semantics readings.
+- TECHNICAL: Not designed yet gains the readings interface (C2); no design here.
+
 ## 2026-12-03: D-S309 confirmed stance clearing scope
 
 Deputy answer: "option A. Keep C1 unchanged."
