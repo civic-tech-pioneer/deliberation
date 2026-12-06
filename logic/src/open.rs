@@ -341,6 +341,31 @@ pub(crate) fn open(
     question: Option<&str>,
     positions: &[String],
 ) -> Result<Opened, String> {
+    open_with_roots(space, external_subject, question, positions, false)
+}
+
+pub(crate) fn open_readings(
+    space: &str,
+    external_subject: Option<&str>,
+    question: Option<&str>,
+    readings: &[String],
+) -> Result<Opened, String> {
+    if readings.len() < 2 {
+        return Err("too_few_readings".into());
+    }
+    if readings.len() > 3 {
+        return Err("too_many_readings".into());
+    }
+    open_with_roots(space, external_subject, question, readings, true)
+}
+
+fn open_with_roots(
+    space: &str,
+    external_subject: Option<&str>,
+    question: Option<&str>,
+    positions: &[String],
+    readings: bool,
+) -> Result<Opened, String> {
     if external_subject.is_some() == question.is_some() {
         return Err("provide_exactly_one_subject_or_question".into());
     }
@@ -365,6 +390,21 @@ pub(crate) fn open(
     let mut data = load()?;
     let key = identity::question_key(&subject_id);
     if let Some(existing) = data["questions"][space][&key].as_object() {
+        let existing_framing = existing["framing"].as_str().unwrap_or(
+            if existing["roots"]
+                .as_array()
+                .is_some_and(|roots| roots.len() > 1)
+            {
+                "positions"
+            } else {
+                "none"
+            },
+        );
+        if (readings && existing_framing != "readings")
+            || (!readings && existing_framing == "readings")
+        {
+            return Err("mixed_positions_and_readings".into());
+        }
         let question_id = existing["id"]
             .as_str()
             .ok_or("corrupt_identity_store")?
@@ -418,8 +458,14 @@ pub(crate) fn open(
         None,
         None,
     )?;
-    data["questions"][space][&key] =
-        json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids});
+    let framing = if readings {
+        "readings"
+    } else if positions.is_empty() {
+        "none"
+    } else {
+        "positions"
+    };
+    data["questions"][space][&key] = json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids, "framing": framing});
     save(&data)?;
     Ok(Opened {
         question_id,

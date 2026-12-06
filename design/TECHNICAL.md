@@ -17,7 +17,7 @@ They read only `deliberation.*` kinds (F-AGG-4).
 |---|---|---|---|
 | `deliberation.question` | SHA-256 of the question subject id | [question subject] | — |
 | `deliberation.claim` | SHA-256 of the canonical text | — | — |
-| position (`deliberation.claim`) | SHA-256 of the question key, separator and canonical text | — | — |
+| position or reading (`deliberation.claim`) | SHA-256 of the question key, separator and canonical text | — | — |
 | `deliberation.edge` | SHA-256 of `polarity ‖ source ‖ target` | [source, target] | `support` or `attack` |
 
 A typed question is first made a claim, the question subject. **Canonical
@@ -286,7 +286,7 @@ research: func(space: string, question: string, lens: lens) -> result<list<resea
 ```
 
 `research` returns one `research-node` per active node, by node id. Its
-`readings` come in the order `dfquad-1`, `wlo`, `jnb`, `woe`, `glo`; on a cyclic
+Semantics `readings` come in the order `dfquad-1`, `wlo`, `jnb`, `woe`, `glo`; on a cyclic
 map only `dfquad-1` has a value, and `consensus`, `spread-low` and
 `spread-high` are none. `answer` with a named layer (`wlo`, `jnb`, `woe`,
 `glo`) gives `judge-disagrees` false: the judge comparison belongs to the
@@ -516,6 +516,6 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 - **Q4 Stances from words.** How sure before "I think X" is a drafted stance?
 - **Q5 Agents ahead.** How many unread agent nodes before exploration waits?
 
-## Not designed yet
+## Readings as roots
 
-- Readings as roots (F-DEL-6): how `open` takes readings (C4 has `positions` only), how a reading is keyed beside a position, and how the page and `answer` show them. Needed by the order of work step 4 follow-up; the build team that builds it designs it.
+`api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts two or three readings; fewer or more return `too_few_readings` or `too_many_readings`. A repeated open with the other framing returns `mixed_positions_and_readings`. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page labels answer values using root titles from the map.

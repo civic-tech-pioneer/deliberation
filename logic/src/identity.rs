@@ -142,6 +142,18 @@ mod tests {
         assert_eq!(position_key("q1", "Yes"), position_key("q1", " yes. "));
         assert_eq!(claim_key("Yes"), claim_key(" yes. "));
     }
+
+    #[test]
+    fn f_del_6_f_map_1_f_map_5_reading_roots_are_question_scoped() {
+        // Reading roots use the same question-scoped identity as positions;
+        // an ordinary claim keeps its space-wide key.
+        assert_ne!(position_key("q1", "Perhaps"), position_key("q2", "Perhaps"));
+        assert_eq!(
+            position_key("q1", "Perhaps"),
+            position_key("q1", " perhaps. ")
+        );
+        assert_eq!(claim_key("Perhaps"), claim_key(" perhaps. "));
+    }
     #[test]
     fn f_map_2_ac1_edges_key_on_order_and_polarity() {
         // F-MAP-2: assertion below pins this behavior.

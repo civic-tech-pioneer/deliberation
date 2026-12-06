@@ -22,6 +22,7 @@ interface api {
   record node-detail { id: string, base: u16, credence: u16, settled: bool, semantics: string, entries: list<attitude-entry>, arguments: list<argument> }
   %list: func(space: string) -> result<list<deliberation-record>, string>;
   open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+  open-readings: func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
   govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
   pause: func(space: string, question: string) -> result<_, string>;
   resume: func(space: string, question: string) -> result<_, string>;
