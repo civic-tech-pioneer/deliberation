@@ -305,6 +305,20 @@ mod tests {
                 "{layer}"
             );
         }
+        for (layer, attacked_edge, attacked_root) in [
+            ("euler", 0.8745119304557233, 0.6262116889964773),
+            ("qe", 0.6851400730816077, 0.6155108545977883),
+            ("mlp", 0.8371569313224003, 0.6614417014261572),
+        ] {
+            assert!(
+                (cut["edge"].values[layer] - attacked_edge).abs() < 1e-12,
+                "{layer}"
+            );
+            assert!(
+                (cut["root"].values[layer] - attacked_root).abs() < 1e-12,
+                "{layer}"
+            );
+        }
         assert_eq!(plain["root"].values.len(), 7);
         for (layer, expected) in [("euler", 0.6300346011220188), ("qe", 0.6707060063224447)] {
             assert!(
@@ -313,6 +327,23 @@ mod tests {
             );
         }
         assert!((plain["root"].values["mlp"] - 0.6726070170677604).abs() < 1e-12);
+        let direct_attack = Argument {
+            id: "undercut".into(),
+            source: "source".into(),
+            target: "root".into(),
+            supports: false,
+        };
+        let opposed = solve(&bases, &[direct_attack], &BTreeMap::new()).unwrap();
+        for (layer, expected) in [
+            ("euler", 0.4166168667145773),
+            ("qe", 0.3806333739342265),
+            ("mlp", 0.36354745971843366),
+        ] {
+            assert!(
+                (opposed["root"].values[layer] - expected).abs() < 1e-12,
+                "{layer}"
+            );
+        }
     }
 
     #[test]
