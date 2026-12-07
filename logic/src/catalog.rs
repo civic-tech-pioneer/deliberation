@@ -228,6 +228,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn regress_s415_qe_support_term_weighs_one_minus_base() {
+        let bases = BTreeMap::from([
+            ("root".into(), 0.6),
+            ("source".into(), 0.8),
+            ("edge".into(), 0.9),
+        ]);
+        let support = Argument {
+            id: "edge".into(),
+            source: "source".into(),
+            target: "root".into(),
+            supports: true,
+        };
+        let all = solve(&bases, &[support], &BTreeMap::new()).expect("acyclic");
+        // qe = b - b·h(-E) + (1 - b)·h(E), E = 0.9·0.8, h(x) = x²/(1 + x²).
+        assert!((all["root"].values["qe"] - 0.7365648050579557).abs() < 1e-12);
+    }
+
+    #[test]
     fn f_crd_7_ac1_catalog_consensus_and_spread_include_dfquad() {
         let bases = BTreeMap::from([
             ("root".into(), 0.5),
