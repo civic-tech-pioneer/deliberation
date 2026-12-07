@@ -331,7 +331,7 @@ TECHNICAL 5's plural names and optional lists so subsequent steps add roles
 and judges compatibly. `roles` accepts `proposer`, `proposer-2` and
 `sorter` (S336; a repeat is `duplicate_role`), and `judges` the C8 Jev
 provider; other entries are refused with their cause.
-`answer` accepts absent semantics or `dfquad-1` for the default; `wlo`, `jnb`, `woe` and `glo` return named root semantics readings on acyclic maps. Other names are refused with `unsupported_semantics`; a cyclic map returns `semantics_unavailable` for a named catalog layer. `research` returns the five semantics readings, consensus and spread for every active node under the same lens, with absent catalog semantics readings on cycles.
+`answer` accepts absent semantics or `dfquad-1` for the default; `wlo`, `jnb`, `woe`, `glo`, `euler`, `qe` and `mlp` return named root semantics readings on acyclic maps. Other names are refused with `unsupported_semantics`; a cyclic map returns `semantics_unavailable` for a named catalog layer. `research` returns the eight semantics readings, consensus and spread for every active node under the same lens, with absent catalog semantics readings on cycles.
 **Known limit S300 MCP:** C4 refusals reach MCP as bare codes; next steps are the page's.
 
 A `lens` names `voices` (people, agents, both), `basis` (opinion, assessment,
