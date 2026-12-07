@@ -68,6 +68,13 @@ it('regress_S300_reachable_refusals_give_a_next_step', () => {
   }
 });
 
+it('S414 P1.7 reading and position refusals give clear next steps', () => {
+  for (const code of ['duplicate_positions', 'too_many_readings', 'too_few_readings', 'duplicate_readings', 'mixed_positions_and_readings']) {
+    expect(readableError(code), code).toMatch(/Use|Enter|Choose/);
+    expect(readableError(code), code).not.toContain('_');
+  }
+});
+
 it('regress_S343_transcript_refusals_are_readable', () => {
   expect(readableError('transcript_agent_consent_changed')).toContain('different agent choice');
   expect(readableError('transcript_quote_consent_changed')).toContain('Quote permission changed');

@@ -9,6 +9,11 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.startsWith('extractor_unavailable:')) return "The extractor's agent is not available. Import without agent extraction, or set it up and try again.";
   if (message.includes('provide_exactly_one_subject_or_question')) return 'Enter either a question or one approved subject ID.';
   if (message.includes('too_many_positions')) return 'Use at most five positions.';
+  if (message.includes('duplicate_positions')) return 'Use distinct positions; repeated wording counts as the same position.';
+  if (message.includes('too_many_readings')) return 'Use at most three readings.';
+  if (message.includes('too_few_readings')) return 'Enter at least one reading.';
+  if (message.includes('duplicate_readings')) return 'Use distinct readings; repeated wording counts as the same reading.';
+  if (message.includes('mixed_positions_and_readings')) return 'Choose positions or readings for this question, not both.';
   if (message.includes('node_wrong_space_or_kind')) return 'Select a node from this space and try again.';
   if (message.includes('node_not_in_map')) return 'Select a node from the current map and try again.';
   if (message.includes('empty_claim')) return 'Enter a claim before trying again.';

@@ -350,7 +350,7 @@ pub(crate) fn open_readings(
     question: Option<&str>,
     readings: &[String],
 ) -> Result<Opened, String> {
-    if readings.len() < 2 {
+    if readings.is_empty() {
         return Err("too_few_readings".into());
     }
     if readings.len() > 3 {
@@ -371,6 +371,25 @@ fn open_with_roots(
     }
     if positions.len() > 5 {
         return Err("too_many_positions".into());
+    }
+    // Validate canonical roots before C1 calls so duplicates do not create side effects.
+    let subject_key = match (external_subject, question) {
+        (Some(id), None) => id.to_string(),
+        (None, Some(text)) => format!("deliberation.claim:{}", identity::claim_key(text)),
+        _ => return Err("provide_exactly_one_subject_or_question".into()),
+    };
+    let key = identity::question_key(&subject_key);
+    let distinct = positions
+        .iter()
+        .map(|text| identity::position_key(&key, text))
+        .collect::<std::collections::BTreeSet<_>>();
+    if distinct.len() != positions.len() {
+        return Err(if readings {
+            "duplicate_readings"
+        } else {
+            "duplicate_positions"
+        }
+        .into());
     }
     if let Some(id) = external_subject {
         register_external_kind(id)?;
@@ -400,9 +419,7 @@ fn open_with_roots(
                 "none"
             },
         );
-        if (readings && existing_framing != "readings")
-            || (!readings && existing_framing == "readings")
-        {
+        if !positions.is_empty() && readings != (existing_framing == "readings") {
             return Err("mixed_positions_and_readings".into());
         }
         let question_id = existing["id"]
