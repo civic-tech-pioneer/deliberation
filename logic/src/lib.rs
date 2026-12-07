@@ -34,6 +34,21 @@ use mods::deliberation::changes;
 
 struct Mod;
 
+fn finish_open(space: &str, opened: open::Opened) -> Result<String, String> {
+    if opened.created {
+        proposer::declare("proposer")?;
+        proposer::declare_demo_judge()?;
+        proposer::declare_rounds()?;
+        jobs::initialize(
+            space,
+            &opened.question_id,
+            &watane::host::caller::identity(),
+        )?;
+        changes::changed(space, &opened.question_id);
+    }
+    Ok(opened.question_id)
+}
+
 impl Guest for Mod {
     fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
         read::list(&space)
@@ -45,18 +60,7 @@ impl Guest for Mod {
         positions: Vec<String>,
     ) -> Result<String, String> {
         let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions)?;
-        if opened.created {
-            proposer::declare("proposer")?;
-            proposer::declare_demo_judge()?;
-            proposer::declare_rounds()?;
-            jobs::initialize(
-                &space,
-                &opened.question_id,
-                &watane::host::caller::identity(),
-            )?;
-            changes::changed(&space, &opened.question_id);
-        }
-        Ok(opened.question_id)
+        finish_open(&space, opened)
     }
     fn open_readings(
         space: String,
@@ -66,18 +70,7 @@ impl Guest for Mod {
     ) -> Result<String, String> {
         let opened =
             open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings)?;
-        if opened.created {
-            proposer::declare("proposer")?;
-            proposer::declare_demo_judge()?;
-            proposer::declare_rounds()?;
-            jobs::initialize(
-                &space,
-                &opened.question_id,
-                &watane::host::caller::identity(),
-            )?;
-            changes::changed(&space, &opened.question_id);
-        }
-        Ok(opened.question_id)
+        finish_open(&space, opened)
     }
     fn govern(
         space: String,

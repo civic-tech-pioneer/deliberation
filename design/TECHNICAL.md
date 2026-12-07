@@ -245,6 +245,7 @@ but cannot change these:
 ```wit
 list: func(space: string) -> result<list<deliberation-record>, string>;
 open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+open-readings: func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
 govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
 pause: func(space: string, question: string) -> result<_, string>;
 resume: func(space: string, question: string) -> result<_, string>;
@@ -286,11 +287,11 @@ research: func(space: string, question: string, lens: lens) -> result<list<resea
 ```
 
 `research` returns one `research-node` per active node, by node id. Its
-Semantics `readings` come in the order `dfquad-1`, `wlo`, `jnb`, `woe`, `glo`; on a cyclic
+semantics readings come in the order `dfquad-1`, `wlo`, `jnb`, `woe`, `glo`; on a cyclic
 map only `dfquad-1` has a value, and `consensus`, `spread-low` and
 `spread-high` are none. `answer` with a named layer (`wlo`, `jnb`, `woe`,
 `glo`) gives `judge-disagrees` false: the judge comparison belongs to the
-default `dfquad-1` reading only.
+default `dfquad-1` semantics reading only.
 
 S336 adds, compatibly (section 4, rounds):
 
@@ -317,12 +318,12 @@ question key, so callers obtain its id from the `roots` of the question's
 
 `subject` and `question` are mutually exclusive in `open`; a typed question
 is made into a claim subject first. The same subject in a space returns the
-same deliberation id. `positions` has at most five entries. `govern` uses
+same deliberation id. `positions` has at most five entries; duplicate canonical positions return `duplicate_positions`. `open-readings` accepts one to three readings; zero returns `too_few_readings`, more than three `too_many_readings`, and duplicate canonical readings `duplicate_readings`. Non-empty roots of the other framing return `mixed_positions_and_readings`; `open` with no positions finds an existing readings deliberation. `govern` uses
 TECHNICAL 5's plural names and optional lists so subsequent steps add roles
 and judges compatibly. `roles` accepts `proposer`, `proposer-2` and
 `sorter` (S336; a repeat is `duplicate_role`), and `judges` the C8 Jev
 provider; other entries are refused with their cause.
-`answer` accepts absent semantics or `dfquad-1` for the default; `wlo`, `jnb`, `woe` and `glo` return named root readings on acyclic maps. Other names are refused with `unsupported_semantics`; a cyclic map returns `semantics_unavailable` for a named catalog layer. `research` returns the five readings, consensus and spread for every active node under the same lens, with absent catalog readings on cycles.
+`answer` accepts absent semantics or `dfquad-1` for the default; `wlo`, `jnb`, `woe` and `glo` return named root semantics readings on acyclic maps. Other names are refused with `unsupported_semantics`; a cyclic map returns `semantics_unavailable` for a named catalog layer. `research` returns the five semantics readings, consensus and spread for every active node under the same lens, with absent catalog semantics readings on cycles.
 **Known limit S300 MCP:** C4 refusals reach MCP as bare codes; next steps are the page's.
 
 A `lens` names `voices` (people, agents, both), `basis` (opinion, assessment,
@@ -518,4 +519,4 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 
 ## Readings as roots
 
-`api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts two or three readings; fewer or more return `too_few_readings` or `too_many_readings`. A repeated open with the other framing returns `mixed_positions_and_readings`. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page labels answer values using root titles from the map.
+`api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts one, two or three readings. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page's map labels each answer value with its root title.

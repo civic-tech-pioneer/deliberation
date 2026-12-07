@@ -154,6 +154,48 @@ it('F-DEL-6 ac2 refuses positions alongside readings before C4', async () => {
   expect(call.mock.calls.some(args => args[0] === 'api.open-readings')).toBe(false);
 });
 
+it('F-DEL-6 P1.3 refuses four readings and accepts one', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const readings = host.querySelector('#readings') as HTMLTextAreaElement;
+  readings.value = 'One\nTwo\nThree\nFour'; readings.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('at most three readings');
+  expect(call.mock.calls.some(args => args[0] === 'api.open-readings')).toBe(false);
+  readings.value = 'One'; readings.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-readings', expect.objectContaining({ readings: ['One'] })));
+});
+
+it('F-PAG-2 P1.3 labels each reading answer in the opened map', async () => {
+  let opened = false;
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.open-readings') { opened = true; return { ok: 'q-readings' }; }
+    if (name === 'api.list') return { ok: opened ? [{ id: 'q-readings', subject: 's', title: 'Meaning?', roots: ['r1', 'r2'], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }] : [] };
+    if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 600, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }, { root: 'r2', 'per-mille': 300, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }] };
+    if (name === 'api.map') return { ok: { question: 'q-readings', nodes: [{ id: 'r1', text: 'Access to a building', kind: 'claim', polarity: null, source: null, target: null, credence: 600, settled: false, raised: true }, { id: 'r2', text: 'Access to services', kind: 'claim', polarity: null, source: null, target: null, credence: 300, settled: false, raised: true }] } };
+    if (['api.cruxes', 'api.worklist', 'api.research'].includes(name)) return { ok: [] };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const readings = host.querySelector('#readings') as HTMLTextAreaElement;
+  readings.value = 'Access to a building\nAccess to services'; readings.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(host.querySelector('.map-answers')?.textContent).toContain('Access to a building'));
+  const cards = Array.from(host.querySelectorAll('.map-answers article')).map(card => card.textContent ?? '');
+  expect(cards).toEqual(expect.arrayContaining([expect.stringMatching(/Access to a building.*60.0%/), expect.stringMatching(/Access to services.*30.0%/)]));
+});
+
 it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: name === 'api.list' ? [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: null });
   window.watane = { call, on: vi.fn() } as never;

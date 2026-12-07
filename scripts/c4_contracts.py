@@ -1,4 +1,5 @@
 """C4 contract checks against live C1, C7, C8 and the page RPC in Watane."""
+import hashlib
 import json
 import re
 import time
@@ -257,6 +258,21 @@ def main():
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []},
         })['nodes']}
         later_root = next(row['roots'][0] for row in records if row['id'] == later)
+        # F-DEL-6, F-MAP-1, F-MAP-5: reading roots are distinct, question scoped,
+        # and visible as separate answers through the public C4 call.
+        reading_q = 'What does access mean here?'
+        reading_args = {'space': SPACE, 'subject': None, 'question': reading_q, 'readings': ['Access to a building', 'Access to services']}
+        reading_id = page(port, 'deliberation', 'api.open-readings', reading_args)
+        assert page(port, 'deliberation', 'api.open-readings', reading_args) == reading_id
+        assert page(port, 'deliberation', 'api.open', {'space': SPACE, 'subject': None, 'question': reading_q, 'positions': []}) == reading_id
+        reading_roots = require_one(page(port, 'deliberation', 'api.list', {'space': SPACE}), lambda x: x['id'] == reading_id, 'reading question')['roots']
+        assert len(reading_roots) == 2 and all(r.startswith('deliberation.claim:') for r in reading_roots), reading_roots
+        assert 'deliberation.claim:' + hashlib.sha256(b'access to a building').hexdigest() not in reading_roots
+        reading_lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
+        reading_answer = page(port, 'deliberation', 'api.answer', {'space': SPACE, 'question': reading_id, 'lens': reading_lens, 'semantics': None})
+        assert sorted(x['root'] for x in reading_answer) == sorted(reading_roots)
+        assert page_error(port, 'deliberation', 'api.open', {'space': SPACE, 'subject': None, 'question': reading_q, 'positions': ['Yes', 'No']}) == 'mixed_positions_and_readings'
+        assert page_error(port, 'deliberation', 'api.open-readings', {**reading_args, 'question': question}) == 'mixed_positions_and_readings'
         edge_to_root = page(port, 'deliberation', 'api.raise-edge', {
             'space': SPACE, 'question': later, 'polarity': 'support',
             'source': eve_node, 'target': later_root, 'mode': 'own',
