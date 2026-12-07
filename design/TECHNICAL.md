@@ -90,7 +90,7 @@ the root's credence under the reader's lens with J's impressions taken out
 of every base, against J's impression of r; opposite sides of one half are
 flagged.
 
-**Catalog** (step 4; CRED-04, CRED-05): four additional layers on the
+**Catalog** (step 4; CRED-04, CRED-05): seven additional layers on the
 same base b, clamped to [0.01, 0.99]. Each argument has strength s (the
 credence of its edge node in this layer) and source credence c (in this
 layer). Let ‖·‖ be the 2-norm, σ the logistic function and lg the logit.
@@ -108,10 +108,18 @@ For each layer, support and attack contributions form vectors S and A:
 An edge node gets its own value from its base and edges targeting it,
 recursively in the same layer. The catalog is available on acyclic maps;
 cyclic maps report it unavailable, while DF-QuAD still solves them. A node's
-credence vector contains DF-QuAD and the four catalog layers. Consensus is
+credence vector contains DF-QuAD and the seven catalog layers. Consensus is
 σ(mean(lg(clamp(c, 0.001, 0.999))) for `wlo`, `jnb`, `woe`); spread is
-[min, max] across all five built layers. Consensus feeds nothing inside.
-`euler`, `qe` and `mlp` await pinned formulas (issue #112).
+[min, max] across all eight built layers. Consensus feeds nothing inside.
+The remaining three formulas are pinned to ComputeNet
+`demo/agora/src/main/kotlin/civictech/agora/semantics/Catalog.kt:153-181`.
+Here E = Σ supports − Σ attacks, where each contribution is s·c (the
+edge strength times its source credence), as that file's `net` computes:
+
+- `euler` = 1 − (1 − b²)/(1 + b·e^E).
+- `qe` = b − b·h(−E) + (1 − b)·h(E), h(x) = max(0,x)²/(1 + max(0,x)²).
+- `mlp` = σ(lg b + Σ supports − Σ attacks).
+
 
 ## 3. Value of information, cruxes, sway
 

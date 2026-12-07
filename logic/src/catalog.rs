@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::credence::Argument;
 
-pub const LAYERS: [&str; 4] = ["wlo", "jnb", "woe", "glo"];
+pub const LAYERS: [&str; 7] = ["wlo", "jnb", "woe", "glo", "euler", "qe", "mlp"];
 
 #[derive(Clone, Copy)]
 enum Layer {
@@ -11,6 +11,9 @@ enum Layer {
     Jnb,
     Woe,
     Glo,
+    Euler,
+    Qe,
+    Mlp,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +49,7 @@ fn energy(layer: Layer, strength: f64, source: f64) -> f64 {
             let u = (2.0 * logistic(5.0 * logit(source)) - 1.0).max(0.0);
             2.0 * (strength * u).min(0.999).atanh()
         }
+        Layer::Euler | Layer::Qe | Layer::Mlp => product,
     }
 }
 
@@ -107,7 +111,7 @@ pub fn solve(
     let mut by_layer: BTreeMap<&str, BTreeMap<&str, f64>> = BTreeMap::new();
     for (layer, kind) in LAYERS
         .into_iter()
-        .zip([Layer::Wlo, Layer::Jnb, Layer::Woe, Layer::Glo])
+        .zip([Layer::Wlo, Layer::Jnb, Layer::Woe, Layer::Glo, Layer::Euler, Layer::Qe, Layer::Mlp])
     {
         let mut values = BTreeMap::new();
         for id in &ordered {
@@ -126,15 +130,33 @@ pub fn solve(
             } else {
                 bases[*id].clamp(0.01, 0.99)
             };
-            let gain = match kind {
-                Layer::Wlo => 2.4,
-                Layer::Woe => 1.2,
-                Layer::Jnb | Layer::Glo => 1.0,
+            let value = match kind {
+                Layer::Euler | Layer::Qe | Layer::Mlp => {
+                    // Catalog.kt:153-181: these three use the sum of s*c,
+                    // rather than the 2-norm used by the earlier layers.
+                    let net = incoming[id].iter().map(|edge| {
+                        let contribution = energy(kind, values[edge.id.as_str()], values[edge.source.as_str()]);
+                        if edge.supports { contribution } else { -contribution }
+                    }).sum::<f64>();
+                    match kind {
+                        Layer::Euler => {
+                            let exp = net.exp();
+                            if exp.is_infinite() { 1.0 } else { 1.0 - (1.0 - b * b) / (1.0 + b * exp) }
+                        }
+                        Layer::Qe => {
+                            let h = |x: f64| { let positive = x.max(0.0); let square = positive * positive; square / (1.0 + square) };
+                            b - b * h(-net) + (1.0 - b) * h(net)
+                        }
+                        Layer::Mlp => logistic(logit(b) + net),
+                        _ => unreachable!(),
+                    }
+                }
+                _ => {
+                    let gain = match kind { Layer::Wlo => 2.4, Layer::Woe => 1.2, _ => 1.0 };
+                    logistic(logit(b) + gain * (supports.sqrt() - attacks.sqrt()))
+                }
             };
-            values.insert(
-                *id,
-                logistic(logit(b) + gain * (supports.sqrt() - attacks.sqrt())),
-            );
+            values.insert(*id, value);
         }
         by_layer.insert(layer, values);
     }
@@ -192,7 +214,7 @@ mod tests {
         }];
         let dfquad = BTreeMap::from([("root".into(), 0.95)]);
         let reading = &solve(&bases, &edges, &dfquad).expect("acyclic")["root"];
-        assert_eq!(reading.values.len(), 4);
+        assert_eq!(reading.values.len(), 7);
         // Independent reference values for the pinned CRED-04 defaults.
         for (layer, expected) in [
             ("wlo", 0.8271877504925104),
@@ -224,6 +246,27 @@ mod tests {
             let reading = solve(&bases, &[], &BTreeMap::new()).expect("acyclic");
             assert!(reading["root"].values.values().all(|v| v.is_finite()));
         }
+    }
+
+    #[test]
+    fn s415_ac1_f_crd_7_pinned_three_layers_and_attacked_edge() {
+        let bases = BTreeMap::from([
+            ("root".into(), 0.5), ("source".into(), 0.8),
+            ("edge".into(), 0.9), ("undercut".into(), 0.7),
+        ]);
+        let support = Argument { id: "edge".into(), source: "source".into(), target: "root".into(), supports: true };
+        let attack = Argument { id: "undercut".into(), source: "source".into(), target: "edge".into(), supports: false };
+        let plain = solve(&bases, std::slice::from_ref(&support), &BTreeMap::new()).unwrap();
+        let cut = solve(&bases, &[support, attack], &BTreeMap::new()).unwrap();
+        for layer in ["euler", "qe", "mlp"] {
+            assert!(plain["root"].values.contains_key(layer), "{layer}");
+            assert!(cut["root"].values[layer] < plain["root"].values[layer], "{layer}");
+        }
+        assert_eq!(plain["root"].values.len(), 7);
+        for (layer, expected) in [("euler", 0.6300346011220188), ("qe", 0.6707060063224447)] {
+            assert!((plain["root"].values[layer] - expected).abs() < 1e-12, "{layer}");
+        }
+        assert!((plain["root"].values["mlp"] - 0.6726070170677604).abs() < 1e-12);
     }
 
     #[test]
@@ -285,7 +328,7 @@ mod tests {
         let edges = [edge("e1", "s1", true), edge("e2", "s2", false)];
         let dfquad = BTreeMap::from([("root".into(), 0.6)]);
         let all = solve(&bases, &edges, &dfquad).expect("acyclic");
-        assert!(all.values().all(|r| r.values.len() == 4));
+        assert!(all.values().all(|r| r.values.len() == 7));
         let r = &all["root"];
         for (layer, expected) in [
             ("wlo", 0.6875736882197365),
@@ -296,7 +339,7 @@ mod tests {
             assert!((r.values[layer] - expected).abs() < 1e-12, "{layer}");
         }
         assert!((r.consensus - 0.6742856860871851).abs() < 1e-12);
-        assert_eq!(r.low, 0.6);
+        assert_eq!(r.low, r.values["qe"]);
         assert_eq!(r.high, r.values["glo"]);
     }
 
