@@ -317,6 +317,7 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
     { semantics: 'dfquad-1', 'per-mille': node.credence },
     { semantics: 'wlo', 'per-mille': 720 }, { semantics: 'jnb', 'per-mille': 680 },
     { semantics: 'woe', 'per-mille': 710 }, { semantics: 'glo', 'per-mille': 660 },
+    { semantics: 'euler', 'per-mille': 690 }, { semantics: 'qe', 'per-mille': 670 }, { semantics: 'mlp', 'per-mille': 700 },
   ], consensus: 703, 'spread-low': 660, 'spread-high': 720 }));
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root, child] } };
@@ -332,10 +333,10 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
   (host.querySelector('.map-research summary') as HTMLElement).click();
   await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.map-research summary')));
   expect(scroll).toHaveBeenCalledWith({ block: 'start' });
-  expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(5);
+  expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(8);
   const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
   (shade.querySelector('button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(10));
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(16));
   expect(host.querySelector('.map-research h4')?.textContent).toBe('Selected node: Shade');
   expect(host.querySelectorAll('.map-research article')[0]?.textContent).not.toContain('Consensus:');
   expect(window.watane.call).toHaveBeenCalledWith('api.research', expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
