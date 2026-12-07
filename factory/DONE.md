@@ -308,3 +308,14 @@ Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Up
 - Touches: logic/src (demo, jobs, runner, transcript, catalog, writes), scripts/, ui-src/src (Demo, tests), ui-src/scripts/journey.mjs, design/TECHNICAL.md (known limits only). Interfaces: none change. Fixes #132, #129; Refs #109.
 - Leaves out: #96, #100, #112 (requirements with their own decisions).
 - Done 2026-12-05 14:10 UTC, PR #134 e7bd05c4. A refused offline preview no longer leaves a question in the live list; a second proposer's skip names it. Builder Codex, reviewer Claude, 2 rounds (r1 2/7, r2 0/7). ~4 h in flight. Leftovers #135.
+
+### S414 deliberation: open a question with readings (order of work step 4 follow-up; main line)
+Done 2026-12-07 (#138, 0661d57a): Alice opens a question with one to three readings and sees an answer per reading; a calling mod does the same through C4 `open-readings`. Builder Codex (GPT-6 Sol), reviewer Claude; rounds r1 3/7, r2 0/3; about 1 h in flight. Polish: #139, #140.
+Story: Alice is not sure what a question means, so she opens it with two or three readings instead of positions, and sees the answer for each reading.
+1. On the page, Alice opens a typed question with two or three readings; the map shows each reading as a root, and the answer shows a credence per reading (F-DEL-6, F-PAG-2).
+2. A calling mod opens a deliberation with readings through C4; the same reading text under another question is a different node, while an ordinary claim raised under both stays one (F-DEL-6, F-MAP-1, F-MAP-5).
+3. Opening with both positions and readings, or with more than three readings, is refused with a named error; opening with neither keeps the question as the one root, and opening with positions works as before (F-DEL-6, F-DEL-2, F-DEL-1).
+4. A reading root takes stances, arguments, cruxes, sway and the research view like a position root, so exploration runs on a readings deliberation unchanged (F-DEL-6).
+Touches: wit/deliberation.wit (C4, public), logic/, ui-src/ and ui/, tests/, design/TECHNICAL.md.
+Interface: C4 gains readings at open, additively (Deputy decisions, S414): `open` keeps its signature, so no caller breaks. `deliberation.setup` already carries framing `readings`.
+Constraints: TECHNICAL 5 uses a bare "readings" for semantics values (spec-check J6 drift on a1add55): the build renames those to "semantics readings" when it writes the readings design into TECHNICAL, and moves "Readings as roots" out of Not designed yet. No new semantics, no change to the catalog. Builder Codex (rule 3), reviewer Claude. spec-check a1add55: 0 critical, 0 high, 1 medium (that J6), 6 pairs.
