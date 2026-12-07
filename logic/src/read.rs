@@ -779,7 +779,7 @@ mod tests {
                 .iter()
                 .map(|r| r.semantics.as_str())
                 .collect::<Vec<_>>(),
-            ["dfquad-1", "wlo", "jnb", "woe", "glo"]
+            ["dfquad-1", "wlo", "jnb", "woe", "glo", "euler", "qe", "mlp"]
         ); // F-CRD-7
         assert!(rows[0].readings.iter().all(|r| r.per_mille == Some(500)));
         assert_eq!(
@@ -1030,7 +1030,7 @@ mod tests {
                 .iter()
                 .map(|r| r.semantics.as_str())
                 .collect::<Vec<_>>(),
-            ["dfquad-1", "wlo", "jnb", "woe", "glo"]
+            ["dfquad-1", "wlo", "jnb", "woe", "glo", "euler", "qe", "mlp"]
         ); // F-CRD-7
         assert_eq!(root.readings[1].per_mille, Some(827));
         assert_eq!(
