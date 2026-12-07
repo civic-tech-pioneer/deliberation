@@ -124,18 +124,15 @@ pub fn solve(
             let mut attacks = 0.0;
             for edge in &incoming[id] {
                 let e = energy(kind, values[edge.id.as_str()], values[edge.source.as_str()]);
-                if edge.supports {
-                    supports += if matches!(kind, Layer::Euler | Layer::Qe | Layer::Mlp) {
-                        e
-                    } else {
-                        e * e
-                    };
+                let weight = if matches!(kind, Layer::Euler | Layer::Qe | Layer::Mlp) {
+                    e
                 } else {
-                    attacks += if matches!(kind, Layer::Euler | Layer::Qe | Layer::Mlp) {
-                        e
-                    } else {
-                        e * e
-                    };
+                    e * e
+                };
+                if edge.supports {
+                    supports += weight;
+                } else {
+                    attacks += weight;
                 }
             }
             let b = if !bases[*id].is_finite() {

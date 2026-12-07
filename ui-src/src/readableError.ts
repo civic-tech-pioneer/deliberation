@@ -1,6 +1,7 @@
 /** Human readable C4 refusals, owned by design/TECHNICAL.md sections 5–6. */
 export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
+  const proposer = message.match(/^(proposer(?:-2)?) skipped:/)?.[1];
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
   if (message.includes('transcript_mapping_changed')) return 'This transcript was already imported with a different speaker mapping. Its map was not changed.';
   if (message.includes('transcript_agent_consent_changed')) return 'This transcript was already imported with a different agent choice. Its map was not changed.';
@@ -26,7 +27,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.includes('question_archived')) return 'This question is archived; open a new one to continue.';
   if (message.includes('invalid_kind')) return 'Attitudes refused this subject kind. Enter an approved subject ID.';
   if (message.includes('role_disabled')) return 'Enable this role in Attitudes, then try again.';
-  if (message.includes('session_refused')) return "The proposer could not start an agent session. Deliberation tries up to three times, then stops for this question. Check the proposer's agent in the agent harness.";
+  if (message.includes('session_refused')) return `The ${proposer ?? 'proposer'} could not start an agent session. Deliberation tries up to three times, then stops for this question. Check the ${proposer ?? 'proposer'}'s agent in the agent harness.`;
   if (message.includes('unknown_question')) return 'Open a question from this space, then try again.';
   if (message.includes('question_missing')) return 'Open a question from this space, then try again.';
   if (message.includes('node_missing') || message.includes('target_missing') || message.includes('edge_source_missing') || message.includes('edge_target_missing')) return 'Select a claim from the current map, then try again.';
@@ -39,7 +40,7 @@ export function readableError(reason: unknown, subject?: string): string {
   if (message.startsWith('invalid_transition:')) return 'This deliberation cannot make that state change now. Refresh and check its current state.';
   if (message.includes('JudgeError')) return `The judge could not assess ${subject ?? 'this claim'}. Please try again later.`;
   if (message.startsWith('judge not available')) return `Judge not available for ${subject ?? 'this claim'}. Check its access in Attitudes or try again later.`;
-  if (message.startsWith('proposer skipped:')) return 'Proposer skipped this argument. Check its role access or try again later.';
+  if (proposer) return `${proposer.charAt(0).toUpperCase()}${proposer.slice(1)} skipped this argument. Check its role access or try again later.`;
   const prose = message.replaceAll('_', ' ').replaceAll('-', ' ');
   return prose.charAt(0).toUpperCase() + prose.slice(1).replace(/[.: ]*$/, '') + '.';
 }

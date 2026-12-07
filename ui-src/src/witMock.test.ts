@@ -10,4 +10,5 @@ it('s392_p3_6_wit_guard_refuses_missing_extra_and_unknown_fields', () => {
   expect(() => mock('api.list', { space: 's', lens: {} })).toThrow(/do not match WIT/);
   expect(() => mock('api.nope', {})).toThrow(/Unknown WIT call/);
   expect(() => mock('api.list', null)).toThrow(/argument record/);
+  expect(() => mock('api.list', [])).toThrow(/argument record/); // S417 #135 P2.6
 });

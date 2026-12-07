@@ -1034,20 +1034,20 @@ def main():
         on_root = require_one(page(port, 'deliberation', 'api.list', {'space': off_space}),
                               lambda item: item['id'] == on_id, 'judge-on question')['roots'][0]
         for _ in range(10):
-            off_items = page(port, 'deliberation', 'api.worklist', {
+            on_items = page(port, 'deliberation', 'api.worklist', {
                 'space': off_space, 'question': on_id, 'lens': lens,
             })
             on_detail = page(port, 'deliberation', 'api.inspect', {
                 'space': off_space, 'node': on_root, 'lens': lens,
             })
-            if any('judge not available' in item['detail'] for item in off_items) or any(
+            if any('judge not available' in item['detail'] for item in on_items) or any(
                 'judge:jev;' in item['provenance'] for item in on_detail['entries']
             ):
                 break
             time.sleep(1)
-        assert any('judge not available' in item['detail'] for item in off_items) or any(
+        assert any('judge not available' in item['detail'] for item in on_items) or any(
             'judge:jev;' in item['provenance'] for item in on_detail['entries']
-        ), (off_items, on_detail)
+        ), (on_items, on_detail)
         # F-PAG-6, regress_S392_role_refused_preview_leaves_no_question_in_live_space.
         # A live space without replay roles must not gain a paused preview.
         live_preview_space = f'regress-s392-live-{int(time.time())}'
