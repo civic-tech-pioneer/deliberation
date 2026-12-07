@@ -87,6 +87,15 @@ fn clear_issue(data: &mut Value, space: &str, question: &str, prefix: &str) {
     }
 }
 
+/// Clear every governed proposer's skipped step, as when the recorded root lands (F-EXP-8).
+fn clear_proposer_issues(data: &mut Value, space: &str, question: &str) {
+    for (governed, _) in proposer::ROUND_ROLES {
+        if governed != "sorter" {
+            clear_issue(data, space, question, &format!("{governed} skipped:"));
+        }
+    }
+}
+
 /// Rounds started per node. A question whose proposer ran before rounds were
 /// counted (before S331, or through the recorded demo) has the root's round
 /// counted once (F-EXP-6).
@@ -528,10 +537,6 @@ fn step_failed(data: &mut Value, ctx: &RoundCtx, label: &str, cause: &str) -> Op
     None
 }
 
-fn turn_label(by: &str, sorting: bool) -> &str {
-    if sorting { "sorter" } else { by }
-}
-
 /// Drive the round in flight as far as it goes now: start or poll its step, take each answer,
 /// and apply the round when its turns and sorting are done (F-EXP-1, F-EXP-3).
 fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
@@ -561,7 +566,7 @@ fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
             let role = proposer::round_role(&by).ok_or("unsupported_role")?;
             (by, role)
         };
-        let label = turn_label(&by, sorting);
+        let label = by.as_str();
         let Some(_session) = qrow["proposer"]["session"].as_str() else {
             let item = match state["item"].as_str() {
                 Some(item) => item.to_string(),
@@ -852,7 +857,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
     ) {
         if proposer::recorded(space, question, &root)?.is_some() {
             record_root(&mut data["questions"][space][question], &root);
-            clear_issue(&mut data, space, question, "proposer skipped:");
+            clear_proposer_issues(&mut data, space, question);
             schedule(1_000);
         }
         normalize_rounds(&mut data["questions"][space][question], &root);
@@ -1285,8 +1290,6 @@ mod tests {
 
     #[test]
     fn s392_r1_f1_2_names_the_second_proposer_and_clears_its_own_issue() {
-        assert_eq!(turn_label("proposer-2", false), "proposer-2");
-        assert_eq!(turn_label("sorter", true), "sorter");
         let (map, snapshot) = ctx_parts();
         let ctx = RoundCtx {
             space: "s",
@@ -1297,18 +1300,28 @@ mod tests {
             stopping: false,
         };
         let mut data = round_data();
-        step_failed(
-            &mut data,
-            &ctx,
-            turn_label("proposer-2", false),
-            "role_disabled",
-        );
+        step_failed(&mut data, &ctx, "proposer-2", "role_disabled");
         assert_eq!(
             data["questions"]["s"]["q"]["issues"],
             json!(["proposer-2 skipped: role_disabled"])
         );
         clear_issue(&mut data, "s", "q", "proposer-2 skipped:");
         assert_eq!(data["questions"]["s"]["q"]["issues"], json!([]));
+    }
+
+    #[test]
+    fn s417_f_exp_8_recorded_root_clears_each_proposer_skip() {
+        // #135 P2.5: a landed recorded root clears both proposers' skips, not the sorter's.
+        let mut data = json!({"questions": {"s": {"q": {"issues": [
+            "proposer skipped: role_disabled",
+            "proposer-2 skipped: role_disabled",
+            "sorter skipped: invalid_sort"
+        ]}}}});
+        clear_proposer_issues(&mut data, "s", "q");
+        assert_eq!(
+            data["questions"]["s"]["q"]["issues"],
+            json!(["sorter skipped: invalid_sort"])
+        );
     }
 
     #[test]

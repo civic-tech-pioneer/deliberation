@@ -82,3 +82,9 @@ it('regress_S343_transcript_refusals_are_readable', () => {
   expect(readableError('extractor_unavailable:Error::Refused([Refusal { field: "profile" }])')).toContain('agent is not available');
   expect(readableError('extractor_unavailable:Error::Refused([Refusal { field: "profile" }])')).not.toMatch(/Error::|Refusal \{/);
 });
+
+it('S417 F-EXP-8 #135 P2.1 a second proposer skip keeps its advice and names its proposer', () => {
+  expect(readableError('proposer-2 skipped: invalid_response')).toBe('Proposer-2 skipped this argument. Check its role access or try again later.');
+  expect(readableError('proposer skipped: invalid_response')).toBe('Proposer skipped this argument. Check its role access or try again later.');
+  expect(readableError('proposer-2 skipped: session_refused')).toMatch(/^The proposer-2 could not start .*Check the proposer-2's agent/);
+});

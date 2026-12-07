@@ -172,6 +172,21 @@ it('F-DEL-6 P1.3 refuses four readings and accepts one', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-readings', expect.objectContaining({ readings: ['One'] })));
 });
 
+it('F-DEL-6 S417 #139 P2.1 accepts three readings, the upper bound', async () => {
+  const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const question = host.querySelector('#question') as HTMLInputElement;
+  question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
+  const readings = host.querySelector('#readings') as HTMLTextAreaElement;
+  readings.value = 'One\nTwo\nThree'; readings.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('form') as HTMLFormElement).requestSubmit();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-readings', expect.objectContaining({ readings: ['One', 'Two', 'Three'] })));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
 it('F-PAG-2 P1.3 labels each reading answer in the opened map', async () => {
   let opened = false;
   const call = vi.fn(async (name: string) => {

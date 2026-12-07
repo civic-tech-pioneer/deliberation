@@ -58,7 +58,8 @@ raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state
 `done` is not stored: it is exploring with the stop rule met (F-EXP-7).
 **Known limit S269.6:** setup and budget are stored in deliberation private
-state, not as C1 `deliberation.setup` entries.
+state, not as C1 `deliberation.setup` entries; so are a question's roots and
+framing (`logic/src/open.rs`).
 
 ## 2. Credence
 
@@ -230,8 +231,10 @@ without a role result) or took a stance on (a stance or draft in a voice
 that is not `agent:`), or a root, is never touched; the proposal is added
 instead, noted "kept: a person raised or took a stance on it". Each
 proposal's outcome is stored per node and read through `proposals`. A turn
-or the sorter that fails three times is skipped and shown (`proposer
-skipped:`, `sorter skipped:`), and the round goes on (F-EXP-8); a disabled
+or the sorter that fails three times is skipped and shown as
+`<governed role> skipped:` (`proposer skipped:`, `proposer-2 skipped:`,
+`sorter skipped:`), and the round goes on (F-EXP-8); when the recorded
+root lands, each proposer's skip is cleared; a disabled
 role waits as before. **Pause and stop** (F-DEL-4) cancel the queued rounds
 and keep the question's timer only while a round is in flight; that round's
 turns, sorting and writes finish, a failed step is not retried, and then
@@ -499,7 +502,7 @@ it claims (F-APP-5).
   for eight seconds; the answer and each node's percentage glide through the
   kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
   as text.
-- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A role refusal leaves an opened question listable and paused with zero rounds used: it schedules no proposer or judge tick. A `live_attitudes_present` refusal opens no preview question. Once grants and roles are ready, a successful retry resumes that question. **Known limit AR3.1:** if one caller creates a paused preview and a different caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the map's Exploration and failure lines show the live status (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
+- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A role refusal in an empty preview space leaves an opened question listable and paused with zero rounds used: it schedules no proposer or judge tick. A refusal for any reason (`live_attitudes_present` among them) in a space that already holds another question or live deliberation attitudes opens no preview question. Once grants and roles are ready, a successful retry resumes that question. **Known limit AR3.1** (accepted risk): if one caller creates a paused preview and a different caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. **Accepted risk AR-S392.1:** a role-refused preview can still add a paused question in a space whose only live attitudes come from another capability, because C1 `replay` checks roles before live attitudes and deliberation reads no other capability; the fix is that ordering in attitudes C1. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the map's Exploration and failure lines show the live status (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.
@@ -526,4 +529,4 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 
 ## Readings as roots
 
-`api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts one, two or three readings. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page's map labels each answer value with its root title.
+`api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts one, two or three readings. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page's map labels each answer value with its root title; the list card shows the values in root order, unlabelled. A question opened again keeps its first roots and framing: opening it again with no roots, or with roots of its own framing, returns it unchanged (the new roots are ignored); positions on a question opened with readings, or readings on one opened with positions or with no roots, are refused with `mixed_positions_and_readings`.
