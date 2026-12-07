@@ -120,7 +120,6 @@ edge strength times its source credence), as that file's `net` computes:
 - `qe` = b − b·h(−E) + (1 − b)·h(E), h(x) = max(0,x)²/(1 + max(0,x)²).
 - `mlp` = σ(lg b + Σ supports − Σ attacks).
 
-
 ## 3. Value of information, cruxes, sway
 
 Node `n` with credence `q`; root at `R`, and at `R₀`, `R₁` with `n` pinned to

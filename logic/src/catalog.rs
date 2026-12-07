@@ -125,9 +125,17 @@ pub fn solve(
             for edge in &incoming[id] {
                 let e = energy(kind, values[edge.id.as_str()], values[edge.source.as_str()]);
                 if edge.supports {
-                    supports += e * e;
+                    supports += if matches!(kind, Layer::Euler | Layer::Qe | Layer::Mlp) {
+                        e
+                    } else {
+                        e * e
+                    };
                 } else {
-                    attacks += e * e;
+                    attacks += if matches!(kind, Layer::Euler | Layer::Qe | Layer::Mlp) {
+                        e
+                    } else {
+                        e * e
+                    };
                 }
             }
             let b = if !bases[*id].is_finite() {
@@ -135,54 +143,22 @@ pub fn solve(
             } else {
                 bases[*id].clamp(0.01, 0.99)
             };
+            let net = supports - attacks;
+            let norm_difference = supports.sqrt() - attacks.sqrt();
             let value = match kind {
-                Layer::Euler | Layer::Qe | Layer::Mlp => {
-                    // Catalog.kt:153-181: these three use the sum of s*c,
-                    // rather than the 2-norm used by the earlier layers.
-                    let net = incoming[id]
-                        .iter()
-                        .map(|edge| {
-                            let contribution = energy(
-                                kind,
-                                values[edge.id.as_str()],
-                                values[edge.source.as_str()],
-                            );
-                            if edge.supports {
-                                contribution
-                            } else {
-                                -contribution
-                            }
-                        })
-                        .sum::<f64>();
-                    match kind {
-                        Layer::Euler => {
-                            let exp = net.exp();
-                            if exp.is_infinite() {
-                                1.0
-                            } else {
-                                1.0 - (1.0 - b * b) / (1.0 + b * exp)
-                            }
-                        }
-                        Layer::Qe => {
-                            let h = |x: f64| {
-                                let positive = x.max(0.0);
-                                let square = positive * positive;
-                                square / (1.0 + square)
-                            };
-                            b - b * h(-net) + (1.0 - b) * h(net)
-                        }
-                        Layer::Mlp => logistic(logit(b) + net),
-                        _ => unreachable!(),
-                    }
-                }
-                _ => {
-                    let gain = match kind {
-                        Layer::Wlo => 2.4,
-                        Layer::Woe => 1.2,
-                        _ => 1.0,
+                Layer::Wlo => logistic(logit(b) + 2.4 * norm_difference),
+                Layer::Jnb | Layer::Glo => logistic(logit(b) + norm_difference),
+                Layer::Woe => logistic(logit(b) + 1.2 * norm_difference),
+                Layer::Euler => 1.0 - (1.0 - b * b) / (1.0 + b * net.exp()),
+                Layer::Qe => {
+                    let h = |x: f64| {
+                        let positive = x.max(0.0);
+                        let square = positive * positive;
+                        square / (1.0 + square)
                     };
-                    logistic(logit(b) + gain * (supports.sqrt() - attacks.sqrt()))
+                    b - b * h(-net) + (1.0 - b) * h(net)
                 }
+                Layer::Mlp => logistic(logit(b) + net),
             };
             values.insert(*id, value);
         }
@@ -243,6 +219,8 @@ mod tests {
         let all = solve(&bases, &[support], &BTreeMap::new()).expect("acyclic");
         // qe = b - b·h(-E) + (1 - b)·h(E), E = 0.9·0.8, h(x) = x²/(1 + x²).
         assert!((all["root"].values["qe"] - 0.7365648050579557).abs() < 1e-12);
+        assert!((all["root"].values["euler"] - 0.7133464024519529).abs() < 1e-12);
+        assert!((all["root"].values["mlp"] - 0.7550010301990171).abs() < 1e-12);
     }
 
     #[test]

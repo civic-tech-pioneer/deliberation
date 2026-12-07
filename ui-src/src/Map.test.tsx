@@ -334,6 +334,8 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
   await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.map-research summary')));
   expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(8);
+  expect(host.querySelector('.map-research p')?.textContent).toContain('Spread spans all eight methods');
+  expect(Array.from(host.querySelectorAll('.map-research tbody tr')).map(row => row.querySelector('th')?.textContent)).toEqual(['DF-QuAD', 'WLO', 'JNB', 'WOE', 'GLO', 'Euler', 'QE', 'MLP']);
   const shade = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.textContent?.includes('Shade'))!;
   (shade.querySelector('button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelectorAll('.map-research tbody tr')).toHaveLength(16));
