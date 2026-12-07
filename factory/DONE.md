@@ -330,3 +330,14 @@ Sketched 2026-12-07 ~01:50 UTC by Deputy Rock. Builder Codex, reviewer Claude. W
 - Constraints: no other new semantics; consensus members unchanged; copy each formula exactly (euler is not a log-odds form). May fix upkeep #139 and #140 on the way. `Fixes #112`. No Mac outcome.
 
 Digest: a calling mod or participant can ask `answer` under Euler, QE and MLP besides the earlier layers, and the research spread covers eight methods (closes step 4, Fixes #112). Builder Codex, reviewer Claude: r1 1/5 (a qe mutant survived: off-half base test added), r2 0/2 approve (user-sim ACCEPTED, adversary not run: no boundaries). Polish #143. Merged --rebase f5538b12 2026-12-07 ~03:00 UTC.
+
+### S417 deliberation: upkeep: leftovers of S343, S386, S392, S414, S415 (#135, #132, #139, #140, #143, #109 P2.8)
+Sketched 2026-12-07 ~02:45 UTC by Deputy Paper. Upkeep lane: the next main-line step (VISION step 5, the facilitator #100) waits on attitudes shared spaces, so this lane takes the standing upkeep. Builder Claude, reviewer Codex.
+1. A `proposer-2 skipped:` issue reads like a `proposer skipped:` one (advice and the proposer's name), and is cleared when the recorded root lands (#135 P2.1, P2.5); TECHNICAL's Demo seed and role-refusal text match the code (#135 P2.2).
+2. AR3.1 is recorded as a known limit in design/TECHNICAL section 6, and the rest of #132 is done or closed with a line why.
+3. #139, #140 and #143 are done or each closed with a line why; #109 P2.8 (duplicated `*_with_source` helpers) is consolidated if it stays small, and P2.7 (transcript panel design call) stays open.
+4. Each fix that changes behaviour has a test that fails without it.
+- Touches: `logic/src/` (runner, catalog, writes helpers), `ui-src/src/` and the rebuilt `ui/`, `design/TECHNICAL.md`, tests. No interface (`wit/`) changes.
+- Constraints: `Fixes #135`, `Fixes #132`, `Fixes #139`, `Fixes #140`, `Fixes #143`; `#109` stays open for P2.7.
+
+Digest: upkeep: a proposer-2 skip reads and clears like a proposer skip, AR3.1 is a known limit in TECHNICAL, and the S386/S414/S415 leftovers are done. Builder Claude, reviewer Codex: r1 0/1 approve (user-sim ACCEPTED, live page blocked locally as in R1.3; adversary not run: no boundaries). Polish #146. Merged --rebase 1e33f543 2026-12-07 ~04:05 UTC, about 1.4 h in flight.
