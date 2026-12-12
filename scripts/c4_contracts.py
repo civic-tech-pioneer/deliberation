@@ -1167,6 +1167,13 @@ def main():
             time.sleep(1)
         assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
                    for role in ('proposer', 'proposer-2', 'sorter')), skips
+        # P1.1: another tick without a recorded root must leave those issues in place.
+        page(port, 'deliberation', 'api.resume', recorded_args)
+        time.sleep(2)
+        skips = recorded_skips()
+        assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
+                   for role in ('proposer', 'proposer-2', 'sorter')), skips
+        page(port, 'deliberation', 'api.pause', recorded_args)
         page(port, 'attitudes', 'owner.demo-space', {'space': recorded_space, 'enabled': True})
         page(port, 'attitudes', 'owner.enable-role', {
             'space': recorded_space, 'identity': recorded_access['identity'],

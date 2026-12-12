@@ -97,19 +97,9 @@ fn clear_proposer_issues(data: &mut Value, space: &str, question: &str) {
 }
 
 /// Apply a newly landed recorded root in the tick path (F-EXP-8).
-fn tick_recorded_root(
-    data: &mut Value,
-    space: &str,
-    question: &str,
-    root: &str,
-    recorded: Option<&str>,
-) -> bool {
-    if recorded.is_none() {
-        return false;
-    }
+fn tick_recorded_root(data: &mut Value, space: &str, question: &str, root: &str) {
     record_root(&mut data["questions"][space][question], root);
     clear_proposer_issues(data, space, question);
-    true
 }
 
 /// Rounds started per node. A question whose proposer ran before rounds were
@@ -871,8 +861,8 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
         &governance.roles,
         &data["questions"][space][question]["round"],
     ) {
-        let recorded = proposer::recorded(space, question, &root)?;
-        if tick_recorded_root(&mut data, space, question, &root, recorded.as_deref()) {
+        if proposer::recorded(space, question, &root)?.is_some() {
+            tick_recorded_root(&mut data, space, question, &root);
             schedule(1_000);
         }
         normalize_rounds(&mut data["questions"][space][question], &root);
@@ -1351,7 +1341,7 @@ mod tests {
                 "sorter skipped: invalid_sort"
             ]
         }}}});
-        tick_recorded_root(&mut data, "s", "q", "root", Some("recorded-raise"));
+        tick_recorded_root(&mut data, "s", "q", "root");
         let row = &data["questions"]["s"]["q"];
         assert_eq!(row["issues"], json!(["sorter skipped: invalid_sort"])); // F-EXP-8
         assert_eq!(row["proposer"]["state"], "done");
