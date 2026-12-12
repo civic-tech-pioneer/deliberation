@@ -341,3 +341,12 @@ Sketched 2026-12-07 ~02:45 UTC by Deputy Paper. Upkeep lane: the next main-line 
 - Constraints: `Fixes #135`, `Fixes #132`, `Fixes #139`, `Fixes #140`, `Fixes #143`; `#109` stays open for P2.7.
 
 Digest: upkeep: a proposer-2 skip reads and clears like a proposer skip, AR3.1 is a known limit in TECHNICAL, and the S386/S414/S415 leftovers are done. Builder Claude, reviewer Codex: r1 0/1 approve (user-sim ACCEPTED, live page blocked locally as in R1.3; adversary not run: no boundaries). Polish #146. Merged --rebase 1e33f543 2026-12-07 ~04:05 UTC, about 1.4 h in flight.
+
+### S476 deliberation upkeep: S417 and S343 follow-ups
+Sketched 2026-12-12 by Deputy Scissors. Upkeep lane (size rule exempt). Builder Codex, reviewer Claude.
+1. A regression test drives `tick` after a recorded root lands and checks that both proposer skip issues clear while a sorter issue remains (#146, polish; `logic/src/runner.rs:1312`).
+2. The duplicated `*_with_source` helpers are consolidated where it stays small, with no behaviour change (#109 P2.8).
+- Touches: `logic/src/runner.rs` and the module holding the `*_with_source` helpers, their tests. Interfaces: none.
+- Constraints: #109 P2.7 (the transcript panel's feel) needs a design call and stays out. PR body `Fixes #146`, `Refs #109` with a comment naming P2.7 as open. No file S463 will touch beyond these.
+
+Digest: upkeep: a tick with a recorded root clears both proposer skip issues and keeps a sorter issue, proven on the live tick (F-EXP-8; #146 closed, #109 P2.8 done, P2.7 open). Builder Codex, reviewer Claude: r1 1/3 changes, r2 0/2 approve (short round). Polish #155. In flight 2026-12-12 16:22Z to 17:45Z.
