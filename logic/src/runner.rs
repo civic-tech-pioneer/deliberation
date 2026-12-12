@@ -96,6 +96,22 @@ fn clear_proposer_issues(data: &mut Value, space: &str, question: &str) {
     }
 }
 
+/// Apply a newly landed recorded root in the tick path (F-EXP-8).
+fn tick_recorded_root(
+    data: &mut Value,
+    space: &str,
+    question: &str,
+    root: &str,
+    recorded: Option<&str>,
+) -> bool {
+    if recorded.is_none() {
+        return false;
+    }
+    record_root(&mut data["questions"][space][question], root);
+    clear_proposer_issues(data, space, question);
+    true
+}
+
 /// Rounds started per node. A question whose proposer ran before rounds were
 /// counted (before S331, or through the recorded demo) has the root's round
 /// counted once (F-EXP-6).
@@ -855,9 +871,8 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
         &governance.roles,
         &data["questions"][space][question]["round"],
     ) {
-        if proposer::recorded(space, question, &root)?.is_some() {
-            record_root(&mut data["questions"][space][question], &root);
-            clear_proposer_issues(&mut data, space, question);
+        let recorded = proposer::recorded(space, question, &root)?;
+        if tick_recorded_root(&mut data, space, question, &root, recorded.as_deref()) {
             schedule(1_000);
         }
         normalize_rounds(&mut data["questions"][space][question], &root);
@@ -1322,6 +1337,25 @@ mod tests {
             data["questions"]["s"]["q"]["issues"],
             json!(["sorter skipped: invalid_sort"])
         );
+    }
+
+    #[test]
+    fn s476_ac1_f_exp_8_tick_recorded_root_clears_proposers_only() {
+        // #146: exercise the recorded-root branch that tick takes after C1 replay lands.
+        let mut data = json!({"questions": {"s": {"q": {
+            "proposer": {"state": "pending", "target": "root", "session": "old"},
+            "round": {"target": "root"},
+            "issues": [
+                "proposer skipped: role_disabled",
+                "proposer-2 skipped: role_disabled",
+                "sorter skipped: invalid_sort"
+            ]
+        }}}});
+        tick_recorded_root(&mut data, "s", "q", "root", Some("recorded-raise"));
+        let row = &data["questions"]["s"]["q"];
+        assert_eq!(row["issues"], json!(["sorter skipped: invalid_sort"])); // F-EXP-8
+        assert_eq!(row["proposer"]["state"], "done");
+        assert!(row["round"].is_null());
     }
 
     #[test]
