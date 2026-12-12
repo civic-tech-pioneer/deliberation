@@ -1099,6 +1099,95 @@ def main():
                 break
             time.sleep(1)
         assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
+        # regress_S476_tick_recorded_root_clears_proposer_skips (#146, F-EXP-8).
+        # Keep the replay separate from run-demo: run-demo consumes its recording
+        # before the timer can tick, while owner.replay leaves it for that tick.
+        recorded_space = f's476-recorded-{int(time.time())}'
+        recorded_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': recorded_space}))
+        page(port, 'attitudes', 'owner.approve', {
+            'space': recorded_space, 'identity': recorded_access['identity'],
+            'reads': recorded_access['declared-reads'], 'writes': recorded_access['declared-writes'],
+        })
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': recorded_space}) == 'role_disabled'
+        recorded_row = require_one(page(port, 'deliberation', 'api.list', {'space': recorded_space}),
+                                   lambda item: item['title'] == 'Should our street plant shade trees?',
+                                   'recorded question')
+        recorded_question, recorded_root = recorded_row['id'], recorded_row['roots'][0]
+        recorded_args = {'space': recorded_space, 'question': recorded_question}
+        page(port, 'deliberation', 'api.govern', {
+            **recorded_args, 'budget': {'claims': 60, 'rounds': 2},
+            'roles': ['proposer', 'sorter'], 'judges': [], 'muted': [],
+        })
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': recorded_space, 'identity': recorded_access['identity'],
+            'name': 'proposer-round', 'enabled': True,
+        })
+        recorded_title = recorded_row['title']
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': proposer_round(recorded_title, recorded_title),
+            'answer': answer({'text': 'Trees shade summer walks', 'polarity': 'support'}),
+            'failed': False,
+        })
+        def recorded_skips():
+            return [item['detail'] for item in page(port, 'deliberation', 'api.worklist',
+                    {**recorded_args, 'lens': lens})
+                    if item['kind'] == 'failure' and ' skipped' in item['detail']]
+        page(port, 'deliberation', 'api.resume', recorded_args)
+        for _ in range(20):
+            skips = recorded_skips()
+            if any(detail.startswith('sorter skipped') for detail in skips):
+                break
+            time.sleep(1)
+        assert any(detail.startswith('sorter skipped') for detail in skips), skips
+        page(port, 'deliberation', 'api.pause', recorded_args)
+        for _ in range(15):
+            first_rows = page(port, 'deliberation', 'api.proposals', {**recorded_args, 'node': recorded_root})
+            if first_rows:
+                break
+            time.sleep(1)
+        assert first_rows, 'the first round did not finish while paused'
+        page(port, 'deliberation', 'api.govern', {
+            **recorded_args, 'budget': None,
+            'roles': ['proposer', 'proposer-2', 'sorter'], 'judges': None, 'muted': None,
+        })
+        page(port, 'deliberation', 'api.steer', {**recorded_args, 'node': recorded_root, 'mode': 'expand'})
+        page(port, 'deliberation', 'api.resume', recorded_args)
+        for _ in range(20):
+            skips = recorded_skips()
+            if any(detail.startswith('proposer skipped') for detail in skips):
+                break
+            time.sleep(1)
+        assert any(detail.startswith('proposer skipped') for detail in skips), skips
+        page(port, 'deliberation', 'api.pause', recorded_args)
+        for _ in range(15):
+            skips = recorded_skips()
+            if all(any(detail.startswith(f'{role} skipped') for detail in skips)
+                   for role in ('proposer', 'proposer-2', 'sorter')):
+                break
+            time.sleep(1)
+        assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
+                   for role in ('proposer', 'proposer-2', 'sorter')), skips
+        page(port, 'attitudes', 'owner.demo-space', {'space': recorded_space, 'enabled': True})
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': recorded_space, 'identity': recorded_access['identity'],
+            'name': 'proposer-claim', 'enabled': True,
+        })
+        recorded_item = page(port, 'deliberation', 'api.demo-item', {
+            'space': recorded_space, 'node': recorded_root,
+        })
+        page(port, 'attitudes', 'owner.replay', {
+            'space': recorded_space, 'identity': recorded_access['identity'],
+            'name': 'proposer-claim', 'item': recorded_item,
+            'value': list(json.dumps({'text': 'Shade trees cool the pavement', 'polarity': 'support'}).encode()),
+        })
+        page(port, 'deliberation', 'api.resume', recorded_args)
+        for _ in range(15):
+            skips = recorded_skips()
+            if not any(detail.startswith(('proposer skipped', 'proposer-2 skipped')) for detail in skips):
+                break
+            time.sleep(1)
+        assert not any(detail.startswith(('proposer skipped', 'proposer-2 skipped')) for detail in skips), skips
+        assert any(detail.startswith('sorter skipped') for detail in skips), skips
         print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:
