@@ -36,6 +36,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-DEL-4** The participant can pause, resume and stop exploration. Stop cancels queued rounds; rounds in flight finish.
 - **F-DEL-5** The deliberation's creator chooses which roles and which judges run on it, and which voices are muted (F-APP-3).
 - **F-DEL-6** A participant, a calling mod or an agent can open a deliberation with up to three readings instead of positions: each reading is one interpretation of the question. Each reading is a root claim belonging to that question, as a position is (F-DEL-2): the same reading text under another question makes a different node. A deliberation has positions or readings, not both.
+- **F-DEL-7** A question round continues after the page closes and watane quits. On reopen it resumes from its last finished step, without running a finished step again, and shows whether the round finished or failed.
 
 ### 2.2 The map
 
@@ -54,6 +55,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-JDG-2** Each running judge gives an impression on each new node: a claim's plausibility alone with the question, an edge's strength as if its source were true. An impression is an assessment.
 - **F-JDG-3** An impression is labelled with the judge and the participant, such as "judge (Jev) for Alice". "Outside my knowledge" counts as one half.
 - **F-JDG-4** Jev (TypeSafe System One) is the default judge profile. Several judges may run on one deliberation, each in its own voice.
+- **F-JDG-5** A judge answer is awaited once per request key. A restart retains that key, so retrying the same judgment neither polls for an answer nor spends the judge budget again.
 
 ### 2.4 Credence and the answer
 
@@ -76,6 +78,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-EXP-6** The next round goes to the node with the highest value of information, halved for each round it already had.
 - **F-EXP-7** Exploration stops when every node is below a threshold or the budget is spent, and says which.
 - **F-EXP-8** A failed proposer, sorter, judge or extraction step is skipped and shown; it never stops the deliberation.
+- **F-EXP-10** A failed role step distinguishes not allowed, refused, unavailable, failed and unreadable in the page's explanation. A failed judge step names its typed cause.
 - **F-EXP-9** A rejected proposal is not proposed again for that node.
 
 ### 2.6 Transcripts
@@ -93,6 +96,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-WLS-2** From step 5 it holds "ask P about C" for the people whose stance would move the answer most.
 - **F-ROL-1** Roles: proposer, sorter, judge, extractor, facilitator. Each takes only its items.
 - **F-ROL-2** No role states in a person's name; it drafts, and the person confirms (F-AGT-2).
+- **F-ROL-3** A role turn is one awaited call. A draft recovered after a quit remains pending until the person confirms it; replay alone never confirms or publishes that draft.
 
 ### 2.8 Interface
 
@@ -111,6 +115,7 @@ The page meets the shared rules F-APP-1 to F-APP-5 and F-SHW-1 to F-SHW-8 (`../a
 - **F-PAG-4** Every node opens to its stances and impressions: author, voice, basis, state, provenance and history (F-APP-2, F-CRD-5).
 - **F-PAG-5** A person raises claims and edges, gives stances, retracts their own, confirms drafts and imports a transcript from the page.
 - **F-PAG-6** The demo: a question typed by the viewer, explored live by the proposers and the default judge.
+- **F-PAG-7** Reopening a question reads the round's saved progress, result, failures and pending drafts; it does not depend on the page having stayed open during exploration.
 - **F-SHW-D1** The map grows live: claims as cards, pros and cons apart, edges as visible things that can themselves be attacked; a new argument arrives with a short motion where it lands.
 - **F-SHW-D2** Each node shows its credence as a bar that moves as arguments arrive; the question's answer is the largest number on the page.
 - **F-SHW-D3** The cruxes are marked on the map and listed beside it: "what would change the answer".
