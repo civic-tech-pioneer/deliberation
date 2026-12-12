@@ -6,6 +6,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S476 deliberation upkeep: S417 and S343 follow-ups
+Sketched 2026-12-12 by Deputy Scissors. Upkeep lane (size rule exempt). Builder Codex, reviewer Claude.
+1. A regression test drives `tick` after a recorded root lands and checks that both proposer skip issues clear while a sorter issue remains (#146, polish; `logic/src/runner.rs:1312`).
+2. The duplicated `*_with_source` helpers are consolidated where it stays small, with no behaviour change (#109 P2.8).
+- Touches: `logic/src/runner.rs` and the module holding the `*_with_source` helpers, their tests. Interfaces: none.
+- Constraints: #109 P2.7 (the transcript panel's feel) needs a design call and stays out. PR body `Fixes #146`, `Refs #109` with a comment naming P2.7 as open. No file S463 will touch beyond these.
+
+
 ### S463 deliberation: a question round survives quitting watane (async-first M4)
 Sketched 2026-12-12 by Deputy Paper. Main line: AF3 (rank 3), the next ready part of async-first. Builder Codex, reviewer Claude. Initiative part: async-first / M4 (below, with its contracts verbatim). spec-check not run on design/ at this sketch: the first task brings design/FUNCTIONAL.md and design/TECHNICAL.md to M4 before code, as system-one's S355 did for M1.
 1. Bo opens a question, governs it with judge Jev and a role, closes the page and quits watane mid-round; when he opens watane again the round goes on from its last finished step, no finished step runs again, and the page shows how the round ended (the part's done-when: ST6's demo with the page closed and the app quit between steps).
