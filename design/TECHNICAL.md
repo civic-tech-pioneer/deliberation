@@ -137,6 +137,32 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 
 ## 4. Worklist and roles
 
+**Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each round is a
+`watane-durable` workflow named `question-round`, keyed by the question and
+round number, with a stable JSON input snapshot. The mod exports
+`watane:workflow/workflow@0.1.0` and uses its journal in its own state. The
+workflow has a named step for each governed proposer in order, then the sorter
+if enabled, then the judge for every new node. A completed step returns its
+journaled answer during replay. C5 `sessions.role-turn` takes a stable key,
+the profile and a tool-less text prompt, and returns answer, session and turn
+or a typed error. C8 `judge` takes the saved request id with the claim and
+basis and returns the verdict or a typed error. Neither result is polled.
+An interrupted C5 call can have a recorded failure on retry of the same key;
+the round records that failure and continues under F-EXP-8. At most three
+attempts use distinct keys, each stable across recovery. Each result and
+failure is stored with its step name. The workflow runner writes the terminal
+round result and notifies `changed` before finishing. A fresh page reads the
+saved round rows and `workflow.status` through checked C4 calls (F-PAG-7).
+The exploration timer selects a new node and starts its workflow when the page
+is closed; it does not check the progress of a judge or role call.
+
+A role answer is held as a private round draft until the creator confirms it
+through an additive C4 call. The round status exposes the pending draft, the
+step's typed failure, and its terminal outcome to the creator. Confirmation
+applies the existing sorted outcomes through C1 and is idempotent. Replay
+cannot execute confirmation; a resumed draft remains pending after a quit
+(F-ROL-3). This does not give a role the participant's voice.
+
 | `deliberation.worklist-1` need | When | Priority | Taker |
 |---|---|---|---|
 | `stance` | a crux without the reader's stance; a claim without any person's | VoI | person |
@@ -152,7 +178,8 @@ never a wait. An outside agent may take `impression` or `stance` items
 through the toolset, claiming them as a role does (F-WRK-3).
 
 - **Proposer** (EXP-02): a tool-less C5 session per turn, through C1's
-  role pattern on a round item (below). **Known limit S269.7:** its prompt
+  role pattern on a round item (below) before S463; the async round uses C5
+  `role-turn` directly and holds the answer for confirmation. **Known limit S269.7:** its prompt
   has the question, the target and, for a link, its source and target, but
   not the path from the target to the root. The link prompt forbids
   disputing its source (F-EXP-5). Positions are root claims keyed by their question;
@@ -163,7 +190,7 @@ through the toolset, claiming them as a role does (F-WRK-3).
   the proposer's voice; *duplicate* notes the proposer; *replace*, *merge*
   re-raise new text on agent-only nodes; *refine* is a private note;
   *other side* flips polarity; *undercut* attacks the edge; *drop* is
-  remembered. A con against a node a judge put at ≥ 0.8 is asked again:
+  remembered when the creator confirms the round draft. A con against a node a judge put at ≥ 0.8 is asked again:
   dispute, undercut, or drop. **Known limit S336.1:** the sorter runs on
   its own agent profile (`sorter`), not Jev, and neither saturation per side
   nor the ≥ 0.8 re-ask is built yet.
@@ -198,8 +225,9 @@ creator's `roles` name the proposers (`proposer`, `proposer-2`) and the
 `sorter`; each name is also its agent profile, and each runs under its own
 C1 role on deliberation's round items: `proposer-round`,
 `proposer-2-round`, `sorter-round`, item and worklist kind
-`deliberation.worklist`, output kind `deliberation.raise`. `open` and
-`govern` declare them; the owner enables them in Attitudes. A round on a
+`deliberation.worklist`, output kind `deliberation.raise` in the old path.
+`open` and `govern` declare them; the owner enables them in Attitudes.
+S463 uses the participant's C5 allowance for the same profiles. A round on a
 node gives each governed proposer a turn, in the order of `roles`. Each
 turn is a new round item: a C1 subject of kind `deliberation.worklist`,
 title `<profile> round <n>`, body a compact JSON object with sorted keys:
@@ -225,7 +253,8 @@ the target; `other-side` the same with the other polarity; `undercut`
 attacks the named edge; `duplicate` and `refine` write nothing and name the
 node; `replace` and `merge` raise the new text with each edge of the named
 claim and retract deliberation's raise of that claim and those edges;
-`drop` remembers the canonical text for the node. **Replace and merge are
+`drop` remembers the canonical text for the node. S463 keeps these outcomes
+as a draft until the creator confirms. **Replace and merge are
 guarded** (F-EXP-4): a claim that a person raised (a raise in its C1 history
 without a role result) or took a stance on (a stance or draft in a voice
 that is not `agent:`), or a root, is never touched; the proposal is added
@@ -369,12 +398,16 @@ stance has C1 voice `self`. Deliberation has no participant-authenticated C1
 clear for it, so its detail offers only an Attitudes link. Attitudes now has a current-stance Retract control and a `subject`/`kind` link. The detail uses `stance-target` to hand the participant to that control. A confirmed stance is still cleared on the Attitudes page. C1's voice check is unchanged.
 
 The world imports C1 API, C5 sessions, C7 timers and timer sink,
-C8 judge, and host state and caller; it exports `api` and timer sink. The
+C8 judge, and host state and caller; it exports `api`, timer sink and
+`watane:workflow/workflow@0.1.0`. The
 page and other callers use this same interface. `changed(space, question)`
 notifies readers to re-read checked calls. Watane's `Call { interface, provider }` grant controls C8 and
 can be withdrawn. A refusal is shown as "judge not available", not made into
 a verdict. Deliberation holds no Jev key, account or origin. Its own durable
-C7 timers run proposer and judge jobs while the app runs with the page closed. Each failed row gets at most three attempts in all, except that `role_disabled` does not consume an attempt for a proposer row.
+C7 timers used to run proposer and judge polling jobs. S463 replaces those
+jobs with awaited workflow steps; timers now start exploration while the page
+is closed and recover unfinished workflows. Each failed step gets at most
+three attempts in all, except that `role_disabled` does not consume an attempt for a proposer step.
 When a proposer role is disabled, its next attempt is scheduled after one minute without consuming its failure budget. Enabling the role later lets the same question explore; other failures remain capped at three attempts.
 **Known limit S303 R1.1:** proposer rows already capped by `role_disabled` before S303 stay stuck; pre-release stored data is not upgraded.
 **Known limit S303 R1.3:** an exploring question with its proposer role off calls C1 once per minute without an end, and a newly enabled role may take about one minute to be noticed.
@@ -394,8 +427,9 @@ form are not cleared by the per-node issue cleanup. The section 4 no-migration
 rule applies because no space holds real data yet.
 **Known limit R2.6:** retries can occur sooner than their per-row backoff
 when another job schedules an earlier tick.
-C1's role pattern runs tool-less C5 proposer sessions and stores their
-checked output in the proposer role voice. The resulting claim and edge
+C1's role pattern ran tool-less C5 proposer sessions before S463. S463 awaits
+C5 directly and keeps its output as a private draft until confirmation.
+The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
 links the role result. This is a known C1 limitation for new subjects. C8 verdicts are stored as assessments in
 deliberation's capability voice with judge, request id and participant in
