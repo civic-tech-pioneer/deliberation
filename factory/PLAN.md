@@ -6,6 +6,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S476 deliberation upkeep: S417 and S343 follow-ups
+Sketched 2026-12-12 by Deputy Scissors. Upkeep lane (size rule exempt). Builder Codex, reviewer Claude.
+1. A regression test drives `tick` after a recorded root lands and checks that both proposer skip issues clear while a sorter issue remains (#146, polish; `logic/src/runner.rs:1312`).
+2. The duplicated `*_with_source` helpers are consolidated where it stays small, with no behaviour change (#109 P2.8).
+- Touches: `logic/src/runner.rs` and the module holding the `*_with_source` helpers, their tests. Interfaces: none.
+- Constraints: #109 P2.7 (the transcript panel's feel) needs a design call and stays out. PR body `Fixes #146`, `Refs #109` with a comment naming P2.7 as open. No file S463 will touch beyond these.
+
+
 ### S463 deliberation: a question round survives quitting watane (async-first M4)
 Sketched 2026-12-12 by Deputy Paper. Main line: AF3 (rank 3), the next ready part of async-first. Builder Codex, reviewer Claude. Initiative part: async-first / M4 (below, with its contracts verbatim). spec-check not run on design/ at this sketch: the first task brings design/FUNCTIONAL.md and design/TECHNICAL.md to M4 before code, as system-one's S355 did for M1.
 1. Bo opens a question, governs it with judge Jev and a role, closes the page and quits watane mid-round; when he opens watane again the round goes on from its last finished step, no finished step runs again, and the page shows how the round ended (the part's done-when: ST6's demo with the page closed and the app quit between steps).
@@ -18,7 +26,7 @@ Sketched 2026-12-12 by Deputy Paper. Main line: AF3 (rank 3), the next ready par
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
-Ledger: https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/async-first.md (commit 2a0a530). Builds on: M1, M2, A6. Status: ready 2026-12-12 (Deputy Paper): M1 done (system-one S355, 1d467107), A6 done (watane S450, 655780cf), M2's C5-async built and passing its conformance (agentic-harness S424, S425 merged 2549200d); M2's open owner-present answered ask is not used here. In flight as S463.
+Ledger: https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/async-first.md (commit 2a0a530). Builds on: M1, M2, A6. Status: ready 2026-12-12 (Deputy Paper): M1 done (system-one S355, 1d467107), A6 done (watane S450, 655780cf), M2's C5-async built and passing its conformance (agentic-harness S424, S425 merged 2549200d); M2's open owner-present answered ask is not used here. In flight as S463, PARKED 2026-12-12: needs C1 (attitudes) async under A3's admission rule, which the ledger does not plan (deliberation#151; to /decompose async-first).
 Part, verbatim: "M4: a question round's judge and role steps as a durable workflow on 0.2.0: after the app quits mid-round, the round resumes from its last finished step, finished steps not run again, and the page learns on reopen how the round ended; judge through C8-async and roles through C5-async, never polled; timers only for exploration with the page closed; a resumed role step's draft stays a draft until the person confirms it. Done when ST6's demo passes with the page closed and the app quit between steps"
 Story AF3, verbatim: "Bo opens a question in deliberation, closes the page and quits watane mid-round; when he opens watane again the round goes on from its last finished step, and the judge's answer arrives without any polling". Demo: "deliberation's page on a real install, the app quit and reopened between steps (ST6's demo)".
 Contract C-host2 (provider watane), verbatim: "`watane:host@0.2.0`, S434 section 1.3: host streams, `stream-sink`, `stream-producer` and `https-stream` removed; `wasi:http@0.3` to the exact hosts of a mod's grants and account-bound HTTPS for an account the host holds; sessions and toolsets as host resources with today's owner checks; `state.commit`; `timers` kept, `timer-sink.fired` async; collect and subscription functions stay sync. The memory limit only". Contract tests: "watane-dev's Harness fakes and contract tests for async functions (A5); A1's record for the concurrency, cancellation and grant-check facts of D-AF1 and D-AF4".
@@ -28,6 +36,8 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-12 (Deputy Paper) S463 second BLOCKED: A3 admits only async nested calls, and M4 calls attitudes' sync C1; a ledger gap, parked for /decompose async-first. undo: none needed (no code merged).
+- 2026-12-12 (Deputy Paper) S463 BLOCKED (C-wf page start): option A. watane-durable refuses a run its own page starts (owner `page`, origin = the mod: read as the 19.6 fallback, S434 §4.2); C-wf and F-RUN-16 do not exclude it, so it is a gap in watane A6, fixed as watane S464 (watane#667), not a contract change. S463 builds on, its real-stack run after S464. Ruling: deliberation#151. undo: defer M4 (option B).
 - 2026-12-07 (Deputy Scissors, rung 1) S414 r1 P1.2: the code follows F-DEL-6 "up to three readings", so one reading is accepted (the sketch had said two or three); no spec change. Duplicate readings and positions are refused with `duplicate_readings`. undo: cheap (a count check).
 - 2026-12-06 (Deputy Scissors, rung 1) S414 interface: readings enter C4 additively (a new call or option beside `open`, the build team picks), never by changing `open`'s signature, so the calling mods of watane-mods keep working. Clauses: F-DEL-6, TECHNICAL Not designed yet. undo: cheap until a caller uses it.
 - 2026-12-05 (Deputy Scissors) S392 r2: accepted AR-S392.1 (a role-refused preview can add a paused question in a space whose only live attitudes come from another capability; fix is attitudes C1 replay ordering), merged with 7 polish left to #135. undo: #135.
