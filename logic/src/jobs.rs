@@ -67,7 +67,7 @@ pub(crate) fn view(space: &str, question: &str) -> Result<View, String> {
 }
 
 fn load() -> Result<Value, String> {
-    match state::get(STORE) {
+    match state::get(STORE).map_err(|e| format!("state_get:{e:?}"))? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_jobs_store".into()),
         None => Ok(json!({"next": 0, "questions": {}, "timers": {}})),
     }
@@ -75,7 +75,7 @@ fn load() -> Result<Value, String> {
 
 fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_jobs_store".to_string())?;
-    state::put(STORE, &bytes);
+    state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
 }
 
@@ -152,7 +152,7 @@ fn unschedule(data: &mut Value, space: &str, question: &str) {
         .as_str()
         .map(str::to_string)
     {
-        timers::cancel(&id);
+        let _ = timers::cancel(&id);
         data["timers"]
             .as_object_mut()
             .map(|timers| timers.remove(&id));
@@ -206,7 +206,14 @@ pub(crate) fn govern(
     let mut data = load()?;
     entry(&data, space, question)?;
     let row = &mut data["questions"][space][question];
-    apply_govern(row, &caller::identity(), budget, roles, judges, muted)?;
+    apply_govern(
+        row,
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        budget,
+        roles,
+        judges,
+        muted,
+    )?;
     if data["questions"][space][question]["state"] == "exploring"
         && data["questions"][space][question]["timer"].is_null()
     {
@@ -254,7 +261,13 @@ pub(crate) fn steer(
     let mut data = load()?;
     entry(&data, space, question)?;
     let row = &mut data["questions"][space][question];
-    apply_steer(row, &caller::identity(), node, mode, known)?;
+    apply_steer(
+        row,
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        node,
+        mode,
+        known,
+    )?;
     if row["state"] == "exploring" && row["timer"].is_null() {
         schedule(&mut data, space, question, FIRST_TICK_MS)?;
     }
@@ -321,7 +334,11 @@ fn transition(space: &str, question: &str, to: &str, finishing: bool) -> Result<
     entry(&data, space, question)?;
     // Validate and mutate a copy before touching the durable timer.
     let mut row = data["questions"][space][question].clone();
-    apply_transition(&mut row, &caller::identity(), to)?;
+    apply_transition(
+        &mut row,
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        to,
+    )?;
     unschedule(&mut data, space, question);
     data["questions"][space][question]["state"] = row["state"].clone();
     if keeps_timer(to, finishing) {
@@ -353,16 +370,6 @@ pub(crate) fn stop(space: &str, question: &str, finishing: bool) -> Result<(), S
 }
 pub(crate) fn archive(space: &str, question: &str, finishing: bool) -> Result<(), String> {
     transition(space, question, "archived", finishing)
-}
-
-/// Keep ticking a question that is not exploring while its round in flight finishes (F-DEL-4).
-pub(crate) fn keep_finishing(space: &str, question: &str, delay_ms: u64) -> Result<(), String> {
-    let mut data = load()?;
-    if entry(&data, space, question)?["timer"].is_null() {
-        schedule(&mut data, space, question, delay_ms)?;
-        save(&data)?;
-    }
-    Ok(())
 }
 
 /// A durable firing releases its id. The caller decides which job to run next.

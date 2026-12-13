@@ -14,6 +14,7 @@ fn voice() -> String {
     format!("agent:{}", crate::CAPABILITY_IDENTITY)
 }
 
+#[cfg(test)]
 fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() -> T) -> T {
     match mode {
         WriteMode::Own => own(),
@@ -34,7 +35,7 @@ fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> S
     provenance
 }
 
-fn write(
+async fn write(
     space: &str,
     node: &str,
     kind: &str,
@@ -45,13 +46,13 @@ fn write(
 ) -> Result<String, String> {
     let source = provenance_source(
         provenance_details.0,
-        &caller::identity(),
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         provenance_details.1,
     );
-    store(space, node, kind, value, basis, mode, source)
+    store(space, node, kind, value, basis, mode, source).await
 }
 
-fn store(
+async fn store(
     space: &str,
     node: &str,
     kind: &str,
@@ -60,21 +61,44 @@ fn store(
     mode: WriteMode,
     source: String,
 ) -> Result<String, String> {
-    open::declare()?;
+    open::declare().await?;
     let physical = open::physical(space, node)?;
     let provenance = SourceProvenance { source };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    dispatch(
-        mode,
-        || api::state(space, &physical, &kind, &value, basis, &provenance, &voice),
-        || api::draft(space, &physical, &kind, &value, basis, &provenance, &voice),
-    )
+    match mode {
+        WriteMode::Own => {
+            api::state(
+                space.to_owned(),
+                physical,
+                kind,
+                value,
+                basis.to_owned(),
+                provenance,
+                voice,
+            )
+            .await
+        }
+        WriteMode::Draft => {
+            api::draft(
+                space.to_owned(),
+                physical,
+                kind,
+                value,
+                basis.to_owned(),
+                provenance,
+                voice,
+            )
+            .await
+        }
+    }
 }
 
-fn checked_node(space: &str, node: &str) -> Result<(), String> {
-    open::declare()?;
-    let record = api::get(&open::physical(space, node)?)?.ok_or("node_missing")?;
+async fn checked_node(space: &str, node: &str) -> Result<(), String> {
+    open::declare().await?;
+    let record = api::get(open::physical(space, node)?.to_owned())
+        .await?
+        .ok_or("node_missing")?;
     if record.space != space
         || record.origin.capability != crate::CAPABILITY_IDENTITY
         || !matches!(
@@ -87,9 +111,11 @@ fn checked_node(space: &str, node: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn checked_question(space: &str, question: &str) -> Result<(), String> {
-    open::declare()?;
-    let record = api::get(&open::physical(space, question)?)?.ok_or("question_missing")?;
+async fn checked_question(space: &str, question: &str) -> Result<(), String> {
+    open::declare().await?;
+    let record = api::get(open::physical(space, question)?.to_owned())
+        .await?
+        .ok_or("question_missing")?;
     if record.space != space
         || record.origin.capability != crate::CAPABILITY_IDENTITY
         || !record.kind.ends_with("#deliberation.question")
@@ -122,7 +148,7 @@ fn prepare_claim_target(
 
 type Details<'a> = (&'a str, Option<&'a str>);
 
-pub(crate) fn raise_claim(
+pub(crate) async fn raise_claim(
     space: &str,
     question: &str,
     text: &str,
@@ -130,10 +156,10 @@ pub(crate) fn raise_claim(
     polarity: Option<Polarity>,
     mode: WriteMode,
 ) -> Result<String, String> {
-    raise_claim_with_role_result(space, question, text, target, polarity, mode, None)
+    raise_claim_with_role_result(space, question, text, target, polarity, mode, None).await
 }
 
-pub(crate) fn raise_claim_with_role_result(
+pub(crate) async fn raise_claim_with_role_result(
     space: &str,
     question: &str,
     text: &str,
@@ -152,9 +178,10 @@ pub(crate) fn raise_claim_with_role_result(
         ("raise-claim", role_result),
         ("raise-edge", role_result),
     )
+    .await
 }
 
-pub(crate) fn raise_edge(
+pub(crate) async fn raise_edge(
     space: &str,
     question: &str,
     polarity: Polarity,
@@ -171,24 +198,28 @@ pub(crate) fn raise_edge(
         mode,
         ("raise-edge", None),
     )
+    .await
 }
 
 /// The one claim path: `claim_details` is the claim's provenance pair, `edge_details` the edge's.
 #[expect(clippy::too_many_arguments, reason = "the callers' signatures stay")]
-pub(crate) fn raise_claim_with(
+pub(crate) async fn raise_claim_with(
     space: &str,
     question: &str,
     text: &str,
     target: Option<&str>,
     polarity: Option<Polarity>,
     mode: WriteMode,
-    claim_details: Details,
-    edge_details: Details,
+    claim_details: Details<'_>,
+    edge_details: Details<'_>,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    prepare_claim_target(target, polarity, |target| checked_node(space, target))?;
-    let claim = open::claim(space, text)?;
-    write(space, &claim, RAISE, vec![], "opinion", mode, claim_details)?;
+    checked_question(space, question).await?;
+    prepare_claim_target(target, polarity, |_| Ok(()))?;
+    if let Some(target) = target {
+        checked_node(space, target).await?;
+    }
+    let claim = open::claim(space, text).await?;
+    write(space, &claim, RAISE, vec![], "opinion", mode, claim_details).await?;
     if let (Some(target), Some(polarity)) = (target, polarity) {
         raise_edge_with(
             space,
@@ -198,30 +229,31 @@ pub(crate) fn raise_claim_with(
             target,
             mode,
             edge_details,
-        )?;
+        )
+        .await?;
     }
     Ok(claim)
 }
 
 /// The one edge path, with the provenance pair the caller names.
-pub(crate) fn raise_edge_with(
+pub(crate) async fn raise_edge_with(
     space: &str,
     question: &str,
     polarity: Polarity,
     source: &str,
     target: &str,
     mode: WriteMode,
-    details: Details,
+    details: Details<'_>,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    checked_node(space, source)?;
-    checked_node(space, target)?;
-    let edge = open::edge(space, polarity_name(polarity), source, target)?;
-    write(space, &edge, RAISE, vec![], "opinion", mode, details)?;
+    checked_question(space, question).await?;
+    checked_node(space, source).await?;
+    checked_node(space, target).await?;
+    let edge = open::edge(space, polarity_name(polarity), source, target).await?;
+    write(space, &edge, RAISE, vec![], "opinion", mode, details).await?;
     Ok(edge)
 }
 
-pub(crate) fn stance(
+pub(crate) async fn stance(
     space: &str,
     node: &str,
     per_mille: u16,
@@ -232,18 +264,18 @@ pub(crate) fn stance(
         BasisKind::Opinion => "opinion",
         BasisKind::Assessment => "assessment",
     };
-    stance_with(space, node, per_mille, basis, mode, ("stance", None))
+    stance_with(space, node, per_mille, basis, mode, ("stance", None)).await
 }
 
-pub(crate) fn stance_with(
+pub(crate) async fn stance_with(
     space: &str,
     node: &str,
     per_mille: u16,
     basis: &str,
     mode: WriteMode,
-    details: Details,
+    details: Details<'_>,
 ) -> Result<String, String> {
-    checked_node(space, node)?;
+    checked_node(space, node).await?;
     if per_mille > 1000 {
         return Err("stance_out_of_range".into());
     }
@@ -256,6 +288,7 @@ pub(crate) fn stance_with(
         mode,
         details,
     )
+    .await
 }
 
 fn escape(value: &str) -> String {
@@ -321,21 +354,21 @@ fn check_impression_in_question(
 
 /// An outside judge's impression on a node of `question`, as an assessment in deliberation's
 /// capability voice with the caller in provenance (S360 voice ruling).
-pub(crate) fn impression(
+pub(crate) async fn impression(
     space: &str,
     question: &str,
     node: &str,
     per_mille: Option<u16>,
     model: &str,
 ) -> Result<String, String> {
-    checked_question(space, question)?;
-    checked_node(space, node)?;
-    let caller = caller::identity();
+    checked_question(space, question).await?;
+    checked_node(space, node).await?;
+    let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
     let governance = crate::jobs::view(space, question)?;
+    check_impression(&caller, &governance.judges, per_mille, model)?;
+    let known = crate::read::in_map(space, question, node).await?;
     let value =
-        check_impression_in_question(&caller, &governance.judges, per_mille, model, || {
-            crate::read::in_map(space, question, node)
-        })?;
+        check_impression_in_question(&caller, &governance.judges, per_mille, model, || Ok(known))?;
     let source = impression_source(&caller, &governance.creator, per_mille, model);
     store(
         space,
@@ -346,11 +379,17 @@ pub(crate) fn impression(
         WriteMode::Own,
         source,
     )
+    .await
 }
 
-pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> Result<(), String> {
-    open::declare()?;
-    checked_node(space, node)?;
+pub(crate) async fn retract(
+    space: &str,
+    node: &str,
+    kind: &str,
+    mode: WriteMode,
+) -> Result<(), String> {
+    open::declare().await?;
+    checked_node(space, node).await?;
     if !matches!(kind, RAISE | STANCE) {
         return Err("invalid_retract_kind".into());
     }
@@ -358,7 +397,13 @@ pub(crate) fn retract(space: &str, node: &str, kind: &str, mode: WriteMode) -> R
         return Err("draft_retraction_unsupported".into());
     }
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    api::retract(space, &open::physical(space, node)?, &kind, &voice())
+    api::retract(
+        space.to_owned(),
+        open::physical(space, node)?,
+        kind,
+        voice(),
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -15,7 +15,10 @@ step python3 ../attitudes/scripts/copy-ui-kit.py ui-src --check
 step python3 -B -m unittest discover -s scripts -p 'test_*.py'
 if [ -f logic/Cargo.toml ]; then
   step cargo +nightly fmt --manifest-path logic/Cargo.toml --check  # nightly: rustfmt.toml options
-  step cargo clippy --manifest-path logic/Cargo.toml --all-targets -- -D warnings
+  test -f ../watane/dev/durable/Cargo.toml || { echo 'missing watane checkout' >&2; exit 1; }
+  ( lock_saved=$(mktemp); cp logic/Cargo.lock "$lock_saved"
+    trap 'cp "$lock_saved" logic/Cargo.lock; rm -f "$lock_saved"' EXIT
+    step cargo clippy --manifest-path logic/Cargo.toml --all-targets --config 'patch.crates-io.watane-durable.path="../watane/dev/durable"' -- -D warnings )
   if command -v cargo-deny >/dev/null; then
     step cargo deny --manifest-path logic/Cargo.toml check bans licenses sources
   else echo "== cargo-deny not installed: skipped"; fi

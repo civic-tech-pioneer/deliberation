@@ -1,14 +1,15 @@
-package mods:deliberation@0.1.0;
+package mods:deliberation@0.2.0;
 
 world deliberation {
-  import watane:host/state@0.1.0;
-  import watane:host/caller@0.1.0;
-  import watane:host/timers@0.1.0;
-  import mods:attitudes/api@0.1.0;
-  import mods:agent/sessions@0.1.0;
+  import watane:host/state@0.2.0;
+  import watane:host/caller@0.2.0;
+  import watane:host/timers@0.2.0;
+  import mods:attitudes/api@0.2.0;
+  import mods:agent/sessions@0.2.0;
   import mods:system-one/judge@0.1.0;
   import changes;
-  export mods:attitudes/changes@0.1.0;
-  export watane:host/timer-sink@0.1.0;
+  export mods:attitudes/changes@0.2.0;
+  export watane:host/timer-sink@0.2.0;
+  export watane:workflow/workflow@0.1.0;
   export api;
 }

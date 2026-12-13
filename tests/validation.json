@@ -18,6 +18,16 @@
         "node": "n"
       },
       "returns": { "err": "unknown_question" }
+    },
+    {
+      "call": "api.round-progress",
+      "args": { "space": "demo", "question": "missing" },
+      "returns": { "err": "unknown_question" }
+    },
+    {
+      "call": "api.confirm-round-draft",
+      "args": { "space": "demo", "question": "missing", "draft": "d" },
+      "returns": { "err": "unknown_question" }
     }
   ]
 }

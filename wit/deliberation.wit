@@ -1,4 +1,4 @@
-package mods:deliberation@0.1.0;
+package mods:deliberation@0.2.0;
 
 /// C4: one question's argument map, its attitudes and answer.
 interface api {
@@ -20,26 +20,26 @@ interface api {
   record attitude-entry { author: string, voice: string, kind: string, per-mille: u16, basis: string, state: string, provenance: string }
   record argument { edge: string, source: string, polarity: polarity, weight: f64 }
   record node-detail { id: string, base: u16, credence: u16, settled: bool, semantics: string, entries: list<attitude-entry>, arguments: list<argument> }
-  %list: func(space: string) -> result<list<deliberation-record>, string>;
-  open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
-  open-readings: func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
-  govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
-  pause: func(space: string, question: string) -> result<_, string>;
-  resume: func(space: string, question: string) -> result<_, string>;
-  stop: func(space: string, question: string) -> result<_, string>;
-  archive: func(space: string, question: string) -> result<_, string>;
-  %map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
-  answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
-  research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
-  cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
-  worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
-  inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
-  raise-claim: func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
-  raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
-  stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
-  retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+  %list: async func(space: string) -> result<list<deliberation-record>, string>;
+  open: async func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+  open-readings: async func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
+  govern: async func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+  pause: async func(space: string, question: string) -> result<_, string>;
+  resume: async func(space: string, question: string) -> result<_, string>;
+  stop: async func(space: string, question: string) -> result<_, string>;
+  archive: async func(space: string, question: string) -> result<_, string>;
+  %map: async func(space: string, question: string, lens: lens) -> result<map-view, string>;
+  answer: async func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+  research: async func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
+  cruxes: async func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
+  worklist: async func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
+  inspect: async func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+  raise-claim: async func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
+  raise-edge: async func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
+  stance: async func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
+  retract: async func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
   /// S360: an enabled outside judge's impression; none is "outside my knowledge" (counts 500).
-  impression: func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
+  impression: async func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
   record speaker-mapping { speaker: string, target: string }
   record transcript-line { turn: u32, speaker: string, text: option<string>, claims: list<string>, nodes: list<string> }
   record transcript-rejection { turn: u32, reason: string }
@@ -47,24 +47,30 @@ interface api {
   record transcript-node { id: string, text: string, kind: string }
   record utterance-record { transcript: string, turn: u32, speaker: string, quote: option<string> }
   record attitude-target { subject: string, kind: string }
-  stance-target: func(space: string, node: string) -> result<attitude-target, string>;
-  import-transcript: func(space: string, question: string, text: string, speakers: list<speaker-mapping>, quotes: bool, agent: bool) -> result<transcript-record, string>;
-  transcripts: func(space: string, question: string) -> result<list<transcript-record>, string>;
-  transcript-nodes: func(space: string, question: string) -> result<list<transcript-node>, string>;
-  utterances: func(space: string, node: string) -> result<list<utterance-record>, string>;
-  claim-id: func(text: string) -> string;
-  demo-item: func(space: string, node: string) -> result<string, string>;
-  run-demo: func(space: string) -> result<string, string>;
+  stance-target: async func(space: string, node: string) -> result<attitude-target, string>;
+  import-transcript: async func(space: string, question: string, text: string, speakers: list<speaker-mapping>, quotes: bool, agent: bool) -> result<transcript-record, string>;
+  transcripts: async func(space: string, question: string) -> result<list<transcript-record>, string>;
+  transcript-nodes: async func(space: string, question: string) -> result<list<transcript-node>, string>;
+  utterances: async func(space: string, node: string) -> result<list<utterance-record>, string>;
+  claim-id: async func(text: string) -> string;
+  demo-item: async func(space: string, node: string) -> result<string, string>;
+  run-demo: async func(space: string) -> result<string, string>;
   record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
-  sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
+  sways: async func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
   enum steer-mode { auto, expand, stop }
   record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
   record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
-  exploration: func(space: string, question: string) -> result<exploration-record, string>;
-  steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+  exploration: async func(space: string, question: string) -> result<exploration-record, string>;
+  steer: async func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
   record proposal-record { round: u32, proposer: string, text: string, polarity: polarity, outcome: string, node: option<string>, note: string }
-  proposals: func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
+  proposals: async func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
+  record round-step { name: string, state: string, failure: option<string> }
+  record round-draft { id: string, node: string, proposer: string, text: string, polarity: polarity }
+  record round-view { id: string, number: u32, state: string, steps: list<round-step>, drafts: list<round-draft>, outcome: option<string> }
+  round-progress: async func(space: string, question: string) -> result<option<round-view>, string>;
+  confirm-round-draft: async func(space: string, question: string, draft: string) -> result<string, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.
-interface changes { changed: func(space: string, question: string); }
+interface changes { use watane:host/refusal@0.2.0.{code};
+  changed: async func(space: string, question: string) -> result<_, code>; }
