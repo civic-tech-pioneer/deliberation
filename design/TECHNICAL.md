@@ -141,7 +141,7 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 `watane-durable` workflow named `question-round`, keyed by the question and
 round number, with a stable JSON input snapshot. The mod exports
 `watane:workflow/workflow@0.1.0` and uses its journal in its own state. Every
-callable C4 export is async under host 0.2.0; its argument and result meanings
+callable `mods:deliberation/api@0.2.0` export is async under host 0.2.0; its argument and result meanings
 stay the same. C1 is the async `mods:attitudes/api@0.2.0` as shipped by S493.
 The workflow has a named step for each governed proposer in order, then the sorter
 if enabled, then the judge for every new node. A completed step returns its
