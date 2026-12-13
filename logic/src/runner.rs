@@ -1,7 +1,7 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
 use crate::exports::mods::deliberation::api::{
-    Bases, ExplorationRecord, Lens, MapView, Polarity, ProposalRecord, QueueItem, SteerMode,
-    Voices, WriteMode,
+    Bases, ExplorationRecord, Lens, MapView, Polarity, ProposalRecord, QueueItem, RoundDraft,
+    RoundStep, RoundView, SteerMode, Voices, WriteMode,
 };
 use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
@@ -12,14 +12,14 @@ use std::collections::BTreeMap;
 const STORE: &str = "deliberation-runner-v1";
 const MAX_ATTEMPTS: u32 = 3;
 fn load() -> Result<Value, String> {
-    match state::get(STORE) {
+    match state::get(STORE).map_err(|e| format!("state_get:{e:?}"))? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_runner_store".into()),
         None => Ok(json!({"questions": {}})),
     }
 }
 fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_runner_store".to_string())?;
-    state::put(STORE, &bytes);
+    state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
 }
 fn both() -> Lens {
@@ -189,7 +189,7 @@ fn plan_for(
 }
 
 /// The exploration plan for any caller (F-SHW-D5, F-DEL-3).
-pub(crate) fn exploration(space: &str, question: &str) -> Result<ExplorationRecord, String> {
+pub(crate) async fn exploration(space: &str, question: &str) -> Result<ExplorationRecord, String> {
     let governance = jobs::view(space, question)?;
     let root = open::snapshot(space)?
         .questions
@@ -199,7 +199,7 @@ pub(crate) fn exploration(space: &str, question: &str) -> Result<ExplorationReco
         .ok_or("question_missing")?;
     let mut qrow = load()?["questions"][space][question].clone();
     normalize_rounds(&mut qrow, &root);
-    let (voi, claims_used) = read::exploration_reads(space, question)?;
+    let (voi, claims_used) = read::exploration_reads(space, question).await?;
     let (plan, pending, rounds_used) = plan_for(&qrow, &governance, &voi, claims_used);
     Ok(ExplorationRecord {
         state: governance.state,
@@ -265,6 +265,167 @@ pub(crate) fn proposals(
     ))
 }
 
+pub(crate) fn round_progress(space: &str, question: &str) -> Result<Option<RoundView>, String> {
+    let view = jobs::view(space, question)?;
+    let data = load()?;
+    let row = &data["questions"][space][question];
+    if row.is_null() {
+        return Ok(None);
+    }
+    let caller = crate::watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    let owner = caller == view.creator;
+    let drafts = if owner {
+        row["pending"]
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.iter())
+            .filter_map(|(id, draft)| {
+                Some(RoundDraft {
+                    id: id.clone(),
+                    node: draft["target"].as_str()?.into(),
+                    proposer: draft["proposer"].as_str()?.into(),
+                    text: draft["text"].as_str()?.into(),
+                    polarity: polarity_of(draft["polarity"].as_str()?),
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut steps = Vec::new();
+    if let Some(items) = row["issues"].as_array() {
+        for item in items.iter().filter_map(Value::as_str) {
+            let name = item
+                .split_once(" skipped:")
+                .map(|(name, _)| name)
+                .or_else(|| item.starts_with("judge").then_some("judge"))
+                .unwrap_or("round");
+            steps.push(RoundStep {
+                name: name.into(),
+                state: "failed".into(),
+                failure: Some(item.into()),
+            });
+        }
+    }
+    let status = crate::durable::status(
+        "question-round".into(),
+        crate::durable::round_id(space, question),
+    );
+    let (state, outcome) = match status {
+        Some(crate::exports::watane::workflow::workflow::RunStatus::Running(completed)) => {
+            steps.push(RoundStep {
+                name: format!("explore-{completed}"),
+                state: "running".into(),
+                failure: None,
+            });
+            ("running", None)
+        }
+        Some(crate::exports::watane::workflow::workflow::RunStatus::WaitingForOwner) => {
+            ("waiting", None)
+        }
+        Some(crate::exports::watane::workflow::workflow::RunStatus::Done) => ("done", None),
+        Some(crate::exports::watane::workflow::workflow::RunStatus::Failed(why)) => {
+            ("failed", Some(why))
+        }
+        Some(crate::exports::watane::workflow::workflow::RunStatus::Cancelled) => {
+            ("cancelled", None)
+        }
+        None => ("unknown", None),
+    };
+    let number = rounds_of(row).values().copied().sum();
+    Ok(Some(RoundView {
+        id: question.into(),
+        number,
+        state: state.into(),
+        steps,
+        drafts,
+        outcome,
+    }))
+}
+
+pub(crate) async fn confirm_draft(
+    space: &str,
+    question: &str,
+    draft: &str,
+) -> Result<String, String> {
+    let view = jobs::view(space, question)?;
+    let caller = crate::watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    if caller != view.creator {
+        return Err("not_creator".into());
+    }
+    let mut data = load()?;
+    let row = &data["questions"][space][question];
+    if let Some(id) = row["confirmed"][draft].as_str() {
+        return Ok(id.into());
+    }
+    let pending = row["pending"][draft].clone();
+    if pending.is_null() {
+        return Err("draft_missing".into());
+    }
+    let target = pending["target"]
+        .as_str()
+        .ok_or("corrupt_runner_store")?
+        .to_string();
+    let outcome = match pending["outcome"].as_str() {
+        Some("add") => round::Outcome::Add,
+        Some("duplicate") => round::Outcome::Duplicate,
+        Some("replace") => round::Outcome::Replace,
+        Some("merge") => round::Outcome::Merge,
+        Some("refine") => round::Outcome::Refine,
+        Some("other-side") => round::Outcome::OtherSide,
+        Some("undercut") => round::Outcome::Undercut,
+        _ => return Err("corrupt_runner_store".into()),
+    };
+    let action = round::Action {
+        outcome,
+        node: pending["node"].as_str().map(str::to_string),
+        text: pending["text"]
+            .as_str()
+            .ok_or("corrupt_runner_store")?
+            .into(),
+        polarity: pending["polarity"]
+            .as_str()
+            .ok_or("corrupt_runner_store")?
+            .into(),
+        note: pending["note"].as_str().unwrap_or("").into(),
+    };
+    let map = read::map(space, question, &both()).await?;
+    let snapshot = open::snapshot(space)?;
+    let title = snapshot
+        .questions
+        .iter()
+        .find(|q| q.question_id == question)
+        .map(|q| q.title.as_str())
+        .ok_or("unknown_question")?;
+    let ctx = RoundCtx {
+        space,
+        question,
+        title,
+        map: &map,
+        snapshot: &snapshot,
+        stopping: false,
+    };
+    let result = pending["result"].as_str().unwrap_or("");
+    let made = apply_action(&ctx, &target, &action, result).await?;
+    let row = &mut data["questions"][space][question];
+    if let Some(rows) = row["outcomes"][&target].as_array_mut()
+        && let Some(record) = rows.iter_mut().find(|r| r["draft"].as_str() == Some(draft))
+    {
+        record["outcome"] = json!(action.outcome.name());
+        record["node"] = json!(made);
+        record["draft"] = Value::Null;
+    }
+    row["pending"]
+        .as_object_mut()
+        .ok_or("corrupt_runner_store")?
+        .remove(draft);
+    let id = made.unwrap_or_else(|| draft.into());
+    row["confirmed"][draft] = json!(id);
+    save(&data)?;
+    let _ = crate::mods::deliberation::changes::changed(space.into(), question.into()).await;
+    Ok(id)
+}
+
 fn judge_issue(data: &mut Value, space: &str, question: &str, node: &str, cause: &str) {
     clear_issue(
         data,
@@ -298,13 +459,6 @@ fn apply_judge_status(
     status: judge::JudgeStatus,
 ) -> Option<u64> {
     match status {
-        judge::JudgeStatus::Pending(id) => {
-            let prior = attempts(&data["questions"][space][question]["judges"][node]);
-            data["questions"][space][question]["judges"][node] =
-                json!({"state":"pending", "request":id, "attempts":prior});
-            clear_judge_issue(data, space, question, node);
-            Some(1_000)
-        }
         judge::JudgeStatus::Recorded => {
             data["questions"][space][question]["judges"][node]["state"] = json!("done");
             clear_judge_issue(data, space, question, node);
@@ -518,7 +672,7 @@ fn prefiltered(
 
 /// One step of a round failed: wait, retry, or skip it (F-EXP-8). Returns the wait, or none
 /// when the step is skipped and the round goes on.
-fn step_failed(data: &mut Value, ctx: &RoundCtx, label: &str, cause: &str) -> Option<u64> {
+fn step_failed(data: &mut Value, ctx: &RoundCtx<'_>, label: &str, cause: &str) -> Option<u64> {
     let (space, question) = (ctx.space, ctx.question);
     clear_issue(data, space, question, &format!("{label} skipped:"));
     issue(data, space, question, format!("{label} skipped: {cause}"));
@@ -545,10 +699,10 @@ fn step_failed(data: &mut Value, ctx: &RoundCtx, label: &str, cause: &str) -> Op
 
 /// Drive the round in flight as far as it goes now: start or poll its step, take each answer,
 /// and apply the round when its turns and sorting are done (F-EXP-1, F-EXP-3).
-fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
+async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, String> {
     let (space, question) = (ctx.space, ctx.question);
     loop {
-        let qrow = &data["questions"][space][question];
+        let qrow = data["questions"][space][question].clone();
         let state = qrow["round"].clone();
         let node = state["target"]
             .as_str()
@@ -562,7 +716,7 @@ fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
         let (kept, _) = prefiltered(&proposals, &rejected, &target);
         let sorting = turn >= proposers.len();
         if sorting && (state["sorter"] != true || state["sorted"] == true || kept.is_empty()) {
-            finish_round(data, ctx)?;
+            finish_round(data, ctx).await?;
             return Ok(Some(1_000));
         }
         let (by, role) = if sorting {
@@ -573,64 +727,44 @@ fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
             (by, role)
         };
         let label = by.as_str();
-        let Some(_session) = qrow["proposer"]["session"].as_str() else {
-            let item = match state["item"].as_str() {
-                Some(item) => item.to_string(),
-                None => {
-                    let n = state["n"].as_u64().unwrap_or(1);
-                    let body = if sorting {
-                        let chosen = kept
-                            .iter()
-                            .map(|i| proposals[*i].0.clone())
-                            .collect::<Vec<_>>();
-                        round::sorter_body(ctx.title, &target, &chosen, &ctx.candidates())
-                    } else {
-                        let earlier = proposals.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
-                        round::proposer_body(ctx.title, &target, &earlier, &rejected)
-                    };
-                    let item = proposer::create_item(space, &format!("{by} round {n}"), &body)?;
-                    data["questions"][space][question]["round"]["item"] = json!(item);
-                    item
-                }
-            };
-            match proposer::run(space, role, &item) {
-                Ok(session) => {
-                    data["questions"][space][question]["proposer"]["session"] = json!(session);
-                    clear_issue(data, space, question, &format!("{label} skipped:"));
-                    return Ok(Some(1_000));
-                }
-                Err(cause) => match step_failed(data, ctx, label, &cause) {
-                    Some(wait) => return Ok(Some(wait)),
-                    None => continue,
-                },
+        let item = match state["item"].as_str() {
+            Some(item) => item.to_string(),
+            None => {
+                let n = state["n"].as_u64().unwrap_or(1);
+                let body = if sorting {
+                    let chosen = kept
+                        .iter()
+                        .map(|i| proposals[*i].0.clone())
+                        .collect::<Vec<_>>();
+                    round::sorter_body(ctx.title, &target, &chosen, &ctx.candidates())
+                } else {
+                    let earlier = proposals.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+                    round::proposer_body(ctx.title, &target, &earlier, &rejected)
+                };
+                let item = proposer::create_item(space, &format!("{by} round {n}"), &body).await?;
+                data["questions"][space][question]["round"]["item"] = json!(item);
+                item
             }
         };
-        let item = state["item"]
-            .as_str()
-            .ok_or("corrupt_runner_store")?
-            .to_string();
-        let answer = proposer::complete(space, role, &item).and_then(|done| {
-            done.map(|(value, result)| {
+        let n = state["n"].as_u64().unwrap_or(1);
+        let attempt = attempts(&qrow["proposer"]);
+        let key = format!("round:{space}:{question}:{node}:{n}:{by}:{attempt}");
+        let answer = proposer::run(space, role, &item, &key)
+            .await
+            .and_then(|(value, result)| {
                 if sorting {
                     round::parse_sorted(&value, kept.len())
                         .map(|_| json!(String::from_utf8_lossy(&value)))
                 } else {
                     round::parse_proposals(&value, &by).map(|items| {
-                        json!(
-                            items
-                                .into_iter()
-                                .map(|p| json!({"by": p.by, "text": p.text,
-                                    "polarity": p.polarity, "result": result}))
-                                .collect::<Vec<_>>()
-                        )
+                        json!(items.into_iter().map(|p| json!({
+                        "by": p.by, "text": p.text, "polarity": p.polarity, "result": result
+                    })).collect::<Vec<_>>())
                     })
                 }
-            })
-            .transpose()
-        });
+            });
         match answer {
-            Ok(None) => return Ok(Some(1_000)),
-            Ok(Some(value)) => {
+            Ok(value) => {
                 let qrow = &mut data["questions"][space][question];
                 if sorting {
                     qrow["round"]["answer"] = value;
@@ -658,33 +792,76 @@ fn advance(data: &mut Value, ctx: &RoundCtx) -> Result<Option<u64>, String> {
 }
 
 /// Write one action to the map; the node it made or names (F-EXP-3).
-fn apply_action(
-    ctx: &RoundCtx,
+async fn raise_action(
+    ctx: &RoundCtx<'_>,
+    text: &str,
+    on: &str,
+    polarity: &str,
+    result: &str,
+) -> Result<String, String> {
+    writes::raise_claim_with_role_result(
+        ctx.space,
+        ctx.question,
+        text,
+        Some(on),
+        Some(polarity_of(polarity)),
+        WriteMode::Own,
+        Some(result),
+    )
+    .await
+}
+
+async fn apply_action(
+    ctx: &RoundCtx<'_>,
     node: &str,
     action: &round::Action,
     result: &str,
 ) -> Result<Option<String>, String> {
-    apply_action_with(
-        ctx,
-        node,
-        action,
-        |text, on, polarity| {
-            writes::raise_claim_with_role_result(
-                ctx.space,
-                ctx.question,
-                text,
-                Some(on),
-                Some(polarity_of(polarity)),
-                WriteMode::Own,
-                Some(result),
-            )
-        },
-        |old| writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own),
-    )
+    match action.outcome {
+        round::Outcome::Add | round::Outcome::OtherSide => {
+            raise_action(ctx, &action.text, node, &action.polarity, result)
+                .await
+                .map(Some)
+        }
+        round::Outcome::Undercut => {
+            let edge = action.node.as_deref().ok_or("node_missing")?;
+            raise_action(ctx, &action.text, edge, "attack", result)
+                .await
+                .map(Some)
+        }
+        round::Outcome::Duplicate | round::Outcome::Refine => Ok(action.node.clone()),
+        round::Outcome::Drop => Ok(None),
+        round::Outcome::Replace | round::Outcome::Merge => {
+            let old = action.node.as_deref().ok_or("node_missing")?;
+            let edges = ctx
+                .map
+                .nodes
+                .iter()
+                .filter(|n| n.kind == "edge" && n.source.as_deref() == Some(old))
+                .filter_map(|n| Some((n.id.clone(), n.target.clone()?, n.polarity?)))
+                .filter(|(_, to, _)| to != old)
+                .collect::<Vec<_>>();
+            let mut made = None;
+            for (_, to, polarity) in &edges {
+                let id =
+                    raise_action(ctx, &action.text, to, polarity_name(*polarity), result).await?;
+                made.get_or_insert(id);
+            }
+            if made.is_none() {
+                made = Some(raise_action(ctx, &action.text, node, &action.polarity, result).await?);
+            }
+            for (edge, _, _) in &edges {
+                writes::retract(ctx.space, edge, "deliberation.raise", WriteMode::Own).await?;
+            }
+            writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own).await?;
+            Ok(made)
+        }
+    }
 }
 
+#[cfg(test)]
 fn apply_action_with(
-    ctx: &RoundCtx,
+    ctx: &RoundCtx<'_>,
     node: &str,
     action: &round::Action,
     mut raise: impl FnMut(&str, &str, &str) -> Result<String, String>,
@@ -729,7 +906,40 @@ fn apply_action_with(
 
 /// Apply the round: one action per proposal, its outcome stored, a drop remembered (F-EXP-3,
 /// F-EXP-4, F-EXP-9).
-fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
+fn stage_action(
+    qrow: &mut Value,
+    node: &str,
+    round: u64,
+    index: usize,
+    proposer: &str,
+    action: &round::Action,
+    result: &str,
+) -> String {
+    let id = format!("round:{round}:{node}:{index}");
+    if !qrow["pending"][&id].is_null() || !qrow["confirmed"][&id].is_null() {
+        return id;
+    }
+    qrow["pending"][&id] = json!({
+        "round": round, "target": node, "proposer": proposer,
+        "text": action.text, "polarity": action.polarity,
+        "outcome": action.outcome.name(), "node": action.node,
+        "note": action.note, "result": result,
+    });
+    let rows = &mut qrow["outcomes"][node];
+    if !rows.is_array() {
+        *rows = json!([]);
+    }
+    if let Some(items) = rows.as_array_mut() {
+        items.push(json!({
+            "round": round, "proposer": proposer, "text": action.text,
+            "polarity": action.polarity, "outcome": "draft", "node": null,
+            "note": action.note, "draft": id,
+        }));
+    }
+    id
+}
+
+async fn finish_round(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<(), String> {
     let (space, question) = (ctx.space, ctx.question);
     let state = data["questions"][space][question]["round"].clone();
     let node = state["target"]
@@ -757,7 +967,7 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
             .filter(|c| matches!(c, round::Candidate::Claim { .. }))
             .map(|c| c.id().to_string())
             .collect::<Vec<_>>();
-        read::person_touched(space, &claims)?
+        read::person_touched(space, &claims).await?
     } else {
         Default::default()
     };
@@ -774,14 +984,9 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
         );
     }
     let n = state["n"].as_u64().unwrap_or(1);
-    let mut rows = Vec::new();
     for (index, (proposal, result)) in proposals.iter().enumerate() {
         let Some(action) = actions.get(&index) else {
             continue;
-        };
-        let (outcome, made, note) = match apply_action(ctx, &node, action, result) {
-            Ok(made) => (action.outcome.name(), made, action.note.clone()),
-            Err(cause) => ("drop", None, format!("not added: {cause}")),
         };
         if action.outcome == round::Outcome::Drop && action.note != round::REJECTED_BEFORE {
             let list = &mut data["questions"][space][question]["rejected"][&node];
@@ -792,19 +997,24 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
                 items.push(json!(proposal.text));
             }
         }
-        rows.push(
-            json!({"round": n, "proposer": proposal.by, "text": proposal.text,
-            "polarity": proposal.polarity, "outcome": outcome, "node": made, "note": note}),
-        );
+        let qrow = &mut data["questions"][space][question];
+        if action.outcome == round::Outcome::Drop {
+            let rows = &mut qrow["outcomes"][&node];
+            if !rows.is_array() {
+                *rows = json!([]);
+            }
+            if let Some(items) = rows.as_array_mut() {
+                items.push(json!({
+                    "round": n, "proposer": proposal.by, "text": proposal.text,
+                    "polarity": proposal.polarity, "outcome": "drop", "node": null,
+                    "note": action.note,
+                }));
+            }
+        } else {
+            stage_action(qrow, &node, n, index, &proposal.by, action, result);
+        }
     }
     let qrow = &mut data["questions"][space][question];
-    let list = &mut qrow["outcomes"][&node];
-    if !list.is_array() {
-        *list = json!([]);
-    }
-    if let Some(items) = list.as_array_mut() {
-        items.extend(rows);
-    }
     qrow["round"] = Value::Null;
     qrow["proposer"] = json!({"state": "done", "target": node, "attempts": 0});
     Ok(())
@@ -815,8 +1025,6 @@ fn finish_round(data: &mut Value, ctx: &RoundCtx) -> Result<(), String> {
 enum JudgeStep {
     /// Ask the judge, first or again after a retryable failure.
     Start,
-    /// Poll the request in flight.
-    Poll,
 }
 
 /// What a tick does for one node's judge row: nothing unless the question is exploring, since a
@@ -827,7 +1035,6 @@ fn judge_step(exploring: bool, judges: &[String], row: &Value) -> Option<JudgeSt
     }
     match row["state"].as_str() {
         None | Some("failed") if can_retry(row) => Some(JudgeStep::Start),
-        Some("pending") => Some(JudgeStep::Poll),
         _ => None,
     }
 }
@@ -836,15 +1043,15 @@ fn drive_round(roles: &[String], round: &Value) -> bool {
     roles.iter().any(|role| role != "sorter") || !round.is_null()
 }
 
-/// One timer firing performs bounded calls and schedules another for pending or retryable work.
-pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
+/// One journaled workflow step performs bounded work and returns its next exploration delay.
+pub(crate) async fn tick(space: &str, question: &str) -> Result<Option<u64>, String> {
     let governance = jobs::view(space, question)?;
     let exploring = governance.state == "exploring";
     if !exploring && !in_flight(space, question)? {
         // Paused, stopped or archived with nothing in flight: nothing more is added (F-DEL-4).
-        return Ok(());
+        return Ok(None);
     }
-    let map = read::map(space, question, &both())?;
+    let map = read::map(space, question, &both()).await?;
     let snapshot = open::snapshot(space)?;
     let question_row = snapshot
         .questions
@@ -861,7 +1068,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
         &governance.roles,
         &data["questions"][space][question]["round"],
     ) {
-        if proposer::recorded(space, question, &root)?.is_some() {
+        if proposer::recorded(space, question, &root).await?.is_some() {
             tick_recorded_root(&mut data, space, question, &root);
             schedule(1_000);
         }
@@ -881,7 +1088,7 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             _ if !exploring => None,
             None => Some(root.clone()),
             Some("done") => {
-                let (voi, claims_used) = read::exploration_reads(space, question)?;
+                let (voi, claims_used) = read::exploration_reads(space, question).await?;
                 plan_for(
                     &data["questions"][space][question],
                     &governance,
@@ -908,67 +1115,46 @@ pub(crate) fn tick(space: &str, question: &str) -> Result<(), String> {
             open_round(&mut data["questions"][space][question], &node, &governance);
         }
         if !data["questions"][space][question]["round"].is_null()
-            && let Some(wait) = advance(&mut data, &ctx)?
+            && let Some(wait) = advance(&mut data, &ctx).await?
         {
             schedule(wait);
         }
     }
     for node in map.nodes {
         let row = &data["questions"][space][question]["judges"][&node.id];
-        match judge_step(exploring, &governance.judges, row) {
-            Some(JudgeStep::Start) => {
-                let subject = snapshot
-                    .subjects
-                    .iter()
-                    .find(|row| row.public_id == node.id)
-                    .ok_or("node_missing")?;
-                let request = judge_request(
+        if let Some(JudgeStep::Start) = judge_step(exploring, &governance.judges, row) {
+            let subject = snapshot
+                .subjects
+                .iter()
+                .find(|row| row.public_id == node.id)
+                .ok_or("node_missing")?;
+            let request = judge_request(
+                space,
+                question,
+                &question_row.title,
+                subject,
+                &snapshot.subjects,
+            )?;
+            if let Some(wait) = apply_judge_status(
+                &mut data,
+                space,
+                question,
+                &node.id,
+                judge::ask(
                     space,
-                    question,
-                    &question_row.title,
-                    subject,
-                    &snapshot.subjects,
-                )?;
-                if let Some(wait) =
-                    apply_judge_status(&mut data, space, question, &node.id, judge::start(&request))
-                {
-                    schedule(wait);
-                }
-            }
-            Some(JudgeStep::Poll) => {
-                let id = data["questions"][space][question]["judges"][&node.id]["request"]
-                    .as_str()
-                    .ok_or("corrupt_runner_store")?
-                    .to_string();
-                if let Some(wait) = apply_judge_status(
-                    &mut data,
-                    space,
-                    question,
                     &node.id,
-                    judge::poll(
-                        space,
-                        &node.id,
-                        &governance.creator,
-                        crate::CAPABILITY_IDENTITY,
-                        &id,
-                    ),
-                ) {
-                    schedule(wait);
-                }
+                    &governance.creator,
+                    crate::CAPABILITY_IDENTITY,
+                    &request,
+                )
+                .await,
+            ) {
+                schedule(wait);
             }
-            _ => {}
         }
     }
-    let finishing = !data["questions"][space][question]["round"].is_null();
     save(&data)?;
-    if let Some(ms) = delay {
-        if exploring {
-            jobs::reschedule_after(space, question, ms)?;
-        } else if finishing {
-            jobs::keep_finishing(space, question, ms)?;
-        }
-    }
-    Ok(())
+    Ok(delay)
 }
 
 /// Whether a round is in flight on the question: started, not yet applied (F-DEL-4).
@@ -980,6 +1166,22 @@ pub(crate) fn in_flight(space: &str, question: &str) -> Result<bool, String> {
 mod tests {
     use super::*;
     use crate::exports::mods::deliberation::api::MapNode;
+
+    #[test]
+    fn f_rol_3_ac1_a_round_action_is_a_private_draft_until_confirmation() {
+        let mut row = json!({"pending": {}, "outcomes": {"root": []}});
+        let action = round::Action {
+            outcome: round::Outcome::Add,
+            node: None,
+            text: "Trees cool streets".into(),
+            polarity: "support".into(),
+            note: "".into(),
+        };
+        let id = stage_action(&mut row, "root", 1, 0, "proposer", &action, "session:s1");
+        assert_eq!(row["pending"][&id]["text"], "Trees cool streets");
+        assert_eq!(row["outcomes"]["root"][0]["outcome"], "draft");
+        assert!(row["outcomes"]["root"][0]["node"].is_null());
+    }
 
     #[test]
     fn f_del_4_f_del_5_ac1_disabled_roles_still_finish_in_flight_round() {
@@ -1255,7 +1457,7 @@ mod tests {
         for (row, exploring_step) in [
             (Value::Null, Some(JudgeStep::Start)),
             (retryable, Some(JudgeStep::Start)),
-            (pending, Some(JudgeStep::Poll)),
+            (pending, None),
         ] {
             assert_eq!(
                 judge_step(true, &["jev".into()], &row),
@@ -1780,20 +1982,14 @@ mod tests {
                 .as_array()
                 .is_some_and(|items| items.len() == 2)
         );
-        apply_judge_status(
-            &mut data,
-            "s",
-            "q",
-            "two",
-            judge::JudgeStatus::Pending("next".into()),
-        );
+        apply_judge_status(&mut data, "s", "q", "two", judge::JudgeStatus::Recorded);
         assert_eq!(
             data["questions"]["s"]["q"]["issues"],
             json!(["judge not available [one]: capped"])
         );
         assert_eq!(
-            data["questions"]["s"]["q"]["judges"]["two"]["request"],
-            "next"
+            data["questions"]["s"]["q"]["judges"]["two"]["state"],
+            "done"
         );
     }
 }

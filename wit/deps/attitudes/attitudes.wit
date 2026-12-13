@@ -1,4 +1,4 @@
-package mods:attitudes@0.1.0;
+package mods:attitudes@0.2.0;
 
 interface api {
   record origin {
@@ -56,29 +56,85 @@ interface api {
     mode: string,
     enabled: bool,
   }
-  declare-role: func(name: string, profile: string, worklist: string, item-kind: string, output-kind: string, basis: string, mode: string) -> result<_, string>;
-  roles: func(space: string) -> result<list<role-record>, string>;
-  run-role: func(space: string, name: string, item: string, ttl: u64) -> result<string, string>;
-  complete-role: func(space: string, name: string, item: string) -> result<string, string>;
-  relay-role: func(space: string, name: string, item: string, value: list<u8>, request: string) -> result<string, string>;
-  replay: func(space: string, name: string, item: string, value: list<u8>) -> result<string, string>;
-  declare: func(reads: list<string>, writes: list<string>) -> result<_, string>;
-  subject: func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
-  get: func(id: string) -> result<option<subject-record>, string>;
-  state: func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
-  draft: func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
-  retract: func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
-  current: func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<attitude>, string>;
-  history: func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<history-entry>, string>;
-  drafts: func(space: string) -> result<list<attitude>, string>;
-  claim: func(space: string, worklist: string, item: string, ttl: u64) -> result<_, string>;
-  claims: func(space: string) -> result<list<claim-record>, string>;
+  declare-role: async func(name: string, profile: string, worklist: string, item-kind: string, output-kind: string, basis: string, mode: string) -> result<_, string>;
+  roles: async func(space: string) -> result<list<role-record>, string>;
+  variant role-failure { refused, unavailable, failed }
+  role-turn: async func(space: string, name: string, item: string, ttl: u64) -> result<string, role-failure>;
+  relay-role: async func(space: string, name: string, item: string, value: list<u8>, request: string) -> result<string, string>;
+  replay: async func(space: string, name: string, item: string, value: list<u8>) -> result<string, string>;
+  declare: async func(reads: list<string>, writes: list<string>) -> result<_, string>;
+  subject: async func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
+  get: async func(id: string) -> result<option<subject-record>, string>;
+  state: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
+  draft: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
+  retract: async func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
+  current: async func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<attitude>, string>;
+  history: async func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<history-entry>, string>;
+  drafts: async func(space: string) -> result<list<attitude>, string>;
+  claim: async func(space: string, worklist: string, item: string, ttl: u64) -> result<_, string>;
+  claims: async func(space: string) -> result<list<claim-record>, string>;
+}
+
+interface sharing {
+  use api.{attitude};
+  enum member-state { shared, silent, missing, excluded }
+  record member {
+    key: string,
+    convener: bool,
+    this-home: bool,
+    state: member-state,
+    seq: option<u64>,
+    seen: option<u64>,
+    reason: option<string>,
+  }
+  record space-info {
+    space: string,
+    title: string,
+    convener: string,
+    asker: option<string>,
+    joined: bool,
+    members: list<member>,
+  }
+  record share-statement {
+    subject: string,
+    kind: string,
+    value: list<u8>,
+    basis: string,
+    source: string,
+  }
+  record share-target {
+    subject: string,
+    kind: string,
+  }
+  variant share-change {
+    state(share-statement),
+    retract(share-target),
+  }
+  record shared-batch {
+    seq: u64,
+    bytes: u32,
+    written: bool,
+  }
+  spaces: async func() -> result<list<string>, string>;
+  members: async func(space: string) -> result<space-info, string>;
+  refresh: async func(space: string) -> result<space-info, string>;
+  pending: async func(space: string, kinds: list<string>) -> result<list<attitude>, string>;
+  share: async func(space: string, changes: list<share-change>) -> result<shared-batch, string>;
 }
 
 interface owner {
-  enable-role: func(space: string, identity: string, name: string, enabled: bool) -> result<_, string>;
-  demo-space: func(space: string, enabled: bool) -> result<_, string>;
-  replay: func(space: string, identity: string, name: string, item: string, value: list<u8>) -> result<string, string>;
+  use sharing.{shared-batch};
+  record followed-key { key: string, location: option<string>, compromised: bool }
+  followed: async func() -> result<list<followed-key>, string>;
+  create-shared: async func(title: string, nonce: string, members: list<string>) -> result<string, string>;
+  invite: async func(space: string, members: list<string>) -> result<shared-batch, string>;
+  join: async func(invite: string) -> result<string, string>;
+  offer: async func(space: string, bytes: list<u8>) -> result<string, string>;
+  publish: async func(space: string) -> result<shared-batch, string>;
+  retract: async func(space: string, id: string) -> result<_, string>;
+  enable-role: async func(space: string, identity: string, name: string, enabled: bool) -> result<_, string>;
+  demo-space: async func(space: string, enabled: bool) -> result<_, string>;
+  replay: async func(space: string, identity: string, name: string, item: string, value: list<u8>) -> result<string, string>;
   record access-record {
     identity: string,
     declared-reads: list<string>,
@@ -86,18 +142,19 @@ interface owner {
     approved-reads: list<string>,
     approved-writes: list<string>,
   }
-  access: func(space: string) -> result<list<access-record>, string>;
-  approve: func(space: string, identity: string, reads: list<string>, writes: list<string>) -> result<_, string>;
-  withdraw: func(space: string, identity: string) -> result<_, string>;
-  remove: func(identity: string) -> result<_, string>;
+  access: async func(space: string) -> result<list<access-record>, string>;
+  approve: async func(space: string, identity: string, reads: list<string>, writes: list<string>) -> result<_, string>;
+  withdraw: async func(space: string, identity: string) -> result<_, string>;
+  remove: async func(identity: string) -> result<_, string>;
   record draft-decision {
     id: string,
     action: string,
     value: option<list<u8>>,
   }
-  confirm: func(space: string, decisions: list<draft-decision>) -> result<_, string>;
+  confirm: async func(space: string, decisions: list<draft-decision>) -> result<_, string>;
 }
 
 interface changes {
-  changed: func();
+  use watane:host/refusal@0.2.0.{code};
+  changed: async func() -> result<_, code>;
 }

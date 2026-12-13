@@ -1,12 +1,11 @@
-//! C8 judge polling and C1 impression storage (TECHNICAL 2, 5).
+//! Awaited C8 judge and C1 impression storage (TECHNICAL 2, 5).
 
 use crate::mods::attitudes::api::{self, SourceProvenance};
-use crate::mods::system_one::judge::{self, PollState, Request, Verdict};
+use crate::mods::system_one::judge::{self, Request, Verdict};
 use crate::open;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgeStatus {
-    Pending(String),
     Recorded,
     Unavailable(String),
 }
@@ -21,48 +20,41 @@ fn provenance(request_id: &str, participant: &str) -> SourceProvenance {
     }
 }
 
-/// Start one idempotent C8 request. The caller retains the ID for a later C7 tick.
-pub(crate) fn start(request: &Request) -> JudgeStatus {
-    match judge::start(request) {
-        Ok(id) => JudgeStatus::Pending(id),
-        Err(cause) => unavailable(format!("{cause:?}")),
-    }
-}
-
 fn score(verdict: &Verdict) -> u16 {
     let value = verdict.score.unwrap_or(0.5);
     let value = if value.is_finite() { value } else { 0.5 };
     (value.clamp(0.0, 1.0) * 1000.0).round_ties_even() as u16
 }
 
-/// Poll once and save a ready verdict as an assessment. `capability_identity`
-/// is the installed deliberation mod identity, not the current page caller.
-pub(crate) fn poll(
+/// Await the idempotent C8 request and save its verdict as an assessment.
+/// `capability_identity` is the installed mod identity, not the page caller.
+pub(crate) async fn ask(
     space: &str,
     node: &str,
     participant: &str,
     capability_identity: &str,
-    request_id: &str,
+    request: &Request,
 ) -> JudgeStatus {
-    match judge::poll(request_id) {
-        Ok(PollState::Pending) => JudgeStatus::Pending(request_id.to_owned()),
-        Ok(PollState::Ready(verdict)) => {
+    match judge::judge((request).to_owned()).await {
+        Ok(verdict) => {
             let physical = match open::physical(space, node) {
                 Ok(physical) => physical,
                 Err(cause) => return unavailable(format!("node:{cause}")),
             };
-            let provenance = provenance(request_id, participant);
+            let provenance = provenance(&request.id, participant);
             let kind = format!("{capability_identity}#deliberation.impression");
             let voice = format!("agent:{capability_identity}");
             match api::state(
-                space,
-                &physical,
-                &kind,
-                &score(&verdict).to_le_bytes(),
-                "assessment",
-                &provenance,
-                &voice,
-            ) {
+                (space).to_owned(),
+                physical.to_owned(),
+                kind.to_owned(),
+                score(&verdict).to_le_bytes().to_vec(),
+                ("assessment").to_owned(),
+                provenance.to_owned(),
+                voice.to_owned(),
+            )
+            .await
+            {
                 Ok(_) => JudgeStatus::Recorded,
                 Err(cause) => unavailable(format!("impression_store:{cause}")),
             }

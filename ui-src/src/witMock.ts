@@ -2,7 +2,7 @@
 import wit from '../../wit/deliberation.wit?raw';
 
 const signatures = new Map<string, string[]>();
-for (const match of wit.matchAll(/^\s*%?([\w-]+): func\(([^)]*)\)/gm)) {
+for (const match of wit.matchAll(/^\s*%?([\w-]+): (?:async )?func\(([^)]*)\)/gm)) {
   signatures.set(match[1], match[2].split(',').filter(Boolean).map(field => field.trim().split(':')[0]));
 }
 

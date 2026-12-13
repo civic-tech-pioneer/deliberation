@@ -69,7 +69,7 @@ def page(port, host, name, args):
         'Origin': f'http://{host}.localhost:{port}',
         'Content-Type': 'application/json',
     })
-    result = json.load(urllib.request.urlopen(request))['value']
+    result = json.load(urllib.request.urlopen(request, timeout=30))['value']
     assert 'ok' in result, (name, result)
     return result['ok']
 
@@ -81,7 +81,7 @@ def page_error(port, host, name, args):
         'Origin': f'http://{host}.localhost:{port}',
         'Content-Type': 'application/json',
     })
-    result = json.load(urllib.request.urlopen(request))['value']
+    result = json.load(urllib.request.urlopen(request, timeout=30))['value']
     assert 'err' in result, (name, result)
     return result['err']
 
@@ -93,7 +93,7 @@ def mcp_error(preview, name, args):
         'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
         'params': {'name': 'deliberation_api_' + name, 'arguments': args},
     }).encode(), headers={'Authorization': 'Bearer ' + mcp['token'], 'Content-Type': 'application/json'})
-    response = json.load(urllib.request.urlopen(request))
+    response = json.load(urllib.request.urlopen(request, timeout=30))
     return response['result']['content'][0]['text']
 
 

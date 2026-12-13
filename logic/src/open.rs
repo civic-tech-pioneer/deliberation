@@ -36,7 +36,7 @@ fn owned_kinds() -> Vec<String> {
     .collect()
 }
 
-fn declare_data(data: &mut Value) -> Result<(), String> {
+async fn declare_data(data: &mut Value) -> Result<(), String> {
     let kinds = owned_kinds();
     let mut reads = kinds.clone();
     let external = data["external_kinds"]
@@ -57,22 +57,22 @@ fn declare_data(data: &mut Value) -> Result<(), String> {
     if data["declaration"] == json!(reads) {
         return Ok(());
     }
-    api::declare(&reads, &kinds)?;
+    api::declare(reads.to_vec(), kinds.to_vec()).await?;
     data["declaration"] = json!(reads);
     Ok(())
 }
 
-pub(crate) fn declare() -> Result<(), String> {
+pub(crate) async fn declare() -> Result<(), String> {
     let mut data = load()?;
     let before = data.clone();
-    declare_data(&mut data)?;
+    declare_data(&mut data).await?;
     if data != before {
         save(&data)?;
     }
     Ok(())
 }
 
-fn register_external_kind(id: &str) -> Result<(), String> {
+async fn register_external_kind(id: &str) -> Result<(), String> {
     let (kind, _) = id.rsplit_once(':').ok_or("invalid_subject_id")?;
     if !kind.contains('#') {
         return Err("invalid_subject_id".into());
@@ -93,7 +93,7 @@ fn register_external_kind(id: &str) -> Result<(), String> {
             .ok_or("corrupt_identity_store")?
             .push(json!(kind));
     }
-    declare_data(&mut data)?;
+    declare_data(&mut data).await?;
     save(&data)
 }
 
@@ -130,7 +130,7 @@ pub(crate) struct Snapshot {
 }
 
 fn load() -> Result<Value, String> {
-    match state::get(STORE) {
+    match state::get(STORE).map_err(|e| format!("state_get:{e:?}"))? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_identity_store".into()),
         None => Ok(json!({"subjects": {}, "questions": {}})),
     }
@@ -138,7 +138,7 @@ fn load() -> Result<Value, String> {
 
 fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_identity_store".to_string())?;
-    state::put(STORE, &bytes);
+    state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
 }
 
@@ -168,13 +168,13 @@ pub(crate) fn physical(space: &str, public_id: &str) -> Result<String, String> {
 }
 
 /// A physical C1 item ID for owner replay of a C4-created claim in a demo space.
-pub(crate) fn demo_item(space: &str, node: &str) -> Result<String, String> {
-    declare()?;
+pub(crate) async fn demo_item(space: &str, node: &str) -> Result<String, String> {
+    declare().await?;
     if !node.starts_with("deliberation.claim:") {
         return Err("demo_item_requires_claim".into());
     }
     let id = physical(space, node)?;
-    let record = api::get(&id)?.ok_or("subject_missing")?;
+    let record = api::get(id.to_owned()).await?.ok_or("subject_missing")?;
     if record.space != space
         || record.kind != format!("{}#deliberation.claim", crate::CAPABILITY_IDENTITY)
     {
@@ -255,7 +255,7 @@ pub(crate) fn snapshot(space: &str) -> Result<Snapshot, String> {
     clippy::too_many_arguments,
     reason = "C1 subject fields plus edge metadata form one identity write"
 )]
-fn subject(
+async fn subject(
     data: &mut Value,
     space: &str,
     kind: &str,
@@ -272,17 +272,24 @@ fn subject(
         return Ok(public_id);
     }
     let owned_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    let physical_id = api::subject(space, &owned_kind, title, body, &refs)?;
+    let physical_id = api::subject(
+        (space).to_owned(),
+        owned_kind.to_owned(),
+        (title).to_owned(),
+        (body).to_owned(),
+        refs.to_vec(),
+    )
+    .await?;
     data["subjects"][space][&public_id] = json!({"id": physical_id, "kind": kind, "title": title, "source": source, "target": target, "polarity": polarity});
     Ok(public_id)
 }
 
-pub(crate) fn claim(space: &str, text: &str) -> Result<String, String> {
-    declare()?;
-    keyed_claim(space, &identity::claim_key(text), text)
+pub(crate) async fn claim(space: &str, text: &str) -> Result<String, String> {
+    declare().await?;
+    keyed_claim(space, &identity::claim_key(text), text).await
 }
 
-fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, String> {
+async fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, String> {
     if identity::canonical_text(text).is_empty() {
         return Err("empty_claim".into());
     }
@@ -298,22 +305,23 @@ fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, String> {
         None,
         None,
         None,
-    )?;
+    )
+    .await?;
     save(&data)?;
     Ok(id)
 }
 
-fn position_claim(space: &str, question_key: &str, text: &str) -> Result<String, String> {
-    keyed_claim(space, &identity::position_key(question_key, text), text)
+async fn position_claim(space: &str, question_key: &str, text: &str) -> Result<String, String> {
+    keyed_claim(space, &identity::position_key(question_key, text), text).await
 }
 
-pub(crate) fn edge(
+pub(crate) async fn edge(
     space: &str,
     polarity: &str,
     source: &str,
     target: &str,
 ) -> Result<String, String> {
-    declare()?;
+    declare().await?;
     if !matches!(polarity, "support" | "attack") {
         return Err("invalid_polarity".into());
     }
@@ -330,21 +338,22 @@ pub(crate) fn edge(
         Some(source),
         Some(target),
         Some(polarity),
-    )?;
+    )
+    .await?;
     save(&data)?;
     Ok(id)
 }
 
-pub(crate) fn open(
+pub(crate) async fn open(
     space: &str,
     external_subject: Option<&str>,
     question: Option<&str>,
     positions: &[String],
 ) -> Result<Opened, String> {
-    open_with_roots(space, external_subject, question, positions, false)
+    open_with_roots(space, external_subject, question, positions, false).await
 }
 
-pub(crate) fn open_readings(
+pub(crate) async fn open_readings(
     space: &str,
     external_subject: Option<&str>,
     question: Option<&str>,
@@ -356,10 +365,10 @@ pub(crate) fn open_readings(
     if readings.len() > 3 {
         return Err("too_many_readings".into());
     }
-    open_with_roots(space, external_subject, question, readings, true)
+    open_with_roots(space, external_subject, question, readings, true).await
 }
 
-fn open_with_roots(
+async fn open_with_roots(
     space: &str,
     external_subject: Option<&str>,
     question: Option<&str>,
@@ -392,18 +401,20 @@ fn open_with_roots(
         .into());
     }
     if let Some(id) = external_subject {
-        register_external_kind(id)?;
+        register_external_kind(id).await?;
     }
-    declare()?;
+    declare().await?;
     let (subject_id, title) = match (external_subject, question) {
         (Some(id), None) => {
-            let record = api::get(&physical(space, id)?)?.ok_or("subject_missing")?;
+            let record = api::get(physical(space, id)?.to_owned())
+                .await?
+                .ok_or("subject_missing")?;
             if record.space != space {
                 return Err("subject_wrong_space".into());
             }
             (id.to_string(), record.title)
         }
-        (None, Some(text)) => (claim(space, text)?, text.to_string()),
+        (None, Some(text)) => (claim(space, text).await?, text.to_string()),
         _ => return Err("provide_exactly_one_subject_or_question".into()),
     };
     let mut data = load()?;
@@ -451,14 +462,14 @@ fn open_with_roots(
             } else {
                 &title
             };
-            root_ids.push(claim(space, root_text)?);
+            root_ids.push(claim(space, root_text).await?);
             data = load()?;
         } else {
             root_ids.push(subject_id.clone());
         }
     } else {
         for position in positions {
-            let id = position_claim(space, &key, position)?;
+            let id = position_claim(space, &key, position).await?;
             root_ids.push(id);
         }
         data = load()?;
@@ -474,7 +485,8 @@ fn open_with_roots(
         None,
         None,
         None,
-    )?;
+    )
+    .await?;
     let framing = if readings {
         "readings"
     } else if positions.is_empty() {
@@ -522,7 +534,7 @@ mod tests {
             "external_kinds": ["local/other#thing", "local/other#other.thing"],
             "declaration": reads,
         });
-        assert_eq!(declare_data(&mut data), Ok(()));
+        assert_eq!(futures::executor::block_on(declare_data(&mut data)), Ok(()));
         assert_eq!(data["external_kinds"], json!(["local/other#other.thing"]));
         assert_eq!(data["declaration"], json!(reads));
     }
@@ -551,7 +563,7 @@ mod tests {
         }}}});
         let before = data.clone();
         assert_eq!(
-            subject(
+            futures::executor::block_on(subject(
                 &mut data,
                 "one",
                 "deliberation.claim",
@@ -562,7 +574,7 @@ mod tests {
                 None,
                 None,
                 None
-            ),
+            )),
             Ok(public_id.clone())
         );
         assert_eq!(data, before);

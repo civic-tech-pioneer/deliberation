@@ -66,7 +66,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: 4e2ba24c3e4eb282c700ad3814cac0efa5938c26
+          ref: acf98f0d0627de4a8dcae9f8727250c8cf8a12f0
           fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
@@ -75,7 +75,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/agentic-harness
           path: agentic-harness
-          ref: 12178072d0db4d902e73c74e00e7abdf343de186
+          ref: 919932212bdc303db56ef6267b1615b942960e38
           persist-credentials: false
       - name: C8 scripted judge provider
         if: needs.scope.outputs.code != 'false'
@@ -83,14 +83,21 @@ jobs:
         with:
           repository: civic-tech-pioneer/system-one
           path: system-one
-          ref: 987061bb1df875ca696fd54776e9b0051740ca67
+          ref: c8e6ae95545132af81def5d155f5d12eed7613ea
+      - name: Durable workflow source
+        if: needs.scope.outputs.code != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/watane
+          path: watane
+          ref: 477cc0d72f6bd044972ac6ba802a1761de7d1d1a
           persist-credentials: false
       - name: watane-dev from watane's Linux release (a mod's gate needs it)
         if: needs.scope.outputs.code != 'false' && hashFiles('deliberation/wit/world.wit') != ''
         env:
-          WATANE_VERSION: 0.1.3
+          WATANE_VERSION: 0.1.5-rc.9
           # The archive's digest, pinned here: release assets can be replaced, a commit here cannot (S281 F1.1).
-          WATANE_SHA256: 02b3d2647b6d43249bf8b7dcacc582e0592d4cdced969038e8545c76d2bf7e62
+          WATANE_SHA256: 64089172eeff702b953c7acab41a9416649db631eba37400c793a764ce53aa03
         run: |
           set -euo pipefail
           a=watane-$WATANE_VERSION-x86_64-unknown-linux-gnu
@@ -100,6 +107,7 @@ jobs:
           tar xzf "$RUNNER_TEMP/$a.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
           rustup target add wasm32-wasip2
+          rustup target add wasm32-wasip3
           # check.sh runs `cargo +nightly fmt`; a fresh nightly may come without rustfmt (ranking S249).
           rustup target add wasm32-wasip2 --toolchain stable  # doctor checks stable (ranking S249)
           rustup component add rustfmt --toolchain nightly

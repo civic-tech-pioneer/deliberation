@@ -137,26 +137,24 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 
 ## 4. Worklist and roles
 
-**Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each round is a
-`watane-durable` workflow named `question-round`, keyed by the question and
-round number, with a stable JSON input snapshot. The mod exports
+**Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each question owns a
+`watane-durable` workflow named `question-round`, keyed by its question id and
+started from its creator's page. The input records its space and question. The mod exports
 `watane:workflow/workflow@0.1.0` and uses its journal in its own state. Every
 callable `mods:deliberation/api@0.2.0` export is async under host 0.2.0; its argument and result meanings
 stay the same. C1 is the async `mods:attitudes/api@0.2.0` as shipped by S493.
-The workflow has a named step for each governed proposer in order, then the sorter
-if enabled, then the judge for every new node. A completed step returns its
-journaled answer during replay. C5 `sessions.role-turn` takes a stable key,
+The workflow journals each bounded exploration tick, which advances governed
+proposers, the sorter and judges. A completed tick is read from the journal
+during replay. C5 `sessions.role-turn` takes a stable key,
 the profile and a tool-less text prompt, and returns answer, session and turn
 or a typed error. C8 `judge` takes the saved request id with the claim and
 basis and returns the verdict or a typed error. Neither result is polled.
 An interrupted C5 call can have a recorded failure on retry of the same key;
 the round records that failure and continues under F-EXP-8. At most three
-attempts use distinct keys, each stable across recovery. Each result and
-failure is stored with its step name. The workflow runner writes the terminal
-round result and notifies `changed` before finishing. A fresh page reads the
-saved round rows and `workflow.status` through checked C4 calls (F-PAG-7).
-The exploration timer selects a new node and starts its workflow when the page
-is closed; it does not check the progress of a judge or role call.
+attempts use distinct keys, each stable across recovery. Failures are retained
+as question issues. A fresh page reads saved round rows and durable run status
+through checked C4 calls (F-PAG-7). Recovery timers resume the workflow after
+an app quit; they do not poll a judge or role call.
 
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the
@@ -278,33 +276,33 @@ saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions
 
 ## 5. Interface and needs
 
-`mods:deliberation@0.1.0/api` is C4. All checked operations return
+`mods:deliberation@0.2.0/api` is C4. Every callable function is async. All checked operations return
 `result<T, string>`; errors name the failed validation, access or dependency
 cause. These are the S269 signatures. Later steps may add calls and records,
 but cannot change these:
 
 ```wit
-list: func(space: string) -> result<list<deliberation-record>, string>;
-open: func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
-open-readings: func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
-govern: func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
-pause: func(space: string, question: string) -> result<_, string>;
-resume: func(space: string, question: string) -> result<_, string>;
-stop: func(space: string, question: string) -> result<_, string>;
-archive: func(space: string, question: string) -> result<_, string>;
-map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
-answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
-cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
-worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
-inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
-raise-claim: func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
-raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
-stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
-retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
-impression: func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
-claim-id: func(text: string) -> string;
-demo-item: func(space: string, node: string) -> result<string, string>;
-run-demo: func(space: string) -> result<string, string>;
+list: async func(space: string) -> result<list<deliberation-record>, string>;
+open: async func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
+open-readings: async func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
+govern: async func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+pause: async func(space: string, question: string) -> result<_, string>;
+resume: async func(space: string, question: string) -> result<_, string>;
+stop: async func(space: string, question: string) -> result<_, string>;
+archive: async func(space: string, question: string) -> result<_, string>;
+map: async func(space: string, question: string, lens: lens) -> result<map-view, string>;
+answer: async func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+cruxes: async func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
+worklist: async func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
+inspect: async func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+raise-claim: async func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
+raise-edge: async func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
+stance: async func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
+retract: async func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+impression: async func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
+claim-id: async func(text: string) -> string;
+demo-item: async func(space: string, node: string) -> result<string, string>;
+run-demo: async func(space: string) -> result<string, string>;
 ```
 
 S331 adds, compatibly (section 3, section 4 exploration plan):
@@ -314,9 +312,9 @@ enum steer-mode { auto, expand, stop }
 record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
 record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
 record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
-sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
-exploration: func(space: string, question: string) -> result<exploration-record, string>;
-steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+sways: async func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
+exploration: async func(space: string, question: string) -> result<exploration-record, string>;
+steer: async func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
 ```
 
 S352 adds, compatibly (section 4, Catalog; the existing answer call is unchanged):
@@ -324,7 +322,7 @@ S352 adds, compatibly (section 4, Catalog; the existing answer call is unchanged
 ```wit
 record semantics-reading { semantics: string, per-mille: option<u16> }
 record research-node { node: string, readings: list<semantics-reading>, consensus: option<u16>, spread-low: option<u16>, spread-high: option<u16> }
-research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
+research: async func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
 ```
 
 `research` returns one `research-node` per active node, by node id. Its
@@ -338,12 +336,17 @@ S336 adds, compatibly (section 4, rounds):
 
 ```wit
 record proposal-record { round: u32, proposer: string, text: string, polarity: polarity, outcome: string, node: option<string>, note: string }
-proposals: func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
+proposals: async func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
 ```
 
 `proposals` lists what each proposal of the rounds on `node` became, oldest
 first: `node` is the node it added, flipped, undercut with, replaced or merged
 into, or the existing node it duplicates or refines; none for `drop`.
+
+S463 adds `round-progress` and `confirm-round-draft` to C4. The first returns
+the durable run state, issues and only the creator's pending role drafts. The
+second checks the creator and applies one draft to C1 before recording its
+confirmed outcome.
 
 The record is `exploration-record` because WIT gives a record and a function one namespace; callers see only its fields.
 `sways` lists every node of the reader's map, by node id. `exploration`

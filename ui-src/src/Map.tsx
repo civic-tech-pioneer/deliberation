@@ -18,6 +18,22 @@ type ResearchNode = { node: string; readings: { semantics: string; 'per-mille': 
 type Crux = { node: string; voi: number; sway: number };
 type Sway = { node: string; root: string; voi: number; 'if-true': number; 'if-false': number };
 type WorkItem = { kind: string; node: string; priority: number; detail: string };
+type RoundView = { id: string; number: number; state: string; steps: { name: string; state: string; failure: string | null }[]; drafts: { id: string; node: string; proposer: string; text: string; polarity: Polarity }[]; outcome: string | null };
+const asRound = (value: unknown): RoundView | null => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && Array.isArray((value as RoundView).steps) && Array.isArray((value as RoundView).drafts) ? value as RoundView : null;
+const roundFailure = (failure: string) => {
+  const kind = failure.toLowerCase();
+  const who = kind.startsWith('judge') ? 'The judge' : 'The role';
+  if (kind.includes('not-allowed')) return `${who} is not allowed for the question.`;
+  if (kind.includes('refused')) return `${who} refused this turn.`;
+  if (kind.includes('unavailable')) return `${who} is unavailable.`;
+  if (kind.includes('unreadable')) return `${who} returned a response we could not read.`;
+  if (kind.includes('failed')) return `${who} could not complete this turn.`;
+  if (kind.includes('invalid')) return `${who} returned an invalid answer.`;
+  if (kind.includes('timed-out')) return `${who} timed out.`;
+  if (kind.includes('cancelled')) return `${who} was cancelled.`;
+  return failure;
+};
 type Entry = { author: string; voice: string; kind: string; 'per-mille': number; basis: string; state: string; provenance: string };
 type Argument = { edge: string; source: string; polarity: Polarity; weight: number };
 type Detail = { id: string; base: number; credence: number; settled: boolean; semantics: string; entries: Entry[]; arguments: Argument[] };
@@ -163,6 +179,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [stanceBasis, setStanceBasis] = createSignal<'opinion' | 'assessment'>('opinion');
   const [sways, setSways] = createSignal<Record<string, Sway>>({});
   const [exploration, setExploration] = createSignal<Exploration | null>(null);
+  const [round, setRound] = createSignal<RoundView | null>(null);
   const [swayShown, setSwayShown] = createSignal('');
   const [taken, setTaken] = createSignal<WorkItem | null>(null);
   const [takenValue, setTakenValue] = createSignal(500);
@@ -229,6 +246,8 @@ export default function Map(props: { space: string; question: string; state?: st
       if (current !== request) return;
       setSways(Object.fromEntries((Array.isArray(swayRows) ? swayRows : []).map(row => [row.node, row])));
       setExploration(asExploration(plan));
+      void api<RoundView | null>('round-progress', { space: props.space, question: props.question })
+        .then(value => { if (current === request) setRound(asRound(value)); }, () => { if (current === request) setRound(null); });
       const [transcriptRows, importedNodes] = await Promise.all([
         api<TranscriptRecord[]>('transcripts', { space: props.space, question: props.question }).catch(() => []),
         api<TranscriptNode[]>('transcript-nodes', { space: props.space, question: props.question }).catch(() => []),
@@ -332,6 +351,12 @@ export default function Map(props: { space: string; question: string; state?: st
     catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
+  const confirmRoundDraft = async (draft: string) => {
+    setBusy(true);
+    try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); await refresh(); setError(''); }
+    catch (reason) { setError(readableError(reason)); }
+    finally { setBusy(false); }
+  };
   /** A node's sway on hover or focus (F-SHW-D4): the answer if it is true and if it is false, and the direction in words. */
   const swayHandlers = (id: string) => ({
     onMouseEnter: (event: MouseEvent) => { event.stopPropagation(); setSwayShown(id); },
@@ -368,6 +393,11 @@ export default function Map(props: { space: string; question: string; state?: st
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
+    <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
+      <Show when={value().outcome}><p>{value().outcome}</p></Show>
+      <For each={value().steps.filter(step => step.failure)}>{step => <p role="alert">{step.name}: {roundFailure(step.failure!)}</p>}</For>
+      <Show when={value().drafts.length}><h4>Proposals waiting for your confirmation</h4><ul><For each={value().drafts}>{draft => <li><strong>{draft.proposer}</strong> · {draft.polarity === 'attack' ? 'against' : 'for'} {present(draft.node)}: <q>{draft.text}</q> <button disabled={busy()} onClick={() => void confirmRoundDraft(draft.id)}>Confirm proposal</button></li>}</For></ul></Show>
+    </section>}</Show>
     <Show when={props.state === 'exploring' && !exploration()?.stopped && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />

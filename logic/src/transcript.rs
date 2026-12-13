@@ -51,7 +51,7 @@ fn short_quote(text: &str) -> String {
 }
 
 fn load() -> Result<Value, String> {
-    match state::get(STORE) {
+    match state::get(STORE).map_err(|e| format!("state_get:{e:?}"))? {
         Some(bytes) => {
             serde_json::from_slice(&bytes).map_err(|_| "corrupt_transcript_store".into())
         }
@@ -62,7 +62,8 @@ fn save(data: &Value) -> Result<(), String> {
     state::put(
         STORE,
         &serde_json::to_vec(data).map_err(|_| "encode_transcript_store")?,
-    );
+    )
+    .map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
 }
 
@@ -127,7 +128,7 @@ fn decode(value: &Value) -> Result<TranscriptRecord, String> {
     })
 }
 
-fn agent_items(
+async fn agent_items(
     data: &mut Value,
     id: &str,
     lines: &[(String, String)],
@@ -138,17 +139,19 @@ fn agent_items(
     } else {
         let attempt = data["attempts"][id].as_u64().unwrap_or(0);
         let session = sessions::start(
-            &format!("extractor:{id}:v1:{attempt}"),
-            "extractor",
-            "{}",
-            &input,
+            format!("extractor:{id}:v1:{attempt}").to_owned(),
+            ("extractor").to_owned(),
+            ("{}").to_owned(),
+            input.to_owned(),
         )
+        .await
         .map_err(|cause| format!("extractor_unavailable:{cause:?}"))?;
         data["sessions"][id] = json!(session);
         save(data)?;
         session
     };
-    let page = sessions::read(&session, 0, None, 256)
+    let page = sessions::read(session.to_owned(), 0, None, 256)
+        .await
         .map_err(|cause| format!("extractor_unavailable:{cause:?}"))?;
     let mut answer = None;
     let mut complete = false;
@@ -206,7 +209,7 @@ fn agent_items(
     Ok(items.clone())
 }
 
-pub(crate) fn import(
+pub(crate) async fn import(
     space: &str,
     question: &str,
     text: &str,
@@ -277,7 +280,7 @@ pub(crate) fn import(
         return decode(&data["spaces"][space][question][&id]);
     }
     let extracted = if agent {
-        agent_items(&mut data, &id, &lines)?
+        agent_items(&mut data, &id, &lines).await?
     } else {
         Vec::new()
     };
@@ -328,7 +331,8 @@ pub(crate) fn import(
                 mode,
                 (&source, None),
                 (&source, None),
-            )?;
+            )
+            .await?;
             if !nodes.contains(&claim) {
                 nodes.push(claim.clone());
             }
@@ -362,7 +366,8 @@ pub(crate) fn import(
                         mode,
                         (&source, None),
                         (&source, None),
-                    )?;
+                    )
+                    .await?;
                     let edge = writes::raise_edge_with(
                         space,
                         question,
@@ -371,7 +376,8 @@ pub(crate) fn import(
                         &claim,
                         mode,
                         (&source, None),
-                    )?;
+                    )
+                    .await?;
                     for node in [supporting, edge] {
                         if !nodes.contains(&node) {
                             nodes.push(node);
@@ -438,7 +444,8 @@ pub(crate) fn import(
             mode,
             (&source, None),
             (&source, None),
-        )?;
+        )
+        .await?;
         let row = &mut result.lines[turn as usize - 1];
         if !row.claims.iter().any(|text| text == claim_text) {
             row.claims.push(claim_text.to_string());
@@ -463,7 +470,8 @@ pub(crate) fn import(
                     mode,
                     (&source, None),
                     (&source, None),
-                )?;
+                )
+                .await?;
                 let edge = writes::raise_edge_with(
                     space,
                     question,
@@ -472,7 +480,8 @@ pub(crate) fn import(
                     &claim,
                     mode,
                     (&source, None),
-                )?;
+                )
+                .await?;
                 for node in [supporting, edge] {
                     if !row.nodes.contains(&node) {
                         row.nodes.push(node);
@@ -513,7 +522,8 @@ pub(crate) fn import(
             "opinion",
             WriteMode::Draft,
             (&source, None),
-        )?;
+        )
+        .await?;
     }
     data["spaces"][space][question][&id] = json!({"id": id, "mapping": mapping, "quotes": quotes, "agent": agent, "lines": result.lines.iter().map(|line| json!({"turn":line.turn,"speaker":line.speaker,"text":line.text,"claims":line.claims,"nodes":line.nodes})).collect::<Vec<_>>(), "rejected": result.rejected.iter().map(|row| json!({"turn":row.turn,"reason":row.reason})).collect::<Vec<_>>()});
     save(&data)?;

@@ -10,6 +10,7 @@ mod catalog;
 mod credence;
 mod crux;
 mod demo;
+mod durable;
 mod explore;
 mod identity;
 mod jobs;
@@ -30,49 +31,52 @@ use exports::mods::deliberation::api::{
     WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
+use exports::watane::workflow::workflow::Guest as WorkflowGuest;
 use mods::deliberation::changes;
 
 struct Mod;
 
-fn finish_open(space: &str, opened: open::Opened) -> Result<String, String> {
+async fn finish_open(space: &str, opened: open::Opened) -> Result<String, String> {
     if opened.created {
-        proposer::declare("proposer")?;
-        proposer::declare_demo_judge()?;
-        proposer::declare_rounds()?;
+        proposer::declare("proposer").await?;
+        proposer::declare_demo_judge().await?;
+        proposer::declare_rounds().await?;
         jobs::initialize(
             space,
             &opened.question_id,
-            &watane::host::caller::identity(),
+            &watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         )?;
-        changes::changed(space, &opened.question_id);
+        durable::start_own_round(space, &opened.question_id).await?;
+        let _ = changes::changed((space).to_owned(), opened.question_id.to_owned()).await;
     }
     Ok(opened.question_id)
 }
 
 impl Guest for Mod {
-    fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
+    async fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
         read::list(&space)
     }
-    fn open(
+    async fn open(
         space: String,
         subject: Option<String>,
         question: Option<String>,
         positions: Vec<String>,
     ) -> Result<String, String> {
-        let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions)?;
-        finish_open(&space, opened)
+        let opened =
+            open::open(&space, subject.as_deref(), question.as_deref(), &positions).await?;
+        finish_open(&space, opened).await
     }
-    fn open_readings(
+    async fn open_readings(
         space: String,
         subject: Option<String>,
         question: Option<String>,
         readings: Vec<String>,
     ) -> Result<String, String> {
         let opened =
-            open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings)?;
-        finish_open(&space, opened)
+            open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings).await?;
+        finish_open(&space, opened).await
     }
-    fn govern(
+    async fn govern(
         space: String,
         question: String,
         budget: Option<Budget>,
@@ -81,79 +85,109 @@ impl Guest for Mod {
         muted: Option<Vec<String>>,
     ) -> Result<(), String> {
         jobs::govern(&space, &question, budget, roles, judges, muted)?;
-        proposer::declare_rounds()?;
-        changes::changed(&space, &question);
+        proposer::declare_rounds().await?;
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn pause(space: String, question: String) -> Result<(), String> {
+    async fn pause(space: String, question: String) -> Result<(), String> {
         jobs::pause(&space, &question, runner::in_flight(&space, &question)?)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn resume(space: String, question: String) -> Result<(), String> {
+    async fn resume(space: String, question: String) -> Result<(), String> {
         jobs::resume(&space, &question)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn stop(space: String, question: String) -> Result<(), String> {
+    async fn stop(space: String, question: String) -> Result<(), String> {
         jobs::stop(&space, &question, runner::in_flight(&space, &question)?)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn archive(space: String, question: String) -> Result<(), String> {
+    async fn archive(space: String, question: String) -> Result<(), String> {
         jobs::archive(&space, &question, runner::in_flight(&space, &question)?)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn map(space: String, question: String, lens: Lens) -> Result<MapView, String> {
-        read::map(&space, &question, &lens)
+    async fn map(space: String, question: String, lens: Lens) -> Result<MapView, String> {
+        read::map(&space, &question, &lens).await
     }
-    fn answer(
+    async fn answer(
         space: String,
         question: String,
         lens: Lens,
         semantics: Option<String>,
     ) -> Result<Vec<RootCredence>, String> {
-        read::answer(&space, &question, &lens, semantics.as_deref())
+        read::answer(&space, &question, &lens, semantics.as_deref()).await
     }
-    fn research(space: String, question: String, lens: Lens) -> Result<Vec<ResearchNode>, String> {
-        read::research(&space, &question, &lens)
+    async fn research(
+        space: String,
+        question: String,
+        lens: Lens,
+    ) -> Result<Vec<ResearchNode>, String> {
+        read::research(&space, &question, &lens).await
     }
-    fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
-        read::cruxes(&space, &question, &lens)
+    async fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
+        read::cruxes(&space, &question, &lens).await
     }
-    fn sways(space: String, question: String, lens: Lens) -> Result<Vec<NodeSway>, String> {
-        read::sways(&space, &question, &lens)
+    async fn sways(space: String, question: String, lens: Lens) -> Result<Vec<NodeSway>, String> {
+        read::sways(&space, &question, &lens).await
     }
-    fn exploration(space: String, question: String) -> Result<ExplorationRecord, String> {
-        runner::exploration(&space, &question)
+    async fn exploration(space: String, question: String) -> Result<ExplorationRecord, String> {
+        runner::exploration(&space, &question).await
     }
-    fn steer(space: String, question: String, node: String, mode: SteerMode) -> Result<(), String> {
+    async fn steer(
+        space: String,
+        question: String,
+        node: String,
+        mode: SteerMode,
+    ) -> Result<(), String> {
         let mode = match mode {
             SteerMode::Auto => "auto",
             SteerMode::Expand => "expand",
             SteerMode::Stop => "stop",
         };
-        jobs::steer(&space, &question, &node, mode, || {
-            read::in_map(&space, &question, &node)
-        })?;
-        changes::changed(&space, &question);
+        let view = jobs::view(&space, &question)?;
+        let caller = watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+        if view.creator != caller {
+            return Err("not_creator".into());
+        }
+        let known = read::in_map(&space, &question, &node).await?;
+        jobs::steer(&space, &question, &node, mode, || Ok(known))?;
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
-    fn proposals(
+    async fn proposals(
         space: String,
         question: String,
         node: String,
     ) -> Result<Vec<ProposalRecord>, String> {
         runner::proposals(&space, &question, &node)
     }
-    fn worklist(space: String, question: String, lens: Lens) -> Result<Vec<WorkItem>, String> {
-        read::worklist(&space, &question, &lens)
+    async fn round_progress(
+        space: String,
+        question: String,
+    ) -> Result<Option<exports::mods::deliberation::api::RoundView>, String> {
+        runner::round_progress(&space, &question)
     }
-    fn inspect(space: String, node: String, lens: Lens) -> Result<NodeDetail, String> {
-        read::inspect(&space, &node, &lens)
+    async fn confirm_round_draft(
+        space: String,
+        question: String,
+        draft: String,
+    ) -> Result<String, String> {
+        runner::confirm_draft(&space, &question, &draft).await
     }
-    fn raise_claim(
+    async fn worklist(
+        space: String,
+        question: String,
+        lens: Lens,
+    ) -> Result<Vec<WorkItem>, String> {
+        read::worklist(&space, &question, &lens).await
+    }
+    async fn inspect(space: String, node: String, lens: Lens) -> Result<NodeDetail, String> {
+        read::inspect(&space, &node, &lens).await
+    }
+    async fn raise_claim(
         space: String,
         question: String,
         text: String,
@@ -161,12 +195,13 @@ impl Guest for Mod {
         polarity: Option<Polarity>,
         mode: WriteMode,
     ) -> Result<String, String> {
-        let id = writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)?;
+        let id = writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)
+            .await?;
         jobs::reschedule(&space, &question)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(id)
     }
-    fn raise_edge(
+    async fn raise_edge(
         space: String,
         question: String,
         polarity: Polarity,
@@ -174,58 +209,63 @@ impl Guest for Mod {
         target: String,
         mode: WriteMode,
     ) -> Result<String, String> {
-        let id = writes::raise_edge(&space, &question, polarity, &source, &target, mode)?;
+        let id = writes::raise_edge(&space, &question, polarity, &source, &target, mode).await?;
         jobs::reschedule(&space, &question)?;
-        changes::changed(&space, &question);
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(id)
     }
-    fn stance(
+    async fn stance(
         space: String,
         node: String,
         per_mille: u16,
         basis: BasisKind,
         mode: WriteMode,
     ) -> Result<String, String> {
-        let id = writes::stance(&space, &node, per_mille, basis, mode)?;
+        let id = writes::stance(&space, &node, per_mille, basis, mode).await?;
         for row in open::snapshot(&space)?.questions {
-            changes::changed(&space, &row.question_id);
+            let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
         }
         Ok(id)
     }
-    fn impression(
+    async fn impression(
         space: String,
         question: String,
         node: String,
         per_mille: Option<u16>,
         model: String,
     ) -> Result<String, String> {
-        let id = writes::impression(&space, &question, &node, per_mille, &model)?;
+        let id = writes::impression(&space, &question, &node, per_mille, &model).await?;
         for row in open::snapshot(&space)?.questions {
-            changes::changed(&space, &row.question_id);
+            let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
         }
         Ok(id)
     }
-    fn retract(space: String, node: String, kind: String, mode: WriteMode) -> Result<(), String> {
-        writes::retract(&space, &node, &kind, mode)?;
+    async fn retract(
+        space: String,
+        node: String,
+        kind: String,
+        mode: WriteMode,
+    ) -> Result<(), String> {
+        writes::retract(&space, &node, &kind, mode).await?;
         for row in open::snapshot(&space)?.questions {
-            changes::changed(&space, &row.question_id);
+            let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
         }
         Ok(())
     }
-    fn demo_item(space: String, node: String) -> Result<String, String> {
-        open::demo_item(&space, &node)
+    async fn demo_item(space: String, node: String) -> Result<String, String> {
+        open::demo_item(&space, &node).await
     }
-    fn run_demo(space: String) -> Result<String, String> {
-        demo::run(&space)
+    async fn run_demo(space: String) -> Result<String, String> {
+        demo::run(&space).await
     }
-    fn stance_target(space: String, node: String) -> Result<AttitudeTarget, String> {
+    async fn stance_target(space: String, node: String) -> Result<AttitudeTarget, String> {
         let subject = open::physical(&space, &node)?;
         Ok(AttitudeTarget {
             subject,
             kind: format!("{}#deliberation.stance", CAPABILITY_IDENTITY),
         })
     }
-    fn import_transcript(
+    async fn import_transcript(
         space: String,
         question: String,
         text: String,
@@ -233,47 +273,75 @@ impl Guest for Mod {
         quotes: bool,
         agent: bool,
     ) -> Result<TranscriptRecord, String> {
-        let record = transcript::import(&space, &question, &text, &speakers, quotes, agent)?;
-        changes::changed(&space, &question);
+        let record = transcript::import(&space, &question, &text, &speakers, quotes, agent).await?;
+        let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(record)
     }
-    fn transcripts(space: String, question: String) -> Result<Vec<TranscriptRecord>, String> {
+    async fn transcripts(space: String, question: String) -> Result<Vec<TranscriptRecord>, String> {
         transcript::transcripts(&space, &question)
     }
-    fn transcript_nodes(space: String, question: String) -> Result<Vec<TranscriptNode>, String> {
+    async fn transcript_nodes(
+        space: String,
+        question: String,
+    ) -> Result<Vec<TranscriptNode>, String> {
         transcript::nodes(&space, &question)
     }
-    fn utterances(space: String, node: String) -> Result<Vec<UtteranceRecord>, String> {
+    async fn utterances(space: String, node: String) -> Result<Vec<UtteranceRecord>, String> {
         transcript::utterances(&space, &node)
     }
-    fn claim_id(text: String) -> String {
+    async fn claim_id(text: String) -> String {
         format!("deliberation.claim:{}", identity::claim_key(&text))
     }
 }
 
 impl TimerGuest for Mod {
-    fn fired(id: String) {
+    async fn fired(id: String) {
+        if id.starts_with("wf:") || id.starts_with("wc:") {
+            let _ = durable::fired(&id);
+            return;
+        }
         if let Ok(Some((space, question))) = jobs::fired(&id) {
-            if runner::tick(&space, &question).is_err() {
-                let _ = jobs::reschedule_after(&space, &question, 5_000);
-            }
-            changes::changed(&space, &question);
+            let _ = changes::changed(space, question).await;
         }
     }
 }
 
+impl WorkflowGuest for Mod {
+    async fn start(
+        workflow: String,
+        id: String,
+        input: Vec<u8>,
+    ) -> wit_bindgen::rt::async_support::FutureReader<
+        Result<Vec<u8>, exports::watane::workflow::workflow::Failure>,
+    > {
+        durable::start(workflow, id, input).await
+    }
+    fn status(
+        workflow: String,
+        id: String,
+    ) -> Option<exports::watane::workflow::workflow::RunStatus> {
+        durable::status(workflow, id)
+    }
+    async fn cancel(
+        workflow: String,
+        id: String,
+    ) -> Result<(), exports::watane::workflow::workflow::Failure> {
+        durable::cancel(workflow, id).await
+    }
+}
+
 impl AttitudesChangedGuest for Mod {
-    fn changed() {
+    async fn changed() -> Result<(), watane::host::refusal::Code> {
         if let Ok(spaces) = open::spaces() {
             for space in spaces {
                 if let Ok(snapshot) = open::snapshot(&space) {
                     for row in snapshot.questions {
-                        let _ = jobs::reschedule(&space, &row.question_id);
-                        changes::changed(&space, &row.question_id);
+                        let _ = changes::changed(space.to_owned(), row.question_id).await;
                     }
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -285,7 +353,7 @@ mod tests {
     fn ac1_mod_skeleton() {
         let _ = super::mods::attitudes::api::declare;
         let _ = super::mods::agent::sessions::profiles;
-        let _ = super::mods::system_one::judge::poll;
+        let _ = super::mods::system_one::judge::judge;
         let _ = super::watane::host::timers::cancel;
         assert_eq!(
             super::identity::claim_key(" A. "),

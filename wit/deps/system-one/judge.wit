@@ -1,6 +1,8 @@
 package mods:system-one@0.1.0;
 
 /// C8: a judgment of a claim using only the supplied basis.
+/// A verdict is advice: show it in your own agent voice, as what your judge thinks, and never
+/// use it to approve anything: not a grant, an install or a consent (F-JDG-4).
 interface judge {
   enum bearing { %for, against, context }
   record basis-item { id: string, text: string, bearing: bearing, answered-by-asker: bool }
@@ -8,9 +10,6 @@ interface judge {
   enum stance { supports, opposes, unsettled }
   record reason { text: string, basis-ids: list<string> }
   record verdict { stance: stance, score: option<f32>, reasons: list<reason> }
-  variant poll-state { pending, ready(verdict) }
-  enum judge-error { over-budget, unknown-request-id, basis-refused, judge-unavailable, cancelled }
-  start: func(request: request) -> result<string, judge-error>;
-  poll: func(id: string) -> result<poll-state, judge-error>;
-  cancel: func(id: string) -> result<_, judge-error>;
+  enum judge-error { over-budget, basis-refused, judge-unavailable, no-account, no-app, consent-refused, destination }
+  judge: async func(request: request) -> result<verdict, judge-error>;
 }

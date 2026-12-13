@@ -121,8 +121,8 @@ struct Computed {
     report: answer::Report,
 }
 
-fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
-    open::declare()?;
+async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
+    open::declare().await?;
     let governance = jobs::view(space, question)?;
     let mut effective_lens = lens.clone();
     effective_lens.dropped.extend(governance.muted.clone());
@@ -149,8 +149,13 @@ fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String
     .iter()
     .map(|kind| owned_kind(kind))
     .collect::<Vec<_>>();
-    let current = api::current(space, &kinds, Some(&physical_ids))?;
-    let drafts = api::drafts(space)?;
+    let current = api::current(
+        (space).to_owned(),
+        kinds.to_vec(),
+        (Some(&physical_ids)).map(|v| v.to_vec()),
+    )
+    .await?;
+    let drafts = api::drafts((space).to_owned()).await?;
     let raised_physical = current
         .iter()
         .filter(|a| a.kind == kinds[0])
@@ -267,15 +272,16 @@ pub(crate) fn list(space: &str) -> Result<Vec<DeliberationRecord>, String> {
         .collect()
 }
 
-pub(crate) fn map(space: &str, question: &str, lens: &Lens) -> Result<MapView, String> {
-    let data = computed(space, question, lens)?;
+pub(crate) async fn map(space: &str, question: &str, lens: &Lens) -> Result<MapView, String> {
+    let data = computed(space, question, lens).await?;
     let mut nodes = Vec::new();
     for id in &data.active {
         let subject = data.subjects.get(id);
         let text = if let Some(s) = subject {
             s.title.clone()
         } else {
-            api::get(&open::physical(space, id)?)?
+            api::get(open::physical(space, id)?.to_owned())
+                .await?
                 .ok_or("subject_missing")?
                 .title
         };
@@ -325,7 +331,7 @@ fn catalog_readings(data: &Computed) -> Option<BTreeMap<String, catalog::Reading
     catalog::solve(&bases, &data.arguments, &dfquad)
 }
 
-pub(crate) fn answer(
+pub(crate) async fn answer(
     space: &str,
     question: &str,
     lens: &Lens,
@@ -335,7 +341,7 @@ pub(crate) fn answer(
     if layer != "dfquad-1" && !catalog::LAYERS.contains(&layer) {
         return Err("unsupported_semantics".into());
     }
-    answer_from(computed(space, question, lens)?, layer)
+    answer_from(computed(space, question, lens).await?, layer)
 }
 
 /// The answer under one supported layer; a cyclic map has no catalog layer (F-CRD-7).
@@ -367,12 +373,12 @@ fn answer_from(data: Computed, layer: &str) -> Result<Vec<RootCredence>, String>
 
 /// F-CRD-7 and F-CRD-8: all active nodes under one lens. Cyclic catalog
 /// layers have absent values, while the default DF-QuAD reading remains.
-pub(crate) fn research(
+pub(crate) async fn research(
     space: &str,
     question: &str,
     lens: &Lens,
 ) -> Result<Vec<ResearchNode>, String> {
-    let data = computed(space, question, lens)?;
+    let data = computed(space, question, lens).await?;
     Ok(research_rows(&data))
 }
 
@@ -402,8 +408,8 @@ fn research_rows(data: &Computed) -> Vec<ResearchNode> {
         .collect()
 }
 
-pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Crux>, String> {
-    let data = computed(space, question, lens)?;
+pub(crate) async fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Crux>, String> {
+    let data = computed(space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -422,7 +428,7 @@ pub(crate) fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Cru
 
 /// Every node's VoI under the lens `both` and the claim nodes used besides the
 /// positions: the reads the exploration plan needs (TECHNICAL 4, F-SHW-D5).
-pub(crate) fn exploration_reads(
+pub(crate) async fn exploration_reads(
     space: &str,
     question: &str,
 ) -> Result<(BTreeMap<String, f64>, u32), String> {
@@ -431,7 +437,7 @@ pub(crate) fn exploration_reads(
         basis: Bases::Both,
         dropped: vec![],
     };
-    let data = computed(space, question, &lens)?;
+    let data = computed(space, question, &lens).await?;
     let bases = data
         .report
         .nodes
@@ -457,7 +463,10 @@ pub(crate) fn exploration_reads(
 
 /// The nodes among `nodes` that a person raised or took a stance on, from their C1 history and
 /// the space's drafts in a non-agent voice (F-EXP-4).
-pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<String>, String> {
+pub(crate) async fn person_touched(
+    space: &str,
+    nodes: &[String],
+) -> Result<BTreeSet<String>, String> {
     if nodes.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -468,11 +477,12 @@ pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<S
     let raise = owned_kind("deliberation.raise");
     let stance = owned_kind("deliberation.stance");
     let history = api::history(
-        space,
-        &[raise.clone(), stance.clone()],
-        Some(&physical.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>()),
-    )?;
-    let drafts = api::drafts(space)?;
+        (space).to_owned(),
+        [raise.clone(), stance.clone()].to_vec(),
+        (Some(&physical.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>())).map(|v| v.to_vec()),
+    )
+    .await?;
+    let drafts = api::drafts((space).to_owned()).await?;
     Ok(physical
         .into_iter()
         .filter(|(_, p)| {
@@ -503,13 +513,13 @@ pub(crate) fn person_touched(space: &str, nodes: &[String]) -> Result<BTreeSet<S
 }
 
 /// Whether `node` is in the question's map (any lens that keeps every raised node).
-pub(crate) fn in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
+pub(crate) async fn in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
     let lens = Lens {
         voices: Voices::Both,
         basis: Bases::Both,
         dropped: vec![],
     };
-    Ok(node_in_map(&computed(space, question, &lens)?, node))
+    Ok(node_in_map(&computed(space, question, &lens).await?, node))
 }
 
 /// The decision of [`in_map`]: the node is in the question's active set (F-MAP-1).
@@ -551,8 +561,12 @@ fn sway_of(ranked: crux::Ranked) -> NodeSway {
     }
 }
 
-pub(crate) fn sways(space: &str, question: &str, lens: &Lens) -> Result<Vec<NodeSway>, String> {
-    let data = computed(space, question, lens)?;
+pub(crate) async fn sways(
+    space: &str,
+    question: &str,
+    lens: &Lens,
+) -> Result<Vec<NodeSway>, String> {
+    let data = computed(space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -567,8 +581,12 @@ pub(crate) fn sways(space: &str, question: &str, lens: &Lens) -> Result<Vec<Node
     Ok(out)
 }
 
-pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<WorkItem>, String> {
-    let data = computed(space, question, lens)?;
+pub(crate) async fn worklist(
+    space: &str,
+    question: &str,
+    lens: &Lens,
+) -> Result<Vec<WorkItem>, String> {
+    let data = computed(space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -647,15 +665,19 @@ pub(crate) fn worklist(space: &str, question: &str, lens: &Lens) -> Result<Vec<W
     Ok(items)
 }
 
-pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
+pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
     let snapshot = open::snapshot(space)?;
-    let data = snapshot
-        .questions
-        .iter()
-        .filter_map(|row| computed(space, &row.question_id, lens).ok())
-        .find(|map| map.active.contains(node));
+    let mut data = None;
+    for row in &snapshot.questions {
+        if let Ok(candidate) = computed(space, &row.question_id, lens).await
+            && candidate.active.contains(node)
+        {
+            data = Some(candidate);
+            break;
+        }
+    }
     let Some(data) = data else {
-        return inspect_transcript(space, node);
+        return inspect_transcript(space, node).await;
     };
     let physical = open::physical(space, node)?;
     let entries = data
@@ -709,11 +731,11 @@ pub(crate) fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail
     })
 }
 
-fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
+async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
     if !transcript::contains(space, node)? {
         return Err("node_not_in_map".into());
     }
-    open::declare()?;
+    open::declare().await?;
     let physical = open::physical(space, node)?;
     let kinds = [
         "deliberation.raise",
@@ -721,8 +743,13 @@ fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
         "deliberation.impression",
     ]
     .map(owned_kind);
-    let current = api::current(space, &kinds, Some(std::slice::from_ref(&physical)))?;
-    let drafts = api::drafts(space)?;
+    let current = api::current(
+        (space).to_owned(),
+        kinds.to_vec(),
+        (Some(std::slice::from_ref(&physical))).map(|v| v.to_vec()),
+    )
+    .await?;
+    let drafts = api::drafts((space).to_owned()).await?;
     let entries = current
         .iter()
         .chain(drafts.iter())

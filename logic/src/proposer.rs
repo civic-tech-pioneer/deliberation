@@ -1,4 +1,5 @@
 //! One C1 proposer role round backed by a C5 session (TECHNICAL 4, 5).
+use crate::mods::agent::sessions::{self, RoleError};
 use crate::mods::attitudes::api;
 use crate::watane::host::state;
 use crate::{Polarity, WriteMode, open, writes};
@@ -7,10 +8,9 @@ use serde_json::{Value, json};
 const STORE: &str = "deliberation-proposer-v1";
 const ROLE_CLAIM: &str = "proposer-claim";
 const ROLE_EDGE: &str = "proposer-edge";
-const TTL_MS: u64 = 120_000;
 
 fn load() -> Result<Value, String> {
-    match state::get(STORE) {
+    match state::get(STORE).map_err(|e| format!("state_get:{e:?}"))? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_proposer_store".into()),
         None => Ok(json!({"rounds": {}, "failures": {}})),
     }
@@ -18,7 +18,7 @@ fn load() -> Result<Value, String> {
 
 fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_proposer_store".to_string())?;
-    state::put(STORE, &bytes);
+    state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
 }
 
@@ -56,16 +56,17 @@ impl RoleDecl {
         }
     }
 
-    fn declare(&self) -> Result<(), String> {
+    async fn declare(&self) -> Result<(), String> {
         api::declare_role(
-            &self.name,
-            &self.profile,
-            &self.worklist,
-            &self.item_kind,
-            &self.output_kind,
-            self.basis,
-            self.mode,
+            self.name.to_owned(),
+            self.profile.to_owned(),
+            self.worklist.to_owned(),
+            self.item_kind.to_owned(),
+            self.output_kind.to_owned(),
+            (self.basis).to_owned(),
+            (self.mode).to_owned(),
         )
+        .await
     }
 }
 
@@ -115,9 +116,12 @@ fn demo_judge_decl() -> RoleDecl {
     )
 }
 
-pub(crate) fn declare(profile: &str) -> Result<(), String> {
-    open::declare()?;
-    claim_decls(profile).iter().try_for_each(RoleDecl::declare)
+pub(crate) async fn declare(profile: &str) -> Result<(), String> {
+    open::declare().await?;
+    for role in claim_decls(profile) {
+        role.declare().await?;
+    }
+    Ok(())
 }
 
 /// The roles a creator can govern, each with its C1 role on deliberation's round items
@@ -137,65 +141,78 @@ pub(crate) fn round_role(name: &str) -> Option<&'static str> {
 }
 
 /// Declare every round role, so the owner can enable it in Attitudes before a round asks it.
-pub(crate) fn declare_rounds() -> Result<(), String> {
-    open::declare()?;
-    round_decls().iter().try_for_each(RoleDecl::declare)
+pub(crate) async fn declare_rounds() -> Result<(), String> {
+    open::declare().await?;
+    for role in round_decls() {
+        role.declare().await?;
+    }
+    Ok(())
 }
 
 /// C1 owner replay uses this checked role only for a recorded Jev demo answer.
-/// Live C8 verdicts continue through `judge::poll` in the capability voice.
-pub(crate) fn declare_demo_judge() -> Result<(), String> {
-    open::declare()?;
-    demo_judge_decl().declare()
+/// Live C8 verdicts continue through an awaited judge call in the capability voice.
+pub(crate) async fn declare_demo_judge() -> Result<(), String> {
+    open::declare().await?;
+    demo_judge_decl().declare().await
 }
 
 /// Create one round item: a `deliberation.worklist` subject whose body is the turn's prompt.
-pub(crate) fn create_item(space: &str, title: &str, body: &str) -> Result<String, String> {
-    open::declare()?;
-    api::subject(space, &scoped("deliberation.worklist"), title, body, &[])
+pub(crate) async fn create_item(space: &str, title: &str, body: &str) -> Result<String, String> {
+    open::declare().await?;
+    api::subject(
+        (space).to_owned(),
+        scoped("deliberation.worklist").to_owned(),
+        (title).to_owned(),
+        (body).to_owned(),
+        [].to_vec(),
+    )
+    .await
 }
 
-/// Ask `role` to take `item` in a tool-less C5 session (F-ROL-1).
-pub(crate) fn run(space: &str, role: &str, item: &str) -> Result<String, String> {
-    declare_rounds()?;
-    api::run_role(space, role, item, TTL_MS)
-}
-
-/// A role result counts only from the role that was asked, through a session (F-ROL-1).
-fn accepts_result(voice: &str, source: &str, role: &str) -> bool {
-    voice.contains(&format!("/{role}/")) && source.starts_with("session:")
-}
-
-/// Complete `role`'s session on `item`: its answer and the role-result provenance, or none
-/// while the session still runs.
-pub(crate) fn complete(
+/// Await one tool-less C5 turn with the caller's stable request key (F-ROL-3).
+pub(crate) async fn run(
     space: &str,
     role: &str,
     item: &str,
-) -> Result<Option<(Vec<u8>, String)>, String> {
-    let attitude_id = match api::complete_role(space, role, item) {
-        Ok(id) => id,
-        Err(cause) if cause == "session_incomplete" || cause == "session_unavailable" => {
-            return Ok(None);
-        }
-        Err(cause) => return Err(cause),
-    };
-    let current = api::current(
-        space,
-        &[scoped("deliberation.raise")],
-        Some(&[item.to_string()]),
-    )?;
-    let entry = current
-        .iter()
-        .find(|entry| entry.id == attitude_id)
-        .ok_or("role_result_missing")?;
-    if !accepts_result(&entry.voice, &entry.prov.source, role) {
-        return Err("role_result_invalid".into());
+    key: &str,
+) -> Result<(Vec<u8>, String), String> {
+    let subject = api::get((item).to_owned())
+        .await?
+        .ok_or("role_item_missing")?;
+    if subject.space != space || subject.kind != scoped("deliberation.worklist") {
+        return Err("role_item_wrong_space_or_kind".into());
     }
-    Ok(Some((
-        entry.value.clone(),
-        role_result_provenance(&attitude_id, &entry.prov.source),
-    )))
+    let profile = role.strip_suffix("-round").unwrap_or(role);
+    let answer = sessions::role_turn(
+        (key).to_owned(),
+        (profile).to_owned(),
+        subject.body.to_owned(),
+    )
+    .await
+    .map_err(role_failure)?;
+    Ok((
+        answer.answer.into_bytes(),
+        format!(
+            "session:{};turn:{};request:{key}",
+            answer.session, answer.turn
+        ),
+    ))
+}
+
+fn role_failure(error: RoleError) -> String {
+    match error {
+        RoleError::NotAllowed(why) => format!("not-allowed:{why}"),
+        RoleError::Refused(why) => format!("refused:{why}"),
+        RoleError::Unavailable(why) => format!("unavailable:{why}"),
+        RoleError::Failed(why) => format!("failed:{why}"),
+        RoleError::Unreadable(why) => format!("unreadable:{why}"),
+    }
+}
+
+/// A role result counts only from the role that was asked, through a session (F-ROL-1).
+#[cfg(test)]
+fn accepts_result(voice: &str, source: &str, role: &str) -> bool {
+    voice.contains(&format!("/{role}/")) && source.starts_with("session:")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -221,19 +238,25 @@ fn parse_proposal(bytes: &[u8]) -> Result<Proposal, String> {
     })
 }
 
+#[cfg(test)]
 fn role_result_provenance(attitude_id: &str, session_source: &str) -> String {
     format!("{attitude_id};{session_source}")
 }
 
 /// Materialize a C1 owner-replayed proposer cassette into a claim and raised edge.
 /// The owner marks the space as demo before C1 accepts provenance `recorded`.
-pub(crate) fn recorded(
+pub(crate) async fn recorded(
     space: &str,
     question: &str,
     target: &str,
 ) -> Result<Option<String>, String> {
     let physical = open::physical(space, target)?;
-    let current = api::current(space, &[scoped("deliberation.raise")], Some(&[physical]))?;
+    let current = api::current(
+        (space).to_owned(),
+        [scoped("deliberation.raise")].to_vec(),
+        (Some(&[physical])).map(|v| v.to_vec()),
+    )
+    .await?;
     let Some(entry) = current.iter().find(|entry| {
         entry.prov.source == "recorded"
             && entry.voice.contains("/proposer-claim/")
@@ -254,7 +277,8 @@ pub(crate) fn recorded(
         Some(proposal.polarity),
         WriteMode::Own,
         Some(&entry.id),
-    )?;
+    )
+    .await?;
     data["recorded"][space][question][target] = json!(entry.id);
     save(&data)?;
     Ok(Some(node))
@@ -263,6 +287,19 @@ pub(crate) fn recorded(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f_exp_10_ac1_each_c5_failure_kind_remains_distinct() {
+        for (error, name) in [
+            (RoleError::NotAllowed("x".into()), "not-allowed"),
+            (RoleError::Refused("x".into()), "refused"),
+            (RoleError::Unavailable("x".into()), "unavailable"),
+            (RoleError::Failed("x".into()), "failed"),
+            (RoleError::Unreadable("x".into()), "unreadable"),
+        ] {
+            assert_eq!(role_failure(error), format!("{name}:x"));
+        }
+    }
 
     #[test]
     fn f_rol_1_each_governed_role_has_its_own_round_role() {
