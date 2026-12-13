@@ -140,8 +140,10 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 **Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each round is a
 `watane-durable` workflow named `question-round`, keyed by the question and
 round number, with a stable JSON input snapshot. The mod exports
-`watane:workflow/workflow@0.1.0` and uses its journal in its own state. The
-workflow has a named step for each governed proposer in order, then the sorter
+`watane:workflow/workflow@0.1.0` and uses its journal in its own state. Every
+callable C4 export is async under host 0.2.0; its argument and result meanings
+stay the same. C1 is the async `mods:attitudes/api@0.2.0` as shipped by S493.
+The workflow has a named step for each governed proposer in order, then the sorter
 if enabled, then the judge for every new node. A completed step returns its
 journaled answer during replay. C5 `sessions.role-turn` takes a stable key,
 the profile and a tool-less text prompt, and returns answer, session and turn
@@ -427,8 +429,8 @@ form are not cleared by the per-node issue cleanup. The section 4 no-migration
 rule applies because no space holds real data yet.
 **Known limit R2.6:** retries can occur sooner than their per-row backoff
 when another job schedules an earlier tick.
-C1's role pattern ran tool-less C5 proposer sessions before S463. S463 awaits
-C5 directly and keeps its output as a private draft until confirmation.
+C1's former `run-role` and `complete-role` calls are absent from its 0.2.0 API.
+S463 awaits C5 directly and keeps its output as a private draft until confirmation.
 The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
 links the role result. This is a known C1 limitation for new subjects. C8 verdicts are stored as assessments in
