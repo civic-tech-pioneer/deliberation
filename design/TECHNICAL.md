@@ -139,7 +139,14 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 
 **Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each question owns a
 `watane-durable` workflow named `question-round`, keyed by its question id and
-started from its creator's page. The input records its space and question. The mod exports
+started from its creator's page. The input records its space and question. A run waits one
+second before its first step, so the creator can still govern or pause a question just opened,
+and ends when a step finds the question paused, stopped or archived with nothing in flight.
+The creator's next resume, govern, steer or raise then starts the question's next run, keyed
+by the question id and a generation number; a running run reads new governance at its next
+step. **Known limit S463.1:** a resume that lands while a run is ending, after its last step
+read the question paused, finds the run still running and starts none; the creator's next
+change starts it. The mod exports
 `watane:workflow/workflow@0.1.0` and uses its journal in its own state. Every
 callable `mods:deliberation/api@0.2.0` export is async under host 0.2.0; its argument and result meanings
 stay the same. C1 is the async `mods:attitudes/api@0.2.0` as shipped by S493.
