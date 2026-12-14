@@ -6,6 +6,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S531: deliberation upkeep: S527 follow-ups and S343's helper duplication (#161-#165, #109 P2.8)
+Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Rock, without its own spec-check (upkeep: it closes issues against TECHNICAL as written).
+1. Raising a confirmed claim makes no no-op target call, and a claim with no saved plan gets its replacement edges directly (#164, #163); the has_receipt stated-only rule is pinned by a test (#162); TECHNICAL names the orphan-subject risk "S527 AR1.1" (#161) (polish).
+2. A warm preview confirmation stays fast past ~30 spaces, or the PR measures it and says why it cannot, leaving #165 open (polish).
+3. The duplicated `*_with_source` helpers are consolidated if it stays small, else the PR says why not (#109 P2.8; `Refs #109`: P2.7 needs a design call and F-TRN-1 waits for VISION step 5) (core).
+- Touches: deliberation `logic/`, its tests, `design/TECHNICAL.md`. No WIT or C4 change.
+- Protects: core (#109 P2.8), polish (rest). PR body: `Fixes` for each issue fully done.
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
