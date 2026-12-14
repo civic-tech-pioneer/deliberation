@@ -411,7 +411,7 @@ pub(crate) async fn confirm_draft(
     let edges = if pending["confirmation_edges"].is_array() {
         confirmation_edges(&pending["confirmation_edges"], &ctx, &action)
     } else {
-        let planned = confirmation_edges(&pending["confirmation_edges"], &ctx, &action);
+        let planned = replacement_edges(&ctx, &action);
         crate::commit::committed(|| {
             let mut data = load()?;
             let slot = &mut data["questions"][space][question]["pending"][draft];
