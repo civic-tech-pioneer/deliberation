@@ -854,15 +854,78 @@ async fn apply_action(
     draft: &str,
     edges: &[Value],
 ) -> Result<Option<String>, String> {
+    apply_action_with_store(
+        ctx,
+        node,
+        action,
+        result,
+        draft,
+        edges,
+        &mut C1ConfirmationStore,
+    )
+    .await
+}
+
+trait ConfirmationStore {
+    async fn raise(
+        &mut self,
+        ctx: &RoundCtx<'_>,
+        text: &str,
+        on: &str,
+        polarity: &str,
+        draft: &str,
+        result: &str,
+    ) -> Result<String, String>;
+    async fn retract(&mut self, space: &str, node: &str) -> Result<(), String>;
+}
+
+struct C1ConfirmationStore;
+
+impl ConfirmationStore for C1ConfirmationStore {
+    async fn raise(
+        &mut self,
+        ctx: &RoundCtx<'_>,
+        text: &str,
+        on: &str,
+        polarity: &str,
+        draft: &str,
+        result: &str,
+    ) -> Result<String, String> {
+        writes::raise_confirmed_claim(
+            ctx.space,
+            ctx.question,
+            text,
+            on,
+            polarity_of(polarity),
+            draft,
+            result,
+        )
+        .await
+    }
+
+    async fn retract(&mut self, space: &str, node: &str) -> Result<(), String> {
+        writes::retract_confirmed(space, node).await
+    }
+}
+
+async fn apply_action_with_store(
+    ctx: &RoundCtx<'_>,
+    node: &str,
+    action: &round::Action,
+    result: &str,
+    draft: &str,
+    edges: &[Value],
+    store: &mut impl ConfirmationStore,
+) -> Result<Option<String>, String> {
     match action.outcome {
-        round::Outcome::Add | round::Outcome::OtherSide => {
-            raise_confirmed_action(ctx, &action.text, node, &action.polarity, draft, result)
-                .await
-                .map(Some)
-        }
+        round::Outcome::Add | round::Outcome::OtherSide => store
+            .raise(ctx, &action.text, node, &action.polarity, draft, result)
+            .await
+            .map(Some),
         round::Outcome::Undercut => {
             let edge = action.node.as_deref().ok_or("node_missing")?;
-            raise_confirmed_action(ctx, &action.text, edge, "attack", draft, result)
+            store
+                .raise(ctx, &action.text, edge, "attack", draft, result)
                 .await
                 .map(Some)
         }
@@ -874,54 +937,30 @@ async fn apply_action(
             for edge in edges {
                 let to = edge["target"].as_str().ok_or("corrupt_runner_store")?;
                 let polarity = edge["polarity"].as_str().ok_or("corrupt_runner_store")?;
-                let id =
-                    raise_confirmed_action(ctx, &action.text, to, polarity, draft, result).await?;
+                let id = store
+                    .raise(ctx, &action.text, to, polarity, draft, result)
+                    .await?;
                 made.get_or_insert(id);
             }
             if made.is_none() {
                 made = Some(
-                    raise_confirmed_action(
-                        ctx,
-                        &action.text,
-                        node,
-                        &action.polarity,
-                        draft,
-                        result,
-                    )
-                    .await?,
+                    store
+                        .raise(ctx, &action.text, node, &action.polarity, draft, result)
+                        .await?,
                 );
             }
             for edge in edges {
-                writes::retract_confirmed(
-                    ctx.space,
-                    edge["id"].as_str().ok_or("corrupt_runner_store")?,
-                )
-                .await?;
+                store
+                    .retract(
+                        ctx.space,
+                        edge["id"].as_str().ok_or("corrupt_runner_store")?,
+                    )
+                    .await?;
             }
-            writes::retract_confirmed(ctx.space, old).await?;
+            store.retract(ctx.space, old).await?;
             Ok(made)
         }
     }
-}
-
-async fn raise_confirmed_action(
-    ctx: &RoundCtx<'_>,
-    text: &str,
-    on: &str,
-    polarity: &str,
-    draft: &str,
-    result: &str,
-) -> Result<String, String> {
-    writes::raise_confirmed_claim(
-        ctx.space,
-        ctx.question,
-        text,
-        on,
-        polarity_of(polarity),
-        draft,
-        result,
-    )
-    .await
 }
 
 fn replacement_edges(ctx: &RoundCtx<'_>, action: &round::Action) -> Vec<Value> {
@@ -1521,6 +1560,120 @@ mod tests {
         assert_ne!(replacement_edges(&resumed, &action), saved);
         assert_eq!(saved[0]["target"], "a");
         assert_eq!(saved[1]["target"], "b");
+    }
+
+    #[test]
+    fn s527_ac1_ac2_f_rol_3_kill_between_c1_change_and_marker_replays_once() {
+        use std::cell::RefCell;
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        #[derive(Default)]
+        struct Journal {
+            raises: Vec<String>,
+            retractions: Vec<String>,
+        }
+        struct Store<'a> {
+            journal: &'a RefCell<Journal>,
+            kill_after_first_raise: bool,
+        }
+        impl ConfirmationStore for Store<'_> {
+            async fn raise(
+                &mut self,
+                _: &RoundCtx<'_>,
+                _: &str,
+                on: &str,
+                polarity: &str,
+                draft: &str,
+                _: &str,
+            ) -> Result<String, String> {
+                let receipt = format!("{draft}:{on}:{polarity}");
+                if !self.journal.borrow().raises.contains(&receipt) {
+                    self.journal.borrow_mut().raises.push(receipt);
+                    if self.kill_after_first_raise {
+                        panic!("app quit after C1 committed");
+                    }
+                }
+                Ok("made".into())
+            }
+            async fn retract(&mut self, _: &str, node: &str) -> Result<(), String> {
+                let mut journal = self.journal.borrow_mut();
+                if !journal.retractions.iter().any(|old| old == node) {
+                    journal.retractions.push(node.into());
+                }
+                Ok(())
+            }
+        }
+        let (mut map, snapshot) = ctx_parts();
+        for (id, target) in [("e-a", "a"), ("e-b", "b")] {
+            map.nodes.push(MapNode {
+                id: id.into(),
+                text: "".into(),
+                kind: "edge".into(),
+                polarity: Some(Polarity::Support),
+                source: Some("old".into()),
+                target: Some(target.into()),
+                credence: 500,
+                settled: true,
+                raised: true,
+            });
+        }
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let action = round::Action {
+            outcome: round::Outcome::Merge,
+            node: Some("old".into()),
+            text: "new".into(),
+            polarity: "support".into(),
+            note: "".into(),
+        };
+        let plan = replacement_edges(&ctx, &action);
+        let journal = RefCell::new(Journal::default());
+        let mut interrupted = Store {
+            journal: &journal,
+            kill_after_first_raise: true,
+        };
+        let died = catch_unwind(AssertUnwindSafe(|| {
+            futures::executor::block_on(apply_action_with_store(
+                &ctx,
+                "root",
+                &action,
+                "r1",
+                "d1",
+                &plan,
+                &mut interrupted,
+            ))
+        }));
+        assert!(died.is_err());
+        assert_eq!(journal.borrow().raises, ["d1:a:support"]);
+        // The confirmation marker has not been written. The reopened call uses the saved plan
+        // and the C1 receipts; both raises and every retraction occur exactly once.
+        let mut reopened = Store {
+            journal: &journal,
+            kill_after_first_raise: false,
+        };
+        let made = futures::executor::block_on(apply_action_with_store(
+            &ctx,
+            "root",
+            &action,
+            "r1",
+            "d1",
+            &plan,
+            &mut reopened,
+        ))
+        .unwrap();
+        assert_eq!(made.as_deref(), Some("made"));
+        assert_eq!(journal.borrow().raises, ["d1:a:support", "d1:b:support"]);
+        assert_eq!(journal.borrow().retractions, ["e-a", "e-b", "old"]);
+        let mut data = json!({"questions":{"s":{"q":{"pending":{"d1":{}},
+            "outcomes":{"root":[{"draft":"d1","outcome":"draft"}]}}}}});
+        record_confirmed(&mut data, "s", "q", "d1", "root", &action, made).unwrap();
+        assert_eq!(data["questions"]["s"]["q"]["confirmed"]["d1"], "made");
     }
 
     #[test]
