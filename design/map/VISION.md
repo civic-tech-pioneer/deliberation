@@ -1,6 +1,6 @@
 # Deliberation map: vision
 
-The map capability is the one place that runs a deliberation and holds its map of claims and edges.
+The map capability is the one place that runs a deliberation.
 
 ## Why
 
@@ -18,8 +18,8 @@ Information holder; coordinator.
 | Goal | How the map capability serves it |
 |---|---|
 | V1 Any subject can be questioned | It opens a deliberation on a typed question or any subject, and offers it through the interface. |
-| V3 Attack the link | It holds edges as nodes that can be raised, stanced, attacked and supported. |
-| V4 Breadth where it matters | Its proposer rounds widen the map, best first, within the budget. |
+| V3 Attack the link | It lets a link between claims be raised, stanced, attacked and supported like a claim. |
+| V4 Breadth where it matters | Its agent roles widen the map where it matters most, within the budget. |
 | V5 Cruxes and next steps | It keeps the worklist of what needs a person, a role or a judge next. |
 | V6 Each speaks for themself | It keeps each voice labelled and holds agents' words for a person as drafts until that person confirms. |
 | V8 Judges are a role | It runs the judges the creator enables, in their own voices. |
@@ -33,7 +33,8 @@ Information holder; coordinator.
 - does exploration: proposer rounds, sorting and judging, best first within the budget;
 - does extraction from a transcript, with drafts in each mapped speaker's name;
 - knows the worklist: what needs a person, a role or a judge next;
-- does the interface and the page through which people, mods and agents do all of it.
+- knows the lens each reader asks under, and passes it to credence;
+- does every action on a deliberation the same for a person, a calling mod and an agent.
 
 ## Secrets
 
@@ -43,14 +44,14 @@ a role's answer is held until it is confirmed.
 ## Never
 
 - **VB8** Never computes credence, the answer, value of information or cruxes: credence does.
-- **VB9** Never edits another author's node: the project forbids it (VB2).
+- **VB9** Never edits another author's claim: the project forbids it (VB2).
 - **VB10** Never reads another capability's kinds or aggregates: the project forbids it (VB7).
 
 ## Collaborators
 
 Relies on credence for every number it shows, on the attitude foundation for subjects, stances and
-roles, on agent sessions for its roles, on a judge provider for impressions, and on the host for its
-state, timers and grants. Relied on by people on its page, by calling mods and by agents.
+roles, on agent sessions for its roles, on a judge provider for impressions, and on the host platform for
+storage, scheduled work and the participant's permissions. Relied on by people on its page, by calling mods and by agents.
 
 ## Success
 

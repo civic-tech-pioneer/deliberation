@@ -5,7 +5,7 @@ numbers: each node's credence, the answer, value of information, cruxes and sway
 
 ## Why
 
-Every number deliberation shows comes from one set of rules, applied the same way on every home, so
+Every number deliberation shows comes from one set of rules, applied the same way wherever it runs, so
 that a number can be explained and trusted. Keeping those rules apart from the map lets a semantics
 change, or a new one arrive, without touching how the map is held.
 
@@ -18,7 +18,7 @@ Service provider.
 | Goal | How the credence capability serves it |
 |---|---|
 | V2 Credence, not votes | It computes credence from stances and arguments by a named, versioned semantics. |
-| V3 Attack the link | An argument weighs by its edge's credence times its source's, so an attacked link fades. |
+| V3 Attack the link | An argument whose link is attacked weakens, so an attacked link fades. |
 | V5 Cruxes and next steps | It ranks the nodes by value of information and names the cruxes. |
 | V7 Honest numbers | Each credence comes with its base, arguments, semantics, lens and whether it settled. |
 
@@ -36,14 +36,14 @@ The formulas of each semantics, how cycles are solved, and the numbers that tune
 ## Never
 
 - **VB11** Never writes to the map or stores a stance: map does.
-- **VB12** Never chooses whose stances count: map does, passing the reader's lens.
+- **VB12** Never chooses whose stances count: map does.
 
 ## Collaborators
 
-Relied on by map, for its interface, its exploration and its worklist. Relies on nothing else inside
-deliberation.
+Relied on by map, for its interface, its exploration and its worklist. Relies on the attitude
+foundation for what a stance and a lens mean, and on nothing else.
 
 ## Success
 
-- The same map under the same lens gives the same numbers on every home.
+- The same map under the same lens gives the same numbers wherever it runs.
 - Every number opens to its base, its arguments, its semantics and its lens.

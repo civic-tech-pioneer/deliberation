@@ -85,5 +85,5 @@ combines it with rating or ranking lives above it.
 - **Several people.** Shared spaces, drafts addressed to other speakers, the
   facilitator's "ask P about C", several explorers. It waits for shared
   spaces between people.
-- **The incremental engine**, for value-of-information replays on large
-  maps. It waits for an engine that recomputes only what changed.
+- **Large maps.** Cruxes and value of information stay quick to read on
+  large maps. It waits for the foundation to recompute only what changed.
