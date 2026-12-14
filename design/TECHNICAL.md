@@ -176,7 +176,12 @@ applies the existing sorted outcomes through C1 and is idempotent across a quit:
 before the first C1 change it commits the selected replace or merge edges,
 and each confirmed raise carries a draft-specific receipt in C1 history. On
 retry it skips receipts already present and retracts only C1 raises still
-current, then commits the confirmation marker. Replay
+current, then commits the confirmation marker. The receipt is carried in the
+`role-result` provenance field as `draft:<draft>%3Bresult:<result>` (`%3B`
+encodes the separator). There is a narrow accepted gap between allocating a
+C1 subject and committing its local public-to-physical mapping: a quit there
+can leave an unreachable C1 subject and a retry may allocate another (AR1.1).
+Replay
 cannot execute confirmation; a resumed draft remains pending after a quit
 (F-ROL-3). This does not give a role the participant's voice.
 
