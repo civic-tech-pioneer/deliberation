@@ -6,15 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S463 deliberation: a question round survives quitting watane (async-first M4)
-Sketched 2026-12-12 by Deputy Paper. Main line: AF3 (rank 3), the next ready part of async-first. Builder Codex, reviewer Claude. Initiative part: async-first / M4 (below, with its contracts verbatim). spec-check not run on design/ at this sketch: the first task brings design/FUNCTIONAL.md and design/TECHNICAL.md to M4 before code, as system-one's S355 did for M1.
-1. Bo opens a question, governs it with judge Jev and a role, closes the page and quits watane mid-round; when he opens watane again the round goes on from its last finished step, no finished step runs again, and the page shows how the round ended (the part's done-when: ST6's demo with the page closed and the app quit between steps).
-2. The judge's answer arrives through C8-async (one awaited call, with a request key kept across the restart, so a resumed judge step does not spend budget twice) and each role turn through C5-async; nothing in deliberation polls for an answer, and timers remain only for exploration with the page closed.
-3. A resumed role step's draft stays a draft until Bo confirms it on the page.
-4. A failed judge or role step shows on the page in Bo's words, with which of not-allowed, refused, unavailable, failed or unreadable it was.
-- Touches: `logic/src/` (runner, jobs, judge, proposer), `wit/`, the page, `design/`, the C8, C5 and C-wf contract tests and fakes deliberation consumes (never their providers' copies). Interfaces: `mods:deliberation` moves to `watane:host@0.2.0` and uses `watane:workflow@0.1.0` through `watane-durable`; C4 (`deliberation.wit`) stays additive for its callers.
-- Constraints: builds on the realized providers: system-one's C8-async contract tests and scripted fake, agentic-harness's C5-async conformance suite, A6's done-when list for C-wf; the hold binds (no host streams, `https-stream`, host durable requests, or polling timers). Its last task runs the outcomes on the real providers (installed system-one, agentic-harness kernel and watane release with A6). Size: one whole capability, ~1,500+ lines with tests.
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -28,6 +19,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-14 (Deputy Paper) S463: BLOCKED dc7ffce ruled Option A (deliver on the scripted rc.10 rehearsal; the real-provider ST6 goes to the human, non-blocking; S401/S406 precedent). r1 risk accepted: confirmation replay after a quit inside the window (#156). Undo: a fix slice if the human's ST6 fails.
 - 2026-12-13 (Deputy Paper, rung 1) S463 BLOCKED 5bac051 (timer-fired C1 write stalls the next open): Option A at the owner; a code reading places it in the watane host delivery queue (watane#751), implementation only. S463 parked until a watane rc after rc.9 carries the fix; no workaround in `fired()`. Undo: cheap (rerun on the rc).
 - 2026-12-12 (Deputy Paper) S463 second BLOCKED: A3 admits only async nested calls, and M4 calls attitudes' sync C1; a ledger gap, parked for /decompose async-first. undo: none needed (no code merged).
 - 2026-12-12 (Deputy Paper) S463 BLOCKED (C-wf page start): option A. watane-durable refuses a run its own page starts (owner `page`, origin = the mod: read as the 19.6 fallback, S434 §4.2); C-wf and F-RUN-16 do not exclude it, so it is a gap in watane A6, fixed as watane S464 (watane#667), not a contract change. S463 builds on, its real-stack run after S464. Ruling: deliberation#151. undo: defer M4 (option B).
