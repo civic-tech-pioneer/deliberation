@@ -370,3 +370,12 @@ Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketche
 - Touches: `logic/src/` (runner, confirmation; the #109 parsers), the page for #109, `design/TECHNICAL.md`, `scripts/`. No interface change.
 - Protects: core (#156 #109), polish (#155).
 - Done 2026-12-14 (PR #158, rebase, 8ff7f3ca; builder Codex, reviewer Claude, 2 rounds: r1 1/5, r2 0/6; adversary not run (no boundaries), user-sim ACCEPTED; about 1.5 h from PR to merge). Digest: a confirmation interrupted by a quit, at any point between its C1 writes and its marker, retries to the same result: each subject raised or retracted exactly once, the saved edge plan kept. Fixes #156 #155, Refs #109 (P2.7 panel design open); polish #161-#165.
+
+### S531: deliberation upkeep: S527 follow-ups and S343's helper duplication (#161-#165, #109 P2.8)
+Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Rock, without its own spec-check (upkeep: it closes issues against TECHNICAL as written).
+1. Raising a confirmed claim makes no no-op target call, and a claim with no saved plan gets its replacement edges directly (#164, #163); the has_receipt stated-only rule is pinned by a test (#162); TECHNICAL names the orphan-subject risk "S527 AR1.1" (#161) (polish).
+2. A warm preview confirmation stays fast past ~30 spaces, or the PR measures it and says why it cannot, leaving #165 open (polish).
+3. The duplicated `*_with_source` helpers are consolidated if it stays small, else the PR says why not (#109 P2.8; `Refs #109`: P2.7 needs a design call and F-TRN-1 waits for VISION step 5) (core).
+- Touches: deliberation `logic/`, its tests, `design/TECHNICAL.md`. No WIT or C4 change.
+- Protects: core (#109 P2.8), polish (rest). PR body: `Fixes` for each issue fully done.
+- Done 2026-12-14 (PR #167, rebase; builder Codex, reviewer Claude, 1 round: r1 0/5; adversary not run (no boundaries), user-sim ACCEPTED; about 1 h from dispatch to merge). Digest: confirming a round draft makes no no-op target check and routes an absent replacement plan directly; the stated-only receipt rule is pinned; the warm-confirm slowdown is reproduced by a probe and stays open as #165 (cause looks like per-call C1 store cost, not deliberation state).
