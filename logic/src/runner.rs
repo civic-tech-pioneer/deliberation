@@ -1563,6 +1563,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this test simulates a process kill at the C1 commit boundary"
+    )]
     fn s527_ac1_ac2_f_rol_3_kill_between_c1_change_and_marker_replays_once() {
         use std::cell::RefCell;
         use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -1649,7 +1653,7 @@ mod tests {
                 &mut interrupted,
             ))
         }));
-        assert!(died.is_err());
+        let _ = died.unwrap_err();
         assert_eq!(journal.borrow().raises, ["d1:a:support"]);
         // The confirmation marker has not been written. The reopened call uses the saved plan
         // and the C1 receipts; both raises and every retraction occur exactly once.
