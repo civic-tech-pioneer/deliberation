@@ -1,5 +1,13 @@
 # Design change log
 
+## 2026-12-14: history out of the contracts
+
+Form only: each rule stays, said as what holds today; its story moved to `NOTES.md`.
+- TECHNICAL: slice ids, ruling ids and dates removed from the rules; each known limit is stated as a rule of today, and its old id is listed in `NOTES.md` with where it now sits. The accepted risks became rows of a new `## Decisions` table. "S331 adds, compatibly" and the like became plain headings of the interface. "Readings as roots" got the next free section number, 8.
+- TECHNICAL 4: the sorter runs on its own profile; saturation per side and the 0.8 re-ask moved to `## Not designed yet`, as they were not built.
+- FUNCTIONAL: F-CRD-7 lost "From step 4" (built); F-WLS-2 ("From step 5") moved to `## 4. Later`; F-TRN-1's "(step 5)" became "(Later)".
+- records moved to NOTES.md: the old known-limit and accepted-risk ids, where each interface call came from, the order of work as built.
+
 ## 2026-12-14: adopted by spec-adopt
 
 The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."

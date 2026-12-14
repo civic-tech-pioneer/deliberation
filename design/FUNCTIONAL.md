@@ -65,7 +65,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-CRD-4** Cycles are allowed. A node that did not settle is marked so.
 - **F-CRD-5** A node opens to show its base, every stance and impression with its author, voice and basis, every argument with its weight, the semantics and the lens.
 - **F-CRD-6** The root shows, per judge, when that judge's impression and the credence from arguments fall on opposite sides.
-- **F-CRD-7** From step 4 the view shows a consensus over several semantics and their spread.
+- **F-CRD-7** The view shows a consensus over several semantics and their spread.
 - **F-CRD-8** The answer, the cruxes and every node's credence are read through deliberation's interface, under a named lens.
 
 ### 2.5 Exploration (serves D4)
@@ -83,7 +83,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 
 ### 2.6 Transcripts (serves D6)
 
-- **F-TRN-1** The participant pastes or opens a transcript and maps each speaker label to themself, to a member (step 5), or to nobody.
+- **F-TRN-1** The participant pastes or opens a transcript and maps each speaker label to themself, to a member (Later), or to nobody.
 - **F-TRN-2** The extractor finds claims, "X because Y" relations and stances, by rules and, with consent, by an agent. Bad items are rejected with their reason.
 - **F-TRN-3** What a mapped speaker said becomes drafts in that speaker's name; only they confirm them.
 - **F-TRN-4** What a speaker mapped to nobody said is raised in the extractor's voice, never with a stance, marked "said by Eve, turn 12".
@@ -93,7 +93,6 @@ why, `TECHNICAL.md` how. The foundation's terms
 ### 2.7 Worklist and roles (serves D5, D6)
 
 - **F-WLS-1** The worklist holds: cruxes without the reader's stance, unexplored nodes with high value of information, claims without stances, nodes without a running judge's impression, unconfirmed drafts.
-- **F-WLS-2** From step 5 it holds "ask P about C" for the people whose stance would move the answer most.
 - **F-ROL-1** Roles: proposer, sorter, judge, extractor, facilitator. Each takes only its items.
 - **F-ROL-2** No role states in a person's name; it drafts, and the person confirms (attitudes `F-AGT-2`).
 - **F-ROL-3** A role turn is one awaited call. A draft recovered after a quit remains pending until the person confirms it; replay alone never confirms or publishes that draft.
@@ -152,3 +151,9 @@ and drafts a stance of 0.3 in her name. The draft waits in her worklist;
 the claim is on the map at once, in the agent's voice. She also lets a second
 judge run; the root now shows that this judge leans no while the
 arguments lean yes.
+
+## 4. Later
+
+Waits for shared spaces between several people in the foundation.
+
+- **F-WLS-2** The worklist holds "ask P about C" for the people whose stance would move the answer most.
