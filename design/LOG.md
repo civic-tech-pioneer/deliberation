@@ -1,5 +1,13 @@
 # Design change log
 
+## 2026-12-14: VISION and capability charters follow the template (proposal)
+
+Proposed for Merlijn's approval; nothing here is decided until they answer.
+
+- VISION rewritten from the project template: a statement paragraph (new, proposed); Why keeps its words without paths, layer names or ComputeNet file names; Goals V1 to V9 keep their words, except V6 without its requirement id and V9 reworded (proposed); Non-goals get ids VB1 to VB7, words kept (VB3 without "as in ComputeNet"); Success (new, proposed, from the journeys); Later holds order-of-work steps 5 and 6 (words kept, "foundation stage" dropped).
+- moved out of VISION: the intro paragraph (paths and status) dropped; "Judges" (already F-JDG-2 to F-JDG-4); "Sources" to NOTES.md; "Order of work" steps 1 to 4 to NOTES.md (built).
+- proposed charters: map (VB8 to VB10) and credence (VB11, VB12).
+
 ## 2026-12-14: split into capabilities (map, credence)
 
 Form only: every requirement, scenario and section moved whole, with its id and its number.

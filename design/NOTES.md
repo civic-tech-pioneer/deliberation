@@ -64,3 +64,13 @@ old id find the rule here.
 Steps 1 to 4 are built: one person, one question (S269); value of information (S331, S336); transcripts
 (S343); framing and semantics (S352, S414). Steps 5 (several people, foundation stage 5) and 6 (the
 incremental engine, foundation stage 6) wait; the VISION lists them under Later.
+
+## Sources the rules were ported from
+
+The VISION held this table; the rules themselves live in TECHNICAL, which cites each source.
+
+| Source (`../computenet`) | Rules |
+|---|---|
+| `demo/agora` | claim id by hash of canonical text, edges as claims, per-mille stances, DF-QuAD default, the semantics catalog, consensus and spread |
+| `demo/deliberate` | canonical form, proposer rounds, sorting outcomes, first impressions, value of information, cruxes, sway, framing, budget |
+| `demo/dialogue` | transcripts, extraction (rules and agent, recorded), provenance to utterances; here the extractor role and a transcript source |
