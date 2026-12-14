@@ -3,7 +3,7 @@
 What deliberation does as a whole, without technology. `VISION.md` says why. Deliberation is split
 into two capabilities, each with its own FUNCTIONAL and TECHNICAL in its folder; this index holds the
 map, the terms both use, and the journeys. Requirement ids keep their `F-<AREA>-<n>` form in every
-capability. The foundation's terms (`../attitudes/design/FUNCTIONAL.md` section 1) hold here, and its
+capability. The foundation's terms (the Terms of `../attitudes/design/FUNCTIONAL.md`) hold here, and its
 requirements are cited as attitudes `F-AGT-2`.
 
 ## Capabilities

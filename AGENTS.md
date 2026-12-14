@@ -78,4 +78,4 @@ Start the logic, the WIT world and the page when the first story needs them, not
 - **Tests:** unit tests in a `#[cfg(test)] mod tests` beside the code (`logic/` holds no other test
   folder); contract tests in `tests/*.json`; page tests beside their component in `ui-src/`.
 - **The page** reaches its logic only through `watane.call` and `watane.on` (`/watane.js`), and is built
-  from the shared UI kit of `../attitudes` once it exists (`../attitudes/design/TECHNICAL.md` section 6).
+  from the shared UI kit of `../attitudes` once it exists (`../attitudes/design/store/TECHNICAL.md` section 6).

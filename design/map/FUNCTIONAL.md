@@ -83,7 +83,7 @@ both capabilities use are in [the index](../FUNCTIONAL.md).
 
 ### 2.9 Page (serves V9, V7)
 
-The page meets attitudes' shared rules `F-APP-1` to `F-APP-5` and `F-SHW-1` to `F-SHW-8` (`../attitudes/design/FUNCTIONAL.md` 2.7). It calls only deliberation's interface.
+The page meets attitudes' shared rules `F-APP-1` to `F-APP-5` and `F-SHW-1` to `F-SHW-8` (`../attitudes/design/store/FUNCTIONAL.md` 2.7). It calls only deliberation's interface.
 
 - **F-PAG-1** The page lists the participant's deliberations per space, each with its question, its answer under the reader's lens and its state: exploring, paused, stopped or done.
 - **F-PAG-2** The page opens a deliberation on a typed question, or on any subject in the space, with positions and a budget.
