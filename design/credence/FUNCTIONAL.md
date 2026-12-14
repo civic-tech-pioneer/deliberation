@@ -7,7 +7,11 @@ terms are in [the index](../FUNCTIONAL.md).
 
 ## Terms
 
-None beyond the index.
+| Term | Meaning |
+|---|---|
+| semantics | A named, versioned rule that turns stances, impressions and arguments into credence. One is the default; the others form the semantics catalog. |
+| consensus | One credence for a node over several semantics of the catalog. |
+| spread | The lowest and highest credence of a node over the semantics of the catalog. |
 
 ## Requirements
 
@@ -37,3 +41,7 @@ None beyond the index.
 | Alice reads the cruxes: the top crux, its sway, the answer moves with her stance | F-CRD-2, F-CRD-5, F-CRD-8 |
 | An attack on the link: the edge fades, the claim climbs back | F-CRD-2 |
 | Her coding agent joins: a second judge leans no while the arguments lean yes | F-CRD-6 |
+
+## Later
+
+None.

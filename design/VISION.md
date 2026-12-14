@@ -19,18 +19,13 @@ credence for every claim and for the question's answer, and names the
 **cruxes**: the few claims that would move the answer most. People and
 agents take part side by side; whose stances count is a lens, not a mode.
 
-The idea that makes it more than a tree of opinions, proved in ComputeNet's
-demos: **an edge is a claim too.** "B attacks A" can be attacked by someone
+The idea that makes it more than a tree of opinions: **an edge is a claim
+too.** "B attacks A" can be attacked by someone
 who grants B but denies that it bears on A. An argument weighs by its edge's
 credence times its source's credence, so an attacked link fades.
 
-Deliberation is a capability first. Its interface is its product: open a
-deliberation on a typed question or on any subject, raise claims and edges,
-give stances and impressions, read the answer and the cruxes, steer the
-exploration. A page, another mod and an agent all use that one interface.
-Its own page lists the participant's deliberations and opens each to the
-live map and to every stance behind every number, to govern it, take part
-in it, and demo it. Deliberation reads no other capability; an app that
+Deliberation is a capability first: its interface is its product, and a
+page, another mod and an agent all use that one interface. Deliberation reads no other capability; an app that
 combines it with rating or ranking lives above it.
 
 ## Goals
@@ -38,27 +33,28 @@ combines it with rating or ranking lives above it.
 - **V1 Any subject can be questioned.** A deliberation is about a typed
   question or a subject from any capability. Its answer and cruxes are read
   through deliberation's interface.
-- **V2 Credence, not votes.** Credence follows from stances and arguments by
-  a named, versioned semantics. It binds nobody.
-- **V3 Attack the link.** Edges are subjects like claims: raised, stanced,
-  attacked and supported.
-- **V4 Breadth where it matters.** Agent proposers widen the map; exploration
-  goes best first by value of information, within a budget.
-- **V5 Cruxes and next steps.** The worklist names cruxes, unexplored claims
-  worth exploring, claims nobody took a stance on, drafts to confirm, and
-  which person's stance would move the answer most.
+- **V2 Credence, not votes.** A reader gets a credence that follows from
+  stances and arguments by a named, versioned semantics. It binds nobody.
+- **V3 Attack the link.** A participant can attack or support the link
+  between two claims, not only the claims: a link is raised, stanced,
+  attacked and supported like a claim.
+- **V4 Breadth where it matters.** A participant gets agents that widen the
+  map where it matters most, within a budget the participant sets.
+- **V5 Cruxes and next steps.** A participant learns what to look at next:
+  the cruxes, claims worth exploring, claims nobody took a stance on, drafts
+  to confirm, and whose stance would move the answer most.
 - **V6 Each speaks for themself.** Agents raise, give input and judge in
   their own labelled voices. Nothing becomes a person's stance or claim
   without that person's confirmation, also when it was extracted from their
   words.
-- **V7 Honest numbers.** A credence shows its base, arguments, semantics,
-  lens and whether a cycle settled.
+- **V7 Honest numbers.** A reader can see what each credence rests on: its
+  base, arguments, semantics, lens and whether a cycle settled.
 - **V8 Judges are a role.** Any agent can judge: a judge profile the
   participant enables, or an outside agent through the interface. A
   judge's impressions are assessments; a person's stances are opinions.
   The lens chooses which count.
-- **V9 Seen working.** Everything the page does, the interface does too, and
-  every capability is seen working on the page.
+- **V9 Seen working.** A calling mod or an agent can do everything the page
+  does, and a person sees every capability working on the page.
 
 ## Non-goals
 
@@ -88,6 +84,6 @@ combines it with rating or ranking lives above it.
 
 - **Several people.** Shared spaces, drafts addressed to other speakers, the
   facilitator's "ask P about C", several explorers. It waits for shared
-  spaces in the foundation.
+  spaces between people.
 - **The incremental engine**, for value-of-information replays on large
-  maps. It waits for the foundation's incremental engine.
+  maps. It waits for an engine that recomputes only what changed.

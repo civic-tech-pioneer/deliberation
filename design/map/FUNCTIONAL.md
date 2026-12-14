@@ -10,7 +10,7 @@ both capabilities use are in [the index](../FUNCTIONAL.md).
 
 | Term | Meaning |
 |---|---|
-| reading | One interpretation of the question, stated as a claim (F-DEL-6). Not a semantics' value on a node, which TECHNICAL 5 calls a semantics reading. |
+| reading | One interpretation of the question, stated as a claim (F-DEL-6). Not a semantics' value on a node, which credence calls a semantics reading. |
 | raise | An author puts a node into the map. A node can have several raisers. Raising gives no stance. |
 | transcript | An ordered list of utterances (speaker label, turn, text) from a conversation. |
 

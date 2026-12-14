@@ -1,5 +1,11 @@
 # Design change log
 
+## 2026-12-14: fresh template review, round 1 fixed
+
+- VISION: goals V2, V3, V4, V5, V7, V9 reworded to name a kind of person (proposed); Why loses the sentences that said how the page works and "proved in ComputeNet's demos"; Later names needs, not foundation parts. No Trade-offs: the human stated none. No Priorities: every outcome of the old order of work is built; what waits is under Later.
+- charters: map's statement shortened to one claim; VB9, VB10 and VB12 name their owner (the project, map).
+- index FUNCTIONAL gains Scenarios (the journeys mapped to requirements of both capabilities, inferred); index TECHNICAL gains 11 Shared, 12 Security and 13 Test plan (from AGENTS.md and TECHNICAL 4 and 5; inferred); credence FUNCTIONAL defines semantics, consensus and spread (inferred from TECHNICAL 2).
+
 ## 2026-12-14: VISION and capability charters follow the template (proposal)
 
 Proposed for Merlijn's approval; nothing here is decided until they answer.

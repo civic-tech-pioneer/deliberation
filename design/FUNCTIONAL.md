@@ -8,11 +8,9 @@ requirements are cited as attitudes `F-AGT-2`.
 
 ## Capabilities
 
-Each capability has a charter (`<capability>/VISION.md`) under `VISION.md`: what belongs in it, and what belongs elsewhere.
-
-| Capability | Responsibility | Offers to the others | Code | TECHNICAL sections |
+| Capability | Responsibility | Offers to the others | Code | Sections |
 |---|---|---|---|---|
-| [map](map/FUNCTIONAL.md) | runs a deliberation: its questions and roots, the map of claims and edges, stances and judges, exploration by roles, transcripts, the worklist, and the interface and page that offer it all | the map under a lens (nodes, edges, stances and impressions) for credence to read | `logic/src/` except the four credence files; `ui-src/` | 1, 4, 5, 6, 7, 8 |
+| [map](map/FUNCTIONAL.md) | runs a deliberation: its questions and roots, the map of claims and edges, stances and judges, exploration by roles, transcripts, the worklist, and the interface and page that offer it all | the map under a lens (nodes, edges, stances and impressions) for credence to read | `logic/src/` except the credence files; `ui-src/`, `wit/`, `tests/`, `scripts/` | 1, 4, 5, 6, 7, 8 |
 | [credence](credence/FUNCTIONAL.md) | computes, under a lens, each node's credence, the answer, the semantics catalog, value of information, cruxes and sway | credence, answer, catalog layers, value of information, cruxes and sways of a map, read by map's interface, exploration and worklist | `logic/src/credence.rs`, `catalog.rs`, `answer.rs`, `crux.rs` (to move to `logic/src/credence/`) | 2, 3 |
 
 ## 1. Terms
@@ -66,6 +64,17 @@ and drafts a stance of 0.3 in her name. The draft waits in her worklist;
 the claim is on the map at once, in the agent's voice. She also lets a second
 judge run; the root now shows that this judge leans no while the
 arguments lean yes.
+
+## Scenarios
+
+The journeys above cross both capabilities.
+
+| Scenario | Requirements |
+|---|---|
+| Alice asks a question | F-DEL-1, F-DEL-5, F-JDG-4, F-EXP-1, F-CRD-1, F-CRD-3, F-CRD-8 |
+| Alice reads the cruxes | F-STN-1, F-CRD-2, F-CRD-5, F-CRD-8, F-PAG-4 |
+| An attack on the link | F-MAP-2, F-STN-1, F-CRD-2 |
+| Her coding agent joins | F-USE-1, F-USE-2, F-JDG-1, F-JDG-4, F-CRD-6 |
 
 ## 4. Later
 

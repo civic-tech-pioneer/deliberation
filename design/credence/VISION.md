@@ -36,7 +36,7 @@ The formulas of each semantics, how cycles are solved, and the numbers that tune
 ## Never
 
 - **VB11** Never writes to the map or stores a stance: map does.
-- **VB12** Never chooses whose stances count: the reader does, through the lens map passes.
+- **VB12** Never chooses whose stances count: map does, passing the reader's lens.
 
 ## Collaborators
 

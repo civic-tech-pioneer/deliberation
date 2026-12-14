@@ -1,8 +1,6 @@
 # Deliberation map: vision
 
-The map capability is the one place that runs a deliberation: it holds each question and its map of
-claims and edges, takes the contributions of people and agents, explores the map with agent roles,
-and offers all of it through one interface and its page.
+The map capability is the one place that runs a deliberation and holds its map of claims and edges.
 
 ## Why
 
@@ -45,8 +43,8 @@ a role's answer is held until it is confirmed.
 ## Never
 
 - **VB8** Never computes credence, the answer, value of information or cruxes: credence does.
-- **VB9** Never edits another author's node: its author does, and other words are a new claim (VB2).
-- **VB10** Never reads another capability's kinds or aggregates: an app above deliberation does (VB7).
+- **VB9** Never edits another author's node: the project forbids it (VB2).
+- **VB10** Never reads another capability's kinds or aggregates: the project forbids it (VB7).
 
 ## Collaborators
 

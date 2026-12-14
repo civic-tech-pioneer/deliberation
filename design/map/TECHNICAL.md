@@ -513,7 +513,7 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 
 ## 7. Open questions
 
-Realises: –  the questions the human or a later slice answers.
+Realises: –  the questions the human answers or a later change settles.
 
 - **Q1 Same claim, other words.** "Is the same" merges per reader and
   breaks attitudes `F-AGG-1`; support both ways keeps it. Meanwhile the
