@@ -636,4 +636,154 @@ mod tests {
             &other_draft
         ));
     }
+
+    #[derive(Clone)]
+    struct C1Event {
+        subject: String,
+        kind: String,
+        source: String,
+        state: String,
+    }
+
+    #[derive(Default)]
+    struct AppendOnlyC1 {
+        events: Vec<C1Event>,
+        interrupt_state: bool,
+        interrupt_retract: bool,
+    }
+
+    impl ConfirmationC1 for AppendOnlyC1 {
+        async fn history(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+        ) -> Result<Vec<(String, String)>, String> {
+            Ok(self
+                .events
+                .iter()
+                .filter(|e| e.subject == subject && e.kind == kind)
+                .map(|e| (e.source.clone(), e.state.clone()))
+                .collect())
+        }
+
+        async fn state(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+            source: String,
+        ) -> Result<(), String> {
+            self.events.push(C1Event {
+                subject: subject.into(),
+                kind: kind.into(),
+                source,
+                state: "stated".into(),
+            });
+            if self.interrupt_state {
+                self.interrupt_state = false;
+                return Err("interrupted".into());
+            }
+            Ok(())
+        }
+
+        async fn current(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+        ) -> Result<Vec<String>, String> {
+            let latest = self
+                .events
+                .iter()
+                .rev()
+                .find(|e| e.subject == subject && e.kind == kind);
+            Ok(if latest.is_some_and(|e| e.state == "stated") {
+                vec![voice()]
+            } else {
+                vec![]
+            })
+        }
+
+        async fn retract(&mut self, _: &str, subject: &str, kind: &str) -> Result<(), String> {
+            self.events.push(C1Event {
+                subject: subject.into(),
+                kind: kind.into(),
+                source: "retraction".into(),
+                state: "retracted".into(),
+            });
+            if self.interrupt_retract {
+                self.interrupt_retract = false;
+                return Err("interrupted".into());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn s527_f1_1_f_rol_3_retry_after_first_c1_state_has_one_receipt_per_subject() {
+        let mut c1 = AppendOnlyC1 {
+            interrupt_state: true,
+            ..Default::default()
+        };
+        let first = futures::executor::block_on(confirmed_raises_with(
+            &mut c1, "s", "claim", "edge", "page", "d1", "r1",
+        ));
+        assert_eq!(first, Err("interrupted".into()));
+        assert_eq!(c1.events.len(), 1);
+        let expected = confirmation_source("raise-claim", "page", "d1", "r1");
+        assert_eq!(c1.events[0].source, expected);
+        futures::executor::block_on(confirmed_raises_with(
+            &mut c1, "s", "claim", "edge", "page", "d1", "r1",
+        ))
+        .unwrap();
+        assert_eq!(c1.events.len(), 2);
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "claim" && e.state == "stated")
+                .count(),
+            1
+        );
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "edge" && e.state == "stated")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn s527_f1_1_f_rol_3_retry_after_first_c1_retraction_appends_each_once() {
+        let mut c1 = AppendOnlyC1::default();
+        for node in ["edge-old", "old"] {
+            futures::executor::block_on(c1.state(
+                "s",
+                node,
+                "local/deliberation#deliberation.raise",
+                "prior".into(),
+            ))
+            .unwrap();
+        }
+        c1.interrupt_retract = true;
+        let first = futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "edge-old"));
+        assert_eq!(first, Err("interrupted".into()));
+        futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "edge-old")).unwrap();
+        futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "old")).unwrap();
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "edge-old" && e.state == "retracted")
+                .count(),
+            1
+        );
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "old" && e.state == "retracted")
+                .count(),
+            1
+        );
+    }
 }
