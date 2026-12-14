@@ -1,4 +1,4 @@
-"""Bounded live regression for a durable timer's C1 write on Watane rc.9.
+"""Bounded live regression for a durable timer's C1 write on Watane rc.10 or later.
 
 Run with the released watane-dev on PATH and the sibling providers checked out.
 """
