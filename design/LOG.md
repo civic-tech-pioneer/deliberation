@@ -1,5 +1,19 @@
 # Design change log
 
+## 2026-12-14: goal ids D1 to D9 renamed V1 to V9
+
+Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number, so spec-lint can check that every goal is served. No other repository cites them.
+
+- V1 was D1
+- V2 was D2
+- V3 was D3
+- V4 was D4
+- V5 was D5
+- V6 was D6
+- V7 was D7
+- V8 was D8
+- V9 was D9
+
 ## 2026-12-14: history out of the contracts
 
 Form only: each rule stays, said as what holds today; its story moved to `NOTES.md`.

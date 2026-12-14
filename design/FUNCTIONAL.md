@@ -28,7 +28,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 
 ## 2. Requirements
 
-### 2.1 Deliberations (serves D1, D4)
+### 2.1 Deliberations (serves V1, V4)
 
 - **F-DEL-1** A participant, a calling mod or an agent opens a deliberation on a typed question or a subject, with up to five positions. Opening the same subject again in a space finds the same deliberation.
 - **F-DEL-2** Without positions or readings, the question is the one root. With positions, each is a root claim belonging to that question. The same position text under another question makes a different node.
@@ -38,7 +38,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-DEL-6** A participant, a calling mod or an agent can open a deliberation with up to three readings instead of positions: each reading is one interpretation of the question. Each reading is a root claim belonging to that question, as a position is (F-DEL-2): the same reading text under another question makes a different node. A deliberation has positions or readings, not both.
 - **F-DEL-7** A question round continues after the page closes and watane quits. On reopen it resumes from its last finished step, without running a finished step again, and shows whether the round finished or failed.
 
-### 2.2 The map (serves D3)
+### 2.2 The map (serves V3)
 
 - **F-MAP-1** An author raises a claim with its text. Two authors who raise the same text raise the same claim, except a position or a reading belongs to its question (F-DEL-2, F-DEL-6). Case, spacing and a final full stop do not count; a question mark does.
 - **F-MAP-2** An author raises an edge: a polarity, a source node and a target node, which may be an edge. The same three make the same edge.
@@ -46,7 +46,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-MAP-4** Nobody edits another author's node. Other words are a new claim.
 - **F-MAP-5** An ordinary claim or edge may sit in several deliberations of a space; it is one subject with one set of stances. A position or a reading is scoped to its question (F-DEL-2, F-DEL-6).
 
-### 2.3 Stances and judges (serves D6, D8)
+### 2.3 Stances and judges (serves V6, V8)
 
 - **F-STN-1** An author gives a stance on any node. A newer one replaces their older one; retracting removes their voice.
 - **F-STN-2** Raising a node gives no stance. The participant is asked for one and may skip. Proposers only raise.
@@ -57,7 +57,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-JDG-4** Jev (TypeSafe System One) is the default judge profile. Several judges may run on one deliberation, each in its own voice.
 - **F-JDG-5** A judge answer is awaited once per request key. A restart retains that key, so retrying the same judgment neither polls for an answer nor spends the judge budget again.
 
-### 2.4 Credence and the answer (serves D2, D7)
+### 2.4 Credence and the answer (serves V2, V7)
 
 - **F-CRD-1** Every node has a credence from 0 to 1 under the reader's lens: people only, agents only, or both; opinions, assessments, or both; minus the authors and judges the reader dropped.
 - **F-CRD-2** Supports raise a node from its base, attacks lower it; each argument weighs by its edge's credence times its source's.
@@ -68,7 +68,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-CRD-7** The view shows a consensus over several semantics and their spread.
 - **F-CRD-8** The answer, the cruxes and every node's credence are read through deliberation's interface, under a named lens.
 
-### 2.5 Exploration (serves D4)
+### 2.5 Exploration (serves V4)
 
 - **F-EXP-1** A round asks each proposer in turn for arguments for and against one node; the second sees the first's.
 - **F-EXP-2** Each argument is in canonical form: one checkable proposition, a reason not a conclusion, explicit subject and scope, no hedges, dated only when time matters, at most 25 words.
@@ -81,7 +81,7 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-EXP-10** A failed role step distinguishes not allowed, refused, unavailable, failed and unreadable in the page's explanation. A failed judge step names its typed cause.
 - **F-EXP-9** A rejected proposal is not proposed again for that node.
 
-### 2.6 Transcripts (serves D6)
+### 2.6 Transcripts (serves V6)
 
 - **F-TRN-1** The participant pastes or opens a transcript and maps each speaker label to themself, to a member (Later), or to nobody.
 - **F-TRN-2** The extractor finds claims, "X because Y" relations and stances, by rules and, with consent, by an agent. Bad items are rejected with their reason.
@@ -90,21 +90,21 @@ why, `TECHNICAL.md` how. The foundation's terms
 - **F-TRN-5** Every node from a transcript shows its utterances: transcript, turn, speaker; a quote only if the participant allows it.
 - **F-TRN-6** Importing the same transcript again gives the same result without asking the agent again.
 
-### 2.7 Worklist and roles (serves D5, D6)
+### 2.7 Worklist and roles (serves V5, V6)
 
 - **F-WLS-1** The worklist holds: cruxes without the reader's stance, unexplored nodes with high value of information, claims without stances, nodes without a running judge's impression, unconfirmed drafts.
 - **F-ROL-1** Roles: proposer, sorter, judge, extractor, facilitator. Each takes only its items.
 - **F-ROL-2** No role states in a person's name; it drafts, and the person confirms (attitudes `F-AGT-2`).
 - **F-ROL-3** A role turn is one awaited call. A draft recovered after a quit remains pending until the person confirms it; replay alone never confirms or publishes that draft.
 
-### 2.8 Interface (serves D9, D6)
+### 2.8 Interface (serves V9, V6)
 
 - **F-USE-1** The interface does everything the page does (attitudes `F-APP-5`): list, open, govern, pause and stop deliberations; read the map, answer, cruxes, worklist and every attitude behind a node; raise, give stances and impressions, retract, import a transcript. The page, granted mods and agents (as a toolset, attitudes `F-AGT-5`) use the same interface.
 - **F-USE-2** A caller raises claims and edges and gives stances or impressions in its own agent voice, or drafts them in the participant's name. Nothing becomes a person's stance without their confirmation.
 - **F-USE-3** Every write names its caller in its provenance.
 - **F-USE-4** A value from another capability enters a deliberation only as an attitude that an app states, with its source named in provenance (attitudes `F-AGG-4`).
 
-### 2.9 Page (serves D9, D7)
+### 2.9 Page (serves V9, V7)
 
 The page meets attitudes' shared rules `F-APP-1` to `F-APP-5` and `F-SHW-1` to `F-SHW-8` (`../attitudes/design/FUNCTIONAL.md` 2.7). It calls only deliberation's interface.
 

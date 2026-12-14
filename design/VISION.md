@@ -38,29 +38,29 @@ combines it with rating or ranking lives above it (foundation L4).
 
 ## Goals
 
-- **D1 Any subject can be questioned.** A deliberation is about a typed
+- **V1 Any subject can be questioned.** A deliberation is about a typed
   question or a subject from any capability (foundation A2). Its answer
   and cruxes are read through deliberation's interface.
-- **D2 Credence, not votes.** Credence follows from stances and arguments by
+- **V2 Credence, not votes.** Credence follows from stances and arguments by
   a named, versioned semantics. It binds nobody.
-- **D3 Attack the link.** Edges are subjects like claims: raised, stanced,
+- **V3 Attack the link.** Edges are subjects like claims: raised, stanced,
   attacked and supported.
-- **D4 Breadth where it matters.** Agent proposers widen the map; exploration
+- **V4 Breadth where it matters.** Agent proposers widen the map; exploration
   goes best first by value of information, within a budget.
-- **D5 Cruxes and next steps.** The worklist names cruxes, unexplored claims
+- **V5 Cruxes and next steps.** The worklist names cruxes, unexplored claims
   worth exploring, claims nobody took a stance on, drafts to confirm, and
   which person's stance would move the answer most.
-- **D6 Each speaks for themself.** Agents raise, give input and judge in
+- **V6 Each speaks for themself.** Agents raise, give input and judge in
   their own labelled voices. Nothing becomes a person's stance or claim
   without that person's confirmation (F-AGT-2), also when it was extracted
   from their words.
-- **D7 Honest numbers.** A credence shows its base, arguments, semantics,
+- **V7 Honest numbers.** A credence shows its base, arguments, semantics,
   lens and whether a cycle settled.
-- **D8 Judges are a role.** Any agent can judge: a judge profile the
+- **V8 Judges are a role.** Any agent can judge: a judge profile the
   participant enables, or an outside agent through the interface. A
   judge's impressions are assessments; a person's stances are opinions.
   The lens chooses which count.
-- **D9 Seen working.** Everything the page does, the interface does too,
+- **V9 Seen working.** Everything the page does, the interface does too,
   and each step ships its page, so every step is seen working.
 
 ## Judges
