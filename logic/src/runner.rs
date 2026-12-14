@@ -1,7 +1,7 @@
 //! Durable one-round proposer and C8 judge dispatch (TECHNICAL 4, 5).
 use crate::exports::mods::deliberation::api::{
     Bases, ExplorationRecord, Lens, MapView, Polarity, ProposalRecord, QueueItem, RoundDraft,
-    RoundStep, RoundView, SteerMode, Voices, WriteMode,
+    RoundStep, RoundView, SteerMode, Voices,
 };
 use crate::mods::system_one::judge::{BasisItem, Bearing, Request};
 use crate::watane::host::state;
@@ -406,7 +406,30 @@ pub(crate) async fn confirm_draft(
         stopping: false,
     };
     let result = pending["result"].as_str().unwrap_or("");
-    let made = apply_action(&ctx, &target, &action, result).await?;
+    // Freeze the original edges before the first C1 change. A retry may see some of the old
+    // edges already retracted, but must still finish the same replace or merge plan (#156).
+    let edges = if let Some(saved) = pending["confirmation_edges"].as_array() {
+        saved.clone()
+    } else {
+        let planned = replacement_edges(&ctx, &action);
+        crate::commit::committed(|| {
+            let mut data = load()?;
+            let slot = &mut data["questions"][space][question]["pending"][draft];
+            if slot.is_null() {
+                return Err("draft_missing".into());
+            }
+            if slot["confirmation_edges"].is_null() {
+                slot["confirmation_edges"] = json!(planned);
+                save(&data)?;
+            }
+            Ok(())
+        })?;
+        load()?["questions"][space][question]["pending"][draft]["confirmation_edges"]
+            .as_array()
+            .cloned()
+            .ok_or("corrupt_runner_store")?
+    };
+    let made = apply_action(&ctx, &target, &action, result, draft, &edges).await?;
     // The round may have committed this store while C1 applied the draft: record the
     // confirmation on a fresh read, retried after a conflict (F-ROL-3).
     let id = crate::commit::committed(|| {
@@ -823,41 +846,23 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
     }
 }
 
-/// Write one action to the map; the node it made or names (F-EXP-3).
-async fn raise_action(
-    ctx: &RoundCtx<'_>,
-    text: &str,
-    on: &str,
-    polarity: &str,
-    result: &str,
-) -> Result<String, String> {
-    writes::raise_claim_with_role_result(
-        ctx.space,
-        ctx.question,
-        text,
-        Some(on),
-        Some(polarity_of(polarity)),
-        WriteMode::Own,
-        Some(result),
-    )
-    .await
-}
-
 async fn apply_action(
     ctx: &RoundCtx<'_>,
     node: &str,
     action: &round::Action,
     result: &str,
+    draft: &str,
+    edges: &[Value],
 ) -> Result<Option<String>, String> {
     match action.outcome {
         round::Outcome::Add | round::Outcome::OtherSide => {
-            raise_action(ctx, &action.text, node, &action.polarity, result)
+            raise_confirmed_action(ctx, &action.text, node, &action.polarity, draft, result)
                 .await
                 .map(Some)
         }
         round::Outcome::Undercut => {
             let edge = action.node.as_deref().ok_or("node_missing")?;
-            raise_action(ctx, &action.text, edge, "attack", result)
+            raise_confirmed_action(ctx, &action.text, edge, "attack", draft, result)
                 .await
                 .map(Some)
         }
@@ -865,30 +870,76 @@ async fn apply_action(
         round::Outcome::Drop => Ok(None),
         round::Outcome::Replace | round::Outcome::Merge => {
             let old = action.node.as_deref().ok_or("node_missing")?;
-            let edges = ctx
-                .map
-                .nodes
-                .iter()
-                .filter(|n| n.kind == "edge" && n.source.as_deref() == Some(old))
-                .filter_map(|n| Some((n.id.clone(), n.target.clone()?, n.polarity?)))
-                .filter(|(_, to, _)| to != old)
-                .collect::<Vec<_>>();
             let mut made = None;
-            for (_, to, polarity) in &edges {
+            for edge in edges {
+                let to = edge["target"].as_str().ok_or("corrupt_runner_store")?;
+                let polarity = edge["polarity"].as_str().ok_or("corrupt_runner_store")?;
                 let id =
-                    raise_action(ctx, &action.text, to, polarity_name(*polarity), result).await?;
+                    raise_confirmed_action(ctx, &action.text, to, polarity, draft, result).await?;
                 made.get_or_insert(id);
             }
             if made.is_none() {
-                made = Some(raise_action(ctx, &action.text, node, &action.polarity, result).await?);
+                made = Some(
+                    raise_confirmed_action(
+                        ctx,
+                        &action.text,
+                        node,
+                        &action.polarity,
+                        draft,
+                        result,
+                    )
+                    .await?,
+                );
             }
-            for (edge, _, _) in &edges {
-                writes::retract(ctx.space, edge, "deliberation.raise", WriteMode::Own).await?;
+            for edge in edges {
+                writes::retract_confirmed(
+                    ctx.space,
+                    edge["id"].as_str().ok_or("corrupt_runner_store")?,
+                )
+                .await?;
             }
-            writes::retract(ctx.space, old, "deliberation.raise", WriteMode::Own).await?;
+            writes::retract_confirmed(ctx.space, old).await?;
             Ok(made)
         }
     }
+}
+
+async fn raise_confirmed_action(
+    ctx: &RoundCtx<'_>,
+    text: &str,
+    on: &str,
+    polarity: &str,
+    draft: &str,
+    result: &str,
+) -> Result<String, String> {
+    writes::raise_confirmed_claim(
+        ctx.space,
+        ctx.question,
+        text,
+        on,
+        polarity_of(polarity),
+        draft,
+        result,
+    )
+    .await
+}
+
+fn replacement_edges(ctx: &RoundCtx<'_>, action: &round::Action) -> Vec<Value> {
+    if !matches!(
+        action.outcome,
+        round::Outcome::Replace | round::Outcome::Merge
+    ) {
+        return vec![];
+    }
+    let Some(old) = action.node.as_deref() else {
+        return vec![];
+    };
+    ctx.map.nodes.iter()
+        .filter(|n| n.kind == "edge" && n.source.as_deref() == Some(old))
+        .filter_map(|n| Some((n.id.as_str(), n.target.as_deref()?, n.polarity?)))
+        .filter(|(_, to, _)| *to != old)
+        .map(|(id, target, polarity)| json!({"id": id, "target": target, "polarity": polarity_name(polarity)}))
+        .collect()
 }
 
 #[cfg(test)]
@@ -1415,6 +1466,61 @@ mod tests {
             );
             assert_eq!(made.as_deref(), Some("made-1"));
         }
+    }
+
+    #[test]
+    fn s527_ac2_f_exp_3_killed_replace_uses_its_original_edge_plan_on_retry() {
+        // The first C1 raise may land before the app quits. Re-reading the map then can omit
+        // retracted edges; the saved plan still names both original destinations.
+        let (mut map, snapshot) = ctx_parts();
+        let edge = |id: &str, target: &str| MapNode {
+            id: id.into(),
+            text: "".into(),
+            kind: "edge".into(),
+            polarity: Some(Polarity::Support),
+            source: Some("old".into()),
+            target: Some(target.into()),
+            credence: 500,
+            settled: true,
+            raised: true,
+        };
+        map.nodes.extend([edge("e-a", "a"), edge("e-b", "b")]);
+        let action = round::Action {
+            outcome: round::Outcome::Replace,
+            node: Some("old".into()),
+            text: "new".into(),
+            polarity: "support".into(),
+            note: "".into(),
+        };
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let saved = replacement_edges(&ctx, &action);
+        assert_eq!(
+            saved,
+            vec![
+                json!({"id":"e-a", "target":"a", "polarity":"support"}),
+                json!({"id":"e-b", "target":"b", "polarity":"support"})
+            ]
+        );
+        // C1 has applied and retracted the first branch when the process dies.
+        map.nodes.retain(|node| node.id != "e-a");
+        let resumed = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        assert_ne!(replacement_edges(&resumed, &action), saved);
+        assert_eq!(saved[0]["target"], "a");
+        assert_eq!(saved[1]["target"], "b");
     }
 
     #[test]
