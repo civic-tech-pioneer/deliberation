@@ -1,5 +1,14 @@
 # Design change log
 
+## 2026-12-14: split into capabilities (map, credence)
+
+Form only: every requirement, scenario and section moved whole, with its id and its number.
+
+- split: deliberation into credence (FUNCTIONAL 2.4; TECHNICAL 2, 3) and map (FUNCTIONAL 2.1 to 2.3, 2.5 to 2.9 and Later; TECHNICAL 1, 4 to 8, Decisions, Not designed yet). The index keeps the terms both use and the journeys, and adds TECHNICAL 9 (constraints) and 10 (the map of capabilities).
+- split check, credence: cohesion, one line covers it ("computes, under a lens, each node's credence, the answer, the catalog, value of information, cruxes and sway"); coupling, the rest reaches it only through those results of a map under a lens, and it reads only the map it is given; code, `credence.rs`, `catalog.rs`, `answer.rs` and `crux.rs`, which can move to `logic/src/credence/` without splitting another module; complexity, a new semantics or a change to value of information is built and validated from its two documents and the index.
+- split check, the rest: one line covers it ("runs a deliberation: questions, the map, stances and judges, exploration, transcripts, the worklist, and the interface and page that offer it"), and it is the remaining code whole (`runner.rs` and `read.rs` stay in it), so it is one sibling capability, map. Inside it, no further split: transcripts, rounds and the interface share `runner.rs`, `read.rs` and `writes.rs` (code test fails).
+- each capability's FUNCTIONAL gains an Offer and a Scenarios table drawn from the index's journeys (inferred: review them).
+
 ## 2026-12-14: goal ids D1 to D9 renamed V1 to V9
 
 Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number, so spec-lint can check that every goal is served. No other repository cites them.
