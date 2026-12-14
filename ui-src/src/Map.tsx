@@ -24,6 +24,12 @@ const asRound = (value: unknown): RoundView | null => value !== null && typeof v
 const roundFailure = (failure: string) => {
   const kind = failure.toLowerCase();
   const who = kind.startsWith('judge') ? 'The judge' : 'The role';
+  if (kind.includes('over-budget')) return `${who} has spent its budget.`;
+  if (kind.includes('basis-refused')) return `${who} refused the basis it was given.`;
+  if (kind.includes('consent-refused')) return `${who} is not allowed: you have not given consent.`;
+  if (kind.includes('no-account')) return `${who} has no account set up.`;
+  if (kind.includes('no-app')) return `${who} app is not installed.`;
+  if (kind.includes('destination')) return `${who} could not be reached.`;
   if (kind.includes('not-allowed')) return `${who} is not allowed for the question.`;
   if (kind.includes('refused')) return `${who} refused this turn.`;
   if (kind.includes('unavailable')) return `${who} is unavailable.`;

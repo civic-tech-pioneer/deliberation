@@ -309,7 +309,7 @@ pub(crate) fn round_progress(space: &str, question: &str) -> Result<Option<Round
     }
     let status = crate::durable::status(
         "question-round".into(),
-        crate::durable::round_id(space, question),
+        crate::durable::current_round_id(space, question)?,
     );
     let (state, outcome) = match status {
         Some(crate::exports::watane::workflow::workflow::RunStatus::Running(completed)) => {
@@ -353,7 +353,7 @@ pub(crate) async fn confirm_draft(
     if caller != view.creator {
         return Err("not_creator".into());
     }
-    let mut data = load()?;
+    let data = load()?;
     let row = &data["questions"][space][question];
     if let Some(id) = row["confirmed"][draft].as_str() {
         return Ok(id.into());
@@ -407,23 +407,55 @@ pub(crate) async fn confirm_draft(
     };
     let result = pending["result"].as_str().unwrap_or("");
     let made = apply_action(&ctx, &target, &action, result).await?;
+    // The round may have committed this store while C1 applied the draft: record the
+    // confirmation on a fresh read, retried after a conflict (F-ROL-3).
+    let id = crate::commit::committed(|| {
+        let mut data = load()?;
+        record_confirmed(
+            &mut data,
+            space,
+            question,
+            draft,
+            &target,
+            &action,
+            made.clone(),
+        )?;
+        save(&data)?;
+        Ok(data["questions"][space][question]["confirmed"][draft]
+            .as_str()
+            .unwrap_or(draft)
+            .to_string())
+    })?;
+    let _ = crate::mods::deliberation::changes::changed(space.into(), question.into()).await;
+    Ok(id)
+}
+
+/// Records a confirmed round draft and its outcome, once (F-ROL-3).
+fn record_confirmed(
+    data: &mut Value,
+    space: &str,
+    question: &str,
+    draft: &str,
+    target: &str,
+    action: &round::Action,
+    made: Option<String>,
+) -> Result<(), String> {
     let row = &mut data["questions"][space][question];
-    if let Some(rows) = row["outcomes"][&target].as_array_mut()
+    if row["confirmed"][draft].is_string() {
+        return Ok(());
+    }
+    if let Some(rows) = row["outcomes"][target].as_array_mut()
         && let Some(record) = rows.iter_mut().find(|r| r["draft"].as_str() == Some(draft))
     {
         record["outcome"] = json!(action.outcome.name());
         record["node"] = json!(made);
         record["draft"] = Value::Null;
     }
-    row["pending"]
-        .as_object_mut()
-        .ok_or("corrupt_runner_store")?
-        .remove(draft);
-    let id = made.unwrap_or_else(|| draft.into());
-    row["confirmed"][draft] = json!(id);
-    save(&data)?;
-    let _ = crate::mods::deliberation::changes::changed(space.into(), question.into()).await;
-    Ok(id)
+    if let Some(pending) = row["pending"].as_object_mut() {
+        pending.remove(draft);
+    }
+    row["confirmed"][draft] = json!(made.unwrap_or_else(|| draft.into()));
+    Ok(())
 }
 
 fn judge_issue(data: &mut Value, space: &str, question: &str, node: &str, cause: &str) {
@@ -1855,6 +1887,40 @@ mod tests {
         let live = json!({"rounds":{"root":1},"proposer":{"state":"pending","target":"root"}});
         let (plan, pending, _) = plan_for(&live, &governance, &voi, 0);
         assert_eq!((pending.as_deref(), plan.stopped), (Some("root"), None));
+    }
+
+    #[test]
+    fn s463_f_jdg_5_judge_request_key_survives_a_restart_and_is_asked_once() {
+        let claim = |title: &str| crate::open::SubjectEntry {
+            public_id: "node".into(),
+            physical_id: "physical-node".into(),
+            kind: "deliberation.claim".into(),
+            title: title.into(),
+            source: None,
+            target: None,
+            polarity: None,
+        };
+        // F-JDG-5: the request key depends only on space, question and node, so a resumed
+        // step after a restart asks C8 with the same key and C8 returns the recorded verdict.
+        let first = judge_request("s", "q", "Q?", &claim("A"), &[]).unwrap();
+        let resumed = judge_request("s", "q", "Q?", &claim("A"), &[]).unwrap();
+        assert_eq!(first.id, resumed.id);
+        assert!(first.id.starts_with("d-"));
+        assert_ne!(
+            first.id,
+            judge_request("s", "q2", "Q?", &claim("A"), &[]).unwrap().id
+        );
+        // F-JDG-5: a recorded judgment is not asked again, and no row waits to be polled.
+        let judges = ["jev".to_string()];
+        assert_eq!(judge_step(true, &judges, &json!({"state": "done"})), None);
+        assert_eq!(
+            judge_step(true, &judges, &json!({})),
+            Some(JudgeStep::Start)
+        );
+        let mut data = json!({});
+        apply_judge_status(&mut data, "s", "q", "node", judge::JudgeStatus::Recorded);
+        let row = &data["questions"]["s"]["q"]["judges"]["node"];
+        assert_eq!(judge_step(true, &judges, row), None, "{row}");
     }
 
     #[test]

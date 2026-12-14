@@ -25,10 +25,12 @@ def compact(value):
 
 
 def round_subject(title, body):
-    """The exact session input C1 gives a role for one round item (TECHNICAL 4, Rounds)."""
-    ask = compact({'type': 'local/deliberation#deliberation.worklist', 'title': title,
-                   'body': compact(body), 'refs': []})
-    return compact([{'type': 'text', 'text': ask}])
+    """The exact C5 role-turn prompt for one round item: its body (TECHNICAL 4, Async round).
+
+    The title stays on the C1 round item; the tool-less prompt is the body alone.
+    """
+    del title
+    return compact(body)
 
 
 def proposer_round(question, text, earlier=(), rejected=(), by='proposer', n=1):
@@ -39,8 +41,20 @@ def proposer_round(question, text, earlier=(), rejected=(), by='proposer', n=1):
 
 
 def answer(value):
-    return json.dumps([{'type': 'text', 'text': json.dumps(list(compact(value).encode()))}],
-                      separators=(',', ':'))
+    """A scripted C5 answer: one text block holding the role's JSON answer."""
+    return json.dumps([{'type': 'text', 'text': compact(value)}], separators=(',', ':'))
+
+
+def confirm_drafts(port, node, timeout=20):
+    """F-ROL-3: a round's role answers wait as drafts until the creator confirms them."""
+    for _ in range(timeout * 4):
+        progress = page(port, 'deliberation', 'api.round-progress', node)
+        if progress and progress['drafts']:
+            break
+        time.sleep(0.25)
+    assert progress and progress['drafts'], progress
+    return [page(port, 'deliberation', 'api.confirm-round-draft', {**node, 'draft': draft['id']})
+            for draft in progress['drafts']]
 
 
 def extractor_subject(speaker, body):
@@ -537,7 +551,12 @@ def main():
         page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
             {'id': draft, 'action': 'confirm', 'value': None},
         ]})
-        after = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
+        # S463: Jev's assessment of each root (F-JDG-2) now lands as soon as the durable round's
+        # awaited C8 call returns, at a time this script does not control; the opinion lens
+        # isolates the confirmed stance, so the read holds whether or not it has landed.
+        after = page(port, 'deliberation', 'api.answer', {
+            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': None,
+        })
         assert {x['root']: x['per-mille'] for x in after} == {
             roots[0]: 850, roots[1]: 500,
         }, after
@@ -561,6 +580,16 @@ def main():
                 'space': SPACE, 'question': second, 'budget': None,
                 'roles': None, 'judges': judges, 'muted': muted,
             })
+        # S463: Jev judges each new node in the round's own time, in the capability voice an
+        # outside judge's impression also uses (known limit, S360). Let Jev's one judgment of
+        # this node land first, so that it cannot replace the caller's impressions below.
+        for _ in range(80):
+            jev_entries = [e for e in page(port, 'deliberation', 'api.inspect', {
+                'space': SPACE, 'node': no, 'lens': lens})['entries'] if 'judge:jev;request:' in e['provenance']]
+            if jev_entries:
+                break
+            time.sleep(0.25)
+        assert jev_entries, 'Jev never judged the second question'
         impression = {'space': SPACE, 'question': second, 'node': no, 'per-mille': 900, 'model': 'scripted-1'}
         # F-JDG-1: a caller the creator did not enable as a judge is refused.
         assert page_error(port, 'deliberation', 'api.impression', impression) == 'judge_not_enabled'
@@ -773,11 +802,10 @@ def main():
             'name': 'proposer-round', 'enabled': True,
         })
         role_shared = {'space': role_space, 'question': role_question, 'lens': lens}
-        for _ in range(10):
-            role_map = page(port, 'deliberation', 'api.map', role_shared)
-            if any(x['kind'] == 'edge' for x in role_map['nodes']):
-                break
-            time.sleep(1)
+        role_node = {'space': role_space, 'question': role_question}
+        # F-ROL-3: the C5 answer waits as a private draft; the map gains nothing before confirmation.
+        confirm_drafts(port, role_node)
+        role_map = page(port, 'deliberation', 'api.map', role_shared)
         assert any(x['kind'] == 'edge' for x in role_map['nodes']), role_map
         # F-EXP-6, F-EXP-7, F-SHW-D5: one round by default, then budget says why it stopped.
         for _ in range(10):
@@ -802,11 +830,8 @@ def main():
         page(port, 'deliberation', 'api.govern', {**role_node, 'budget': {'claims': 60, 'rounds': 2},
                                                  'roles': None, 'judges': None, 'muted': None})
         page(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'expand'})
-        for _ in range(15):
-            second_map = page(port, 'deliberation', 'api.map', role_shared)
-            if any(x['kind'] == 'edge' and x['target'] == proposed['id'] for x in second_map['nodes']):
-                break
-            time.sleep(1)
+        confirm_drafts(port, role_node)
+        second_map = page(port, 'deliberation', 'api.map', role_shared)
         assert any(x['kind'] == 'edge' and x['target'] == proposed['id'] for x in second_map['nodes']), second_map
         for _ in range(10):
             plan = page(port, 'deliberation', 'api.exploration', role_node)
@@ -876,6 +901,10 @@ def main():
             if rows:
                 break
             time.sleep(1)
+        # F-ROL-3: kept proposals wait as drafts until the creator confirms them.
+        assert [r['outcome'] for r in rows] == ['draft', 'drop', 'draft', 'draft'], rows
+        confirm_drafts(port, sorted_node)
+        rows = page(port, 'deliberation', 'api.proposals', {**sorted_node, 'node': sorted_root})
         # F-EXP-3: every proposal shows what it became.
         assert [(r['proposer'], r['text'], r['outcome']) for r in rows] == [
             ('proposer', 'Lit paths deter crime', 'add'),
@@ -916,6 +945,9 @@ def main():
                 break
             time.sleep(1)
         # proposer-2 and the sorter have no script: after stop they are skipped, not retried.
+        assert [(r['proposer'], r['outcome']) for r in stop_rows] == [('proposer', 'draft')], stop_rows
+        confirm_drafts(port, stop_node)
+        stop_rows = page(port, 'deliberation', 'api.proposals', {**stop_node, 'node': stop_root})
         assert [(r['proposer'], r['outcome']) for r in stop_rows] == [('proposer', 'add')], stop_rows
         stopped_map = page(port, 'deliberation', 'api.map', {**stop_node, 'lens': lens})
         time.sleep(3)
@@ -951,6 +983,10 @@ def main():
                 break
             time.sleep(1)
         assert [(r['proposer'], r['text'], r['outcome']) for r in off_rows] == [
+            ('proposer', 'Dawn swims suit commuters', 'draft')], off_rows
+        confirm_drafts(port, off_node)
+        off_rows = page(port, 'deliberation', 'api.proposals', {**off_node, 'node': off_root})
+        assert [(r['proposer'], r['text'], r['outcome']) for r in off_rows] == [
             ('proposer', 'Dawn swims suit commuters', 'add')], off_rows
         off_plan = page(port, 'deliberation', 'api.exploration', off_node)
         assert off_plan['rounds-used'] == 1 and off_plan['now'] is None, off_plan
@@ -982,6 +1018,8 @@ def main():
                 break
             time.sleep(1)
         assert live_plan['stopped'] == 'budget' and live_plan['rounds-used'] == 1, live_plan
+        confirm_drafts(port, live_args)
+        live_map = page(port, 'deliberation', 'api.map', {**live_args, 'lens': lens})
         assert any(node['kind'] == 'edge' for node in live_map['nodes']), live_map
         assert not any('recorded' in str(node) for node in live_map['nodes']), live_map
         live_root = require_one(page(port, 'deliberation', 'api.list', {'space': role_space}),
@@ -1081,6 +1119,14 @@ def main():
                 'space': second_space, 'identity': second_access['identity'],
                 'name': name, 'enabled': True,
             })
+        # S463: roles run through C5 with the creator's own allowance; proposer-2 has no answer
+        # in the scripted provider, so its turn fails typed while the first proposer's lands.
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer',
+            'subject': proposer_round('Should our town add bus lanes?', 'Should our town add bus lanes?'),
+            'answer': answer({'text': 'Bus lanes speed commutes', 'polarity': 'support'}),
+            'failed': False,
+        })
         second_question = page(port, 'deliberation', 'api.open', {
             'space': second_space, 'subject': None,
             'question': 'Should our town add bus lanes?', 'positions': [],
@@ -1094,11 +1140,13 @@ def main():
         for _ in range(30):
             failures = [item['detail'] for item in page(port, 'deliberation', 'api.worklist', {
                 'space': second_space, 'question': second_question, 'lens': lens,
-            }) if item['kind'] == 'failure' and 'role_disabled' in item['detail']]
+            }) if item['kind'] == 'failure' and 'skipped' in item['detail']]
             if failures:
                 break
             time.sleep(1)
         assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
+        # F-EXP-10: the failed role step keeps its typed kind.
+        assert all('refused:' in detail for detail in failures), failures
         # regress_S476_tick_recorded_root_clears_proposer_skips (#146, F-EXP-8).
         # Keep the replay separate from run-demo: run-demo consumes its recording
         # before the timer can tick, while owner.replay leaves it for that tick.
@@ -1146,6 +1194,13 @@ def main():
                 break
             time.sleep(1)
         assert first_rows, 'the first round did not finish while paused'
+        # S463: the C5 prompt of the next round on the root is the same body, so the scripted
+        # provider now fails that turn to have the proposer skipped (F-EXP-8).
+        page(port, 'agent', 'script.install', {
+            'profile': 'proposer', 'subject': proposer_round(recorded_title, recorded_title),
+            'answer': answer({'text': 'Trees shade summer walks', 'polarity': 'support'}),
+            'failed': True,
+        })
         page(port, 'deliberation', 'api.govern', {
             **recorded_args, 'budget': None,
             'roles': ['proposer', 'proposer-2', 'sorter'], 'judges': None, 'muted': None,

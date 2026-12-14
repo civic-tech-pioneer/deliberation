@@ -13,8 +13,48 @@ use wit_bindgen::rt::async_support::{FutureReader, spawn_local};
 const NAME: &str = "question-round";
 const VERSION: &str = "v1";
 
+/// Which run of a question's round is current: the creator starts a new one when the last one
+/// has finished and exploration goes on (resume, govern, steer, raise).
+const GENERATIONS: &str = "deliberation-round-generations-v1";
+/// The pause before a new run's first exploration step, so that its creator can still govern
+/// or pause a question just opened (as the first timer tick did before S463).
+const FIRST_STEP: Duration = Duration::from_millis(1_000);
+
 pub(crate) fn round_id(space: &str, question: &str) -> String {
     format!("{}:{space}{question}", space.len())
+}
+
+/// The run id of the question's current round; generation 0 keeps the first run's id.
+pub(crate) fn current_round_id(space: &str, question: &str) -> Result<String, String> {
+    let base = round_id(space, question);
+    Ok(generation_id(&base, generation(&base)?))
+}
+
+fn generation_id(base: &str, generation: u64) -> String {
+    if generation == 0 {
+        base.to_string()
+    } else {
+        format!("{base}#{generation}")
+    }
+}
+
+fn generations() -> Result<serde_json::Value, String> {
+    match state::get(GENERATIONS).map_err(|e| format!("state_get:{e:?}"))? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| "corrupt_round_store".into()),
+        None => Ok(serde_json::json!({})),
+    }
+}
+
+fn generation(base: &str) -> Result<u64, String> {
+    Ok(generations()?[base].as_u64().unwrap_or(0))
+}
+
+/// Whether a run in this state has ended, so a new one is needed to explore again.
+fn finished(status: Option<&watane_durable::Status>) -> bool {
+    !matches!(
+        status,
+        Some(watane_durable::Status::Running(_) | watane_durable::Status::WaitingForOwner)
+    )
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -79,6 +119,7 @@ impl Backend for HostBackend {
 async fn question_round(mut wf: Workflow, input: Input) -> Result<(), Failure> {
     // Each tick and its outcome are a named step. A replay reads a finished tick
     // from the journal, while the C5 and C8 keys also survive an unfinished tick.
+    wf.sleep("explore-start", FIRST_STEP).await?;
     for index in 0..1000_u32 {
         let step = format!("explore-{index}");
         let delay = wf
@@ -122,11 +163,40 @@ pub(crate) async fn start_own_round(space: &str, question: &str) -> Result<(), S
     })
     .map_err(|e| format!("round_input:{e}"))?;
     let wait = engine()
-        .start(NAME, &round_id(space, question), &input, &owner)
+        .start(NAME, &current_round_id(space, question)?, &input, &owner)
         .await
         .map_err(|e| format!("workflow:{e:?}"))?;
     drop(wait);
     Ok(())
+}
+
+/// Starts the question's next round run when its creator asks for more exploration and the
+/// current run has ended (F-DEL-4, F-DEL-7). A running run reads the new governance at its next
+/// step. Only the creator's own run is looked at; any other caller changes nothing here.
+pub(crate) async fn continue_round(
+    space: &str,
+    question: &str,
+    creator: &str,
+) -> Result<(), String> {
+    let owner = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    if owner != creator {
+        return Ok(());
+    }
+    let base = round_id(space, question);
+    let status = engine()
+        .status(NAME, &current_round_id(space, question)?, &owner)
+        .map_err(|e| format!("workflow:{e:?}"))?;
+    if !finished(status.as_ref()) {
+        return Ok(());
+    }
+    crate::commit::committed(|| {
+        let mut data = generations()?;
+        let next = data[&base].as_u64().unwrap_or(0).saturating_add(1);
+        data[&base] = serde_json::json!(next);
+        let bytes = serde_json::to_vec(&data).map_err(|e| format!("round_store:{e}"))?;
+        state::put(GENERATIONS, &bytes).map_err(|e| format!("state_put:{e:?}"))
+    })?;
+    start_own_round(space, question).await
 }
 
 pub(crate) async fn start(
@@ -187,4 +257,33 @@ pub(crate) fn fired(id: &str) -> Result<(), Failure> {
         }));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn s463_f_del_7_a_reopened_question_rejoins_its_own_round() {
+        // F-DEL-7: after a quit, starting the round again names the same run, so the
+        // engine rejoins it from its journal instead of running finished steps again.
+        assert_eq!(round_id("space", "q1"), round_id("space", "q1"));
+        assert_ne!(round_id("space", "q1"), round_id("space", "q2"));
+        // The space's length keeps "ab"+"c" and "a"+"bc" apart.
+        assert_ne!(round_id("ab", "c"), round_id("a", "bc"));
+        // F-DEL-7: a later run of the same question has its own id; the first keeps the old one.
+        assert_eq!(generation_id("1:sq", 0), "1:sq");
+        assert_eq!(generation_id("1:sq", 2), "1:sq#2");
+    }
+
+    #[test]
+    fn s463_f_del_4_only_an_ended_run_is_followed_by_a_new_one() {
+        use watane_durable::Status;
+        assert!(!finished(Some(&Status::Running(3))));
+        assert!(!finished(Some(&Status::WaitingForOwner)));
+        assert!(finished(Some(&Status::Done)));
+        assert!(finished(Some(&Status::Failed("x".into()))));
+        assert!(finished(Some(&Status::Cancelled)));
+        assert!(finished(None));
+    }
 }

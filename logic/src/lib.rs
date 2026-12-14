@@ -7,6 +7,7 @@ pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
 mod answer;
 pub mod attitudes_agg;
 mod catalog;
+mod commit;
 mod credence;
 mod crux;
 mod demo;
@@ -41,15 +42,18 @@ async fn finish_open(space: &str, opened: open::Opened) -> Result<String, String
         proposer::declare("proposer").await?;
         proposer::declare_demo_judge().await?;
         proposer::declare_rounds().await?;
-        jobs::initialize(
-            space,
-            &opened.question_id,
-            &watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-        )?;
+        let creator = watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+        commit::committed(|| jobs::initialize(space, &opened.question_id, &creator))?;
         durable::start_own_round(space, &opened.question_id).await?;
         let _ = changes::changed((space).to_owned(), opened.question_id.to_owned()).await;
     }
     Ok(opened.question_id)
+}
+
+/// Exploration goes on after a creator's change: a new round run when the last has ended.
+async fn explore_on(space: &str, question: &str) -> Result<(), String> {
+    let creator = jobs::view(space, question)?.creator;
+    durable::continue_round(space, question, &creator).await
 }
 
 impl Guest for Mod {
@@ -84,28 +88,43 @@ impl Guest for Mod {
         judges: Option<Vec<String>>,
         muted: Option<Vec<String>>,
     ) -> Result<(), String> {
-        jobs::govern(&space, &question, budget, roles, judges, muted)?;
+        commit::committed(|| {
+            jobs::govern(
+                &space,
+                &question,
+                budget,
+                roles.clone(),
+                judges.clone(),
+                muted.clone(),
+            )
+        })?;
         proposer::declare_rounds().await?;
+        explore_on(&space, &question).await?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
     async fn pause(space: String, question: String) -> Result<(), String> {
-        jobs::pause(&space, &question, runner::in_flight(&space, &question)?)?;
+        commit::committed(|| {
+            jobs::pause(&space, &question, runner::in_flight(&space, &question)?)
+        })?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
     async fn resume(space: String, question: String) -> Result<(), String> {
-        jobs::resume(&space, &question)?;
+        commit::committed(|| jobs::resume(&space, &question))?;
+        explore_on(&space, &question).await?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
     async fn stop(space: String, question: String) -> Result<(), String> {
-        jobs::stop(&space, &question, runner::in_flight(&space, &question)?)?;
+        commit::committed(|| jobs::stop(&space, &question, runner::in_flight(&space, &question)?))?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
     async fn archive(space: String, question: String) -> Result<(), String> {
-        jobs::archive(&space, &question, runner::in_flight(&space, &question)?)?;
+        commit::committed(|| {
+            jobs::archive(&space, &question, runner::in_flight(&space, &question)?)
+        })?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
@@ -153,7 +172,8 @@ impl Guest for Mod {
             return Err("not_creator".into());
         }
         let known = read::in_map(&space, &question, &node).await?;
-        jobs::steer(&space, &question, &node, mode, || Ok(known))?;
+        commit::committed(|| jobs::steer(&space, &question, &node, mode, || Ok(known)))?;
+        explore_on(&space, &question).await?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
     }
@@ -197,7 +217,9 @@ impl Guest for Mod {
     ) -> Result<String, String> {
         let id = writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)
             .await?;
-        jobs::reschedule(&space, &question)?;
+        commit::committed(|| jobs::reschedule(&space, &question))?;
+        // The raise has landed; a round run that cannot start again is seen on the page.
+        let _ = explore_on(&space, &question).await;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(id)
     }
@@ -210,7 +232,9 @@ impl Guest for Mod {
         mode: WriteMode,
     ) -> Result<String, String> {
         let id = writes::raise_edge(&space, &question, polarity, &source, &target, mode).await?;
-        jobs::reschedule(&space, &question)?;
+        commit::committed(|| jobs::reschedule(&space, &question))?;
+        // The raise has landed; a round run that cannot start again is seen on the page.
+        let _ = explore_on(&space, &question).await;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(id)
     }
