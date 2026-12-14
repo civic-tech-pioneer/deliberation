@@ -49,7 +49,8 @@ def wait(what, check, seconds=60):
 def app(preview):
     """The preview's watane process: its pid, command line and home."""
     del preview
-    ready = next(Path.home().glob('.cache/watane-dev/previews/deliberation-*/ready.json'))
+    cache = Path(os.environ.get('WATANE_DEV_CACHE', Path.home() / '.cache/watane-dev'))
+    ready = next(cache.glob('previews/deliberation-*/ready.json'))
     home = Path(json.loads(ready.read_text())['home'])
     pid = json.loads((home / 'run.json').read_text())['pid']
     argv = Path(f'/proc/{pid}/cmdline').read_bytes().rstrip(b'\0').split(b'\0')
