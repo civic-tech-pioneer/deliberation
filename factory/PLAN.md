@@ -6,14 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S527: deliberation upkeep: confirmation is idempotent across a quit; S343 leftovers (#156 #109, then #155)
-Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Paper, without its own spec-check (upkeep: it closes S463's accepted limit and older leftovers as their issues state them).
-1. A quit inside a draft's confirmation, then a retry, applies the draft's C1 changes once: no repeated replace or merge; a test kills the round between the changes and the marker (#156, core). TECHNICAL drops the limit line once it holds.
-2. Each item of #109 holds as its issue states it ("I disagree that X because Y" attacks X; a claim highlights its lines; ...), or the PR says which it leaves and why (`Refs`).
-3. #155: the live "no recorded root" step waits for its condition instead of a fixed 2 s.
-- Touches: `logic/src/` (runner, confirmation; the #109 parsers), the page for #109, `design/TECHNICAL.md`, `scripts/`. No interface change.
-- Protects: core (#156 #109), polish (#155).
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -27,6 +19,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-14 (Deputy Scissors) S527 merged on r2 approve (r1 1/5, r2 0/6; adversary not run: boundaries empty; user-sim ACCEPTED, 28 and 42 live kills). Accepted AR1.1: a quit between C1 subject allocation and the mapping commit leaves an invisible orphan subject (fix needs a new C1 operation; recorded in TECHNICAL 4). Polish to #161-#165.
 - 2026-12-14 (Deputy Paper) S463: BLOCKED dc7ffce ruled Option A (deliver on the scripted rc.10 rehearsal; the real-provider ST6 goes to the human, non-blocking; S401/S406 precedent). r1 risk accepted: confirmation replay after a quit inside the window (#156). Undo: a fix slice if the human's ST6 fails.
 - 2026-12-13 (Deputy Paper, rung 1) S463 BLOCKED 5bac051 (timer-fired C1 write stalls the next open): Option A at the owner; a code reading places it in the watane host delivery queue (watane#751), implementation only. S463 parked until a watane rc after rc.9 carries the fix; no workaround in `fired()`. Undo: cheap (rerun on the rc).
 - 2026-12-12 (Deputy Paper) S463 second BLOCKED: A3 admits only async nested calls, and M4 calls attitudes' sync C1; a ledger gap, parked for /decompose async-first. undo: none needed (no code merged).
