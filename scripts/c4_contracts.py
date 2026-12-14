@@ -1222,12 +1222,34 @@ def main():
             time.sleep(1)
         assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
                    for role in ('proposer', 'proposer-2', 'sorter')), skips
-        # P1.1: another tick without a recorded root must leave those issues in place.
+        # #155, F-EXP-8: a further tick without a recorded root must keep the skips.
+        # The round is waiting on drafts, so its number need not advance. Enable Jev while
+        # paused and wait for its new C1 impression: it can only land after a resumed tick.
+        def recorded_impressions():
+            return page(port, 'attitudes', 'api.history', {
+                'space': recorded_space,
+                'kinds': ['local/deliberation#deliberation.impression'],
+                'subjects': None,
+            })
+        before_impressions = len(recorded_impressions())
+        page(port, 'deliberation', 'api.govern', {
+            **recorded_args, 'budget': None, 'roles': None,
+            'judges': ['jev'], 'muted': None,
+        })
         page(port, 'deliberation', 'api.resume', recorded_args)
-        time.sleep(2)
-        skips = recorded_skips()
-        assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
-                   for role in ('proposer', 'proposer-2', 'sorter')), skips
+        for _ in range(20):
+            impressions = recorded_impressions()
+            if len(impressions) > before_impressions:
+                break
+            time.sleep(1)
+        assert len(impressions) > before_impressions, 'no subsequent judge tick was observed'
+        # A C1 impression can precede the runner's state commit. Keep checking
+        # past that commit window so this proves the later tick retained the skips.
+        for _ in range(12):
+            skips = recorded_skips()
+            assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
+                       for role in ('proposer', 'proposer-2', 'sorter')), skips
+            time.sleep(.25)
         page(port, 'deliberation', 'api.pause', recorded_args)
         page(port, 'attitudes', 'owner.demo-space', {'space': recorded_space, 'enabled': True})
         page(port, 'attitudes', 'owner.enable-role', {

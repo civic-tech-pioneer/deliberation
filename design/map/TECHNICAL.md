@@ -97,7 +97,15 @@ it reads again and redoes the change, at most three times, then returns
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the
 step's typed failure, and its terminal outcome to the creator. Confirmation
-applies the existing sorted outcomes through C1 and is idempotent. Replay
+applies the existing sorted outcomes through C1 and is idempotent across a quit:
+before the first C1 change it commits the selected replace or merge edges,
+and each confirmed raise carries a draft-specific receipt in C1 history. On
+retry it skips receipts already present and retracts only C1 raises still
+current, then commits the confirmation marker. The receipt is carried in the
+`role-result` provenance field as `draft:<draft>%3Bresult:<result>` (`%3B`
+encodes the separator). A quit between allocating a C1 subject and committing
+its local public-to-physical mapping can leave an unreachable C1 subject
+(Decisions). Replay
 cannot execute confirmation; a resumed draft remains pending after a quit
 (F-ROL-3). This does not give a role the participant's voice.
 
@@ -541,6 +549,7 @@ Realises: –  the rules in force with their reasons.
 | Rule in force | Reason | Cost to undo |
 |---|---|---|
 | A page raise uses deliberation's capability voice, so it cannot be identified as the person's own raise. | C1 stamps the immediate caller; a participant-signed raise needs C1 support. | A C1 change and a voice migration. |
+| A quit between allocating a C1 subject and committing its local public-to-physical mapping can leave an unreachable C1 subject, and a retried confirmation may allocate another. | The gap is narrow and closing it needs C1 to allocate and record the mapping in one write. | An idempotent C1 allocation keyed by the draft receipt. |
 | A page raise with the same text replaces the extractor's raise; the transcript record still identifies the source turn. | Both use the capability voice. | Per-role voices in C1. |
 | After a proposer role is enabled on an open question, the old off line may stay about 60 seconds until pickup. | C4 `api.map` exposes no pending-role state to tell waiting from pickup. | A pending-role field in `map`. |
 | If one caller creates a paused preview and another caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. | Only the creator governs a question. | A preview owned by the space, not the caller. |

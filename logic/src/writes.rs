@@ -181,6 +181,206 @@ pub(crate) async fn raise_claim_with_role_result(
     .await
 }
 
+/// A confirmation step is keyed by its draft and destination. C1's append-only history is the
+/// receipt: a retry after the host quits must not append a second raise for either subject.
+pub(crate) async fn raise_confirmed_claim(
+    space: &str,
+    question: &str,
+    text: &str,
+    target: &str,
+    polarity: Polarity,
+    draft: &str,
+    result: &str,
+) -> Result<String, String> {
+    checked_question(space, question).await?;
+    prepare_claim_target(Some(target), Some(polarity), |_| Ok(()))?;
+    checked_node(space, target).await?;
+    let claim = open::claim(space, text).await?;
+    let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
+    // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
+    // before appending an attitude, or a quit could allocate a second physical subject (#156).
+    crate::commit::committed(|| Ok(()))?;
+    confirmed_raises_with(
+        &mut RealConfirmationC1,
+        space,
+        &open::physical(space, &claim)?,
+        &open::physical(space, &edge)?,
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        draft,
+        result,
+    )
+    .await?;
+    Ok(claim)
+}
+
+fn confirmation_source(operation: &str, caller: &str, draft: &str, result: &str) -> String {
+    provenance_source(
+        operation,
+        caller,
+        Some(&format!("draft:{draft};result:{result}")),
+    )
+}
+
+/// Only C1 primitives cross this seam. The decision to skip a repeated append stays here.
+trait ConfirmationC1 {
+    async fn history(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<(String, String)>, String>;
+    async fn state(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+        source: String,
+    ) -> Result<(), String>;
+    async fn current(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<String>, String>;
+    async fn retract(&mut self, space: &str, subject: &str, kind: &str) -> Result<(), String>;
+}
+
+struct RealConfirmationC1;
+
+impl ConfirmationC1 for RealConfirmationC1 {
+    async fn history(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<(String, String)>, String> {
+        Ok(
+            api::history(space.into(), vec![kind.into()], Some(vec![subject.into()]))
+                .await?
+                .into_iter()
+                .map(|entry| (entry.attitude.prov.source, entry.attitude.state))
+                .collect(),
+        )
+    }
+
+    async fn state(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+        source: String,
+    ) -> Result<(), String> {
+        api::state(
+            space.into(),
+            subject.into(),
+            kind.into(),
+            vec![],
+            "opinion".into(),
+            SourceProvenance { source },
+            voice(),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn current(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<String>, String> {
+        Ok(
+            api::current(space.into(), vec![kind.into()], Some(vec![subject.into()]))
+                .await?
+                .into_iter()
+                .map(|entry| entry.voice)
+                .collect(),
+        )
+    }
+
+    async fn retract(&mut self, space: &str, subject: &str, kind: &str) -> Result<(), String> {
+        api::retract(space.into(), subject.into(), kind.into(), voice()).await
+    }
+}
+
+async fn confirmed_raises_with(
+    c1: &mut impl ConfirmationC1,
+    space: &str,
+    claim: &str,
+    edge: &str,
+    caller: &str,
+    draft: &str,
+    result: &str,
+) -> Result<(), String> {
+    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    write_once_with(
+        c1,
+        space,
+        claim,
+        &kind,
+        confirmation_source("raise-claim", caller, draft, result),
+    )
+    .await?;
+    write_once_with(
+        c1,
+        space,
+        edge,
+        &kind,
+        confirmation_source("raise-edge", caller, draft, result),
+    )
+    .await
+}
+
+async fn write_once_with(
+    c1: &mut impl ConfirmationC1,
+    space: &str,
+    subject: &str,
+    kind: &str,
+    source: String,
+) -> Result<(), String> {
+    let history = c1.history(space, subject, kind).await?;
+    if has_receipt(
+        history
+            .iter()
+            .map(|(recorded, state)| (recorded.as_str(), state.as_str())),
+        &source,
+    ) {
+        return Ok(());
+    }
+    c1.state(space, subject, kind, source).await
+}
+
+fn has_receipt<'a>(history: impl IntoIterator<Item = (&'a str, &'a str)>, source: &str) -> bool {
+    history
+        .into_iter()
+        .any(|(recorded, state)| recorded == source && state == "stated")
+}
+
+/// A retraction already visible in C1 needs no further log entry on recovery.
+pub(crate) async fn retract_confirmed(space: &str, node: &str) -> Result<(), String> {
+    open::declare().await?;
+    checked_node(space, node).await?;
+    retract_confirmed_with(
+        &mut RealConfirmationC1,
+        space,
+        &open::physical(space, node)?,
+    )
+    .await
+}
+
+async fn retract_confirmed_with(
+    c1: &mut impl ConfirmationC1,
+    space: &str,
+    subject: &str,
+) -> Result<(), String> {
+    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    let current = c1.current(space, subject, &kind).await?;
+    if current.iter().any(|entry| entry == &voice()) {
+        c1.retract(space, subject, &kind).await?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn raise_edge(
     space: &str,
     question: &str,
@@ -539,5 +739,177 @@ mod tests {
     fn raise_and_stance_writes_have_distinct_kinds() {
         assert_ne!(RAISE, STANCE);
         assert_eq!(polarity_name(Polarity::Attack), "attack");
+    }
+
+    #[test]
+    fn s527_ac1_f_rol_3_killed_after_c1_raise_retries_without_another_append() {
+        // Model the durable boundary: the C1 append landed, then the app quit before the
+        // runner marker. On reopen only the receipt survives; it suppresses that one write.
+        let source = provenance_source("raise-edge", "host", Some("draft:d1;result:r1"));
+        let mut history = vec![];
+        assert!(!has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &source
+        ));
+        history.push((source.as_str(), "stated")); // C1 committed; runner has not.
+        assert!(has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &source
+        ));
+        let other_draft = provenance_source("raise-edge", "host", Some("draft:d2;result:r1"));
+        assert!(!has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &other_draft
+        ));
+    }
+
+    #[derive(Clone)]
+    struct C1Event {
+        subject: String,
+        kind: String,
+        source: String,
+        state: String,
+    }
+
+    #[derive(Default)]
+    struct AppendOnlyC1 {
+        events: Vec<C1Event>,
+        interrupt_state: bool,
+        interrupt_retract: bool,
+    }
+
+    impl ConfirmationC1 for AppendOnlyC1 {
+        async fn history(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+        ) -> Result<Vec<(String, String)>, String> {
+            Ok(self
+                .events
+                .iter()
+                .filter(|e| e.subject == subject && e.kind == kind)
+                .map(|e| (e.source.clone(), e.state.clone()))
+                .collect())
+        }
+
+        async fn state(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+            source: String,
+        ) -> Result<(), String> {
+            self.events.push(C1Event {
+                subject: subject.into(),
+                kind: kind.into(),
+                source,
+                state: "stated".into(),
+            });
+            if self.interrupt_state {
+                self.interrupt_state = false;
+                return Err("interrupted".into());
+            }
+            Ok(())
+        }
+
+        async fn current(
+            &mut self,
+            _: &str,
+            subject: &str,
+            kind: &str,
+        ) -> Result<Vec<String>, String> {
+            let latest = self
+                .events
+                .iter()
+                .rev()
+                .find(|e| e.subject == subject && e.kind == kind);
+            Ok(if latest.is_some_and(|e| e.state == "stated") {
+                vec![voice()]
+            } else {
+                vec![]
+            })
+        }
+
+        async fn retract(&mut self, _: &str, subject: &str, kind: &str) -> Result<(), String> {
+            self.events.push(C1Event {
+                subject: subject.into(),
+                kind: kind.into(),
+                source: "retraction".into(),
+                state: "retracted".into(),
+            });
+            if self.interrupt_retract {
+                self.interrupt_retract = false;
+                return Err("interrupted".into());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn s527_f1_1_f_rol_3_retry_after_first_c1_state_has_one_receipt_per_subject() {
+        let mut c1 = AppendOnlyC1 {
+            interrupt_state: true,
+            ..Default::default()
+        };
+        let first = futures::executor::block_on(confirmed_raises_with(
+            &mut c1, "s", "claim", "edge", "page", "d1", "r1",
+        ));
+        assert_eq!(first, Err("interrupted".into()));
+        assert_eq!(c1.events.len(), 1);
+        let expected = confirmation_source("raise-claim", "page", "d1", "r1");
+        assert_eq!(c1.events[0].source, expected);
+        futures::executor::block_on(confirmed_raises_with(
+            &mut c1, "s", "claim", "edge", "page", "d1", "r1",
+        ))
+        .unwrap();
+        assert_eq!(c1.events.len(), 2);
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "claim" && e.state == "stated")
+                .count(),
+            1
+        );
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "edge" && e.state == "stated")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn s527_f1_1_f_rol_3_retry_after_first_c1_retraction_appends_each_once() {
+        let mut c1 = AppendOnlyC1::default();
+        for node in ["edge-old", "old"] {
+            futures::executor::block_on(c1.state(
+                "s",
+                node,
+                "local/deliberation#deliberation.raise",
+                "prior".into(),
+            ))
+            .unwrap();
+        }
+        c1.interrupt_retract = true;
+        let first = futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "edge-old"));
+        assert_eq!(first, Err("interrupted".into()));
+        futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "edge-old")).unwrap();
+        futures::executor::block_on(retract_confirmed_with(&mut c1, "s", "old")).unwrap();
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "edge-old" && e.state == "retracted")
+                .count(),
+            1
+        );
+        assert_eq!(
+            c1.events
+                .iter()
+                .filter(|e| e.subject == "old" && e.state == "retracted")
+                .count(),
+            1
+        );
     }
 }
