@@ -155,6 +155,12 @@ attempts use distinct keys, each stable across recovery. Failures are retained
 as question issues. A fresh page reads saved round rows and durable run status
 through checked C4 calls (F-PAG-7). Recovery timers resume the workflow after
 an app quit; they do not poll a judge or role call.
+A C4 call that changes deliberation's own state (open, govern, pause, resume,
+stop, archive, steer, raise, round-draft confirmation) commits that change on
+its own through `state.commit`. After a `conflict` with a round step's commit
+it reads again and redoes the change, at most three times, then returns
+`state_conflict`; a raw host conflict never reaches a caller, as attitudes#148
+settled for C1.
 
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the

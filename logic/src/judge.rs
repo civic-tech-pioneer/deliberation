@@ -26,6 +26,11 @@ fn score(verdict: &Verdict) -> u16 {
     (value.clamp(0.0, 1.0) * 1000.0).round_ties_even() as u16
 }
 
+/// A failed C8 call keeps its typed cause, in the words the page explains (F-EXP-10).
+fn failed(cause: &judge::JudgeError) -> JudgeStatus {
+    unavailable(cause.name())
+}
+
 /// Await the idempotent C8 request and save its verdict as an assessment.
 /// `capability_identity` is the installed mod identity, not the page caller.
 pub(crate) async fn ask(
@@ -59,7 +64,7 @@ pub(crate) async fn ask(
                 Err(cause) => unavailable(format!("impression_store:{cause}")),
             }
         }
-        Err(cause) => unavailable(format!("{cause:?}")),
+        Err(cause) => failed(&cause),
     }
 }
 
@@ -67,6 +72,31 @@ pub(crate) async fn ask(
 mod tests {
     use super::*;
     use crate::mods::system_one::judge::{Reason, Stance};
+
+    #[test]
+    fn s463_f_exp_10_a_failed_judge_step_names_its_typed_cause() {
+        // F-EXP-10: each C8 error kind stays apart in the judge step's failure.
+        let causes = [
+            judge::JudgeError::OverBudget,
+            judge::JudgeError::BasisRefused,
+            judge::JudgeError::JudgeUnavailable,
+            judge::JudgeError::NoAccount,
+            judge::JudgeError::NoApp,
+            judge::JudgeError::ConsentRefused,
+            judge::JudgeError::Destination,
+        ];
+        let texts: Vec<String> = causes
+            .iter()
+            .map(|cause| match failed(cause) {
+                JudgeStatus::Unavailable(text) => text,
+                JudgeStatus::Recorded => String::new(),
+            })
+            .collect();
+        assert_eq!(texts[0], "judge not available: over-budget");
+        assert_eq!(texts[5], "judge not available: consent-refused");
+        let distinct: std::collections::BTreeSet<_> = texts.iter().collect();
+        assert_eq!(distinct.len(), causes.len());
+    }
 
     #[test]
     fn ac1_judge_refusal_and_assessment_score() {

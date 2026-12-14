@@ -290,6 +290,7 @@ mod tests {
 
     #[test]
     fn f_exp_10_ac1_each_c5_failure_kind_remains_distinct() {
+        // F-EXP-10: not-allowed, refused, unavailable, failed and unreadable stay apart.
         for (error, name) in [
             (RoleError::NotAllowed("x".into()), "not-allowed"),
             (RoleError::Refused("x".into()), "refused"),
