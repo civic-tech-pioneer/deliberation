@@ -1563,13 +1563,8 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "this test simulates a process kill at the C1 commit boundary"
-    )]
-    fn s527_ac1_ac2_f_rol_3_kill_between_c1_change_and_marker_replays_once() {
+    fn s527_ac1_ac2_f_rol_3_interruption_between_c1_change_and_marker_replays_once() {
         use std::cell::RefCell;
-        use std::panic::{AssertUnwindSafe, catch_unwind};
 
         #[derive(Default)]
         struct Journal {
@@ -1578,7 +1573,7 @@ mod tests {
         }
         struct Store<'a> {
             journal: &'a RefCell<Journal>,
-            kill_after_first_raise: bool,
+            interrupt_after_first_raise: bool,
         }
         impl ConfirmationStore for Store<'_> {
             async fn raise(
@@ -1593,8 +1588,8 @@ mod tests {
                 let receipt = format!("{draft}:{on}:{polarity}");
                 if !self.journal.borrow().raises.contains(&receipt) {
                     self.journal.borrow_mut().raises.push(receipt);
-                    if self.kill_after_first_raise {
-                        panic!("app quit after C1 committed");
+                    if self.interrupt_after_first_raise {
+                        return Err("interrupted".into());
                     }
                 }
                 Ok("made".into())
@@ -1640,26 +1635,24 @@ mod tests {
         let journal = RefCell::new(Journal::default());
         let mut interrupted = Store {
             journal: &journal,
-            kill_after_first_raise: true,
+            interrupt_after_first_raise: true,
         };
-        let died = catch_unwind(AssertUnwindSafe(|| {
-            futures::executor::block_on(apply_action_with_store(
-                &ctx,
-                "root",
-                &action,
-                "r1",
-                "d1",
-                &plan,
-                &mut interrupted,
-            ))
-        }));
-        let _ = died.unwrap_err();
+        let interrupted_result = futures::executor::block_on(apply_action_with_store(
+            &ctx,
+            "root",
+            &action,
+            "r1",
+            "d1",
+            &plan,
+            &mut interrupted,
+        ));
+        assert_eq!(interrupted_result, Err("interrupted".into()));
         assert_eq!(journal.borrow().raises, ["d1:a:support"]);
         // The confirmation marker has not been written. The reopened call uses the saved plan
         // and the C1 receipts; both raises and every retraction occur exactly once.
         let mut reopened = Store {
             journal: &journal,
-            kill_after_first_raise: false,
+            interrupt_after_first_raise: false,
         };
         let made = futures::executor::block_on(apply_action_with_store(
             &ctx,
