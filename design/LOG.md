@@ -1,5 +1,15 @@
 # Design change log
 
+## 2026-12-14: adopted by spec-adopt
+
+The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."
+
+Form only, no meaning changed:
+- `[spec] levels` and `records` in `factory/config.toml`, replacing the `spec` list.
+- Each FUNCTIONAL area serves its goals (D1 to D9, inferred from the area's text: review them). spec-lint reads only `V<n>` goal ids, so it cannot see these lines (M3) nor check that each goal is served (M5); the goal ids stay as they are, since ids are never renamed.
+- Each TECHNICAL section has a `Realises:` line (inferred from its text); `## Not designed yet` added.
+- Requirement ids of attitudes are written as attitudes `F-AGT-2`, so they are not read as this project's ids.
+
 ## 2026-12-07: readings as roots (F-DEL-6)
 
 Decided by the sync session (2026-12-04 ~17:45 CET), recorded under Deputy decisions in factory/PLAN.md, open to the human's veto: "option (a). Add an F-DEL rule that a question can be opened with up to 3 readings (interpretations of the question), each a root like a position. The vision already names readings, so this is no vision change." Written by Deputy Paper.

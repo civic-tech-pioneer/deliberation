@@ -9,9 +9,11 @@ The mod holds the page, the interface, the roles' jobs and private state
 (queue, rounds, rejections, notes, judge cache, cassette, transcripts);
 losing it costs rounds, never truth. Its aggregates link `attitudes-agg` and
 form one DAG: map, credence, answer, value of information, cruxes, worklist.
-They read only `deliberation.*` kinds (F-AGG-4).
+They read only `deliberation.*` kinds (attitudes `F-AGG-4`).
 
 ## 1. Subjects and kinds
+
+Realises: F-DEL-1, F-DEL-2, F-DEL-5, F-DEL-6, F-MAP-*, F-STN-*
 
 | Subject type | Key | `refs` | Body |
 |---|---|---|---|
@@ -55,13 +57,15 @@ each other. Judge disagreement excludes only `impression` entries, preserving
 caller stances in the comparison.
 Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
-the question's creator writes its `setup` (F-DEL-5, F-APP-3). The state
+the question's creator writes its `setup` (F-DEL-5, attitudes `F-APP-3`). The state
 `done` is not stored: it is exploring with the stop rule met (F-EXP-7).
 **Known limit S269.6:** setup and budget are stored in deliberation private
 state, not as C1 `deliberation.setup` entries; so are a question's roots and
 framing (`logic/src/open.rs`).
 
 ## 2. Credence
+
+Realises: F-CRD-*
 
 `deliberation.credence-dfquad-1`, per node under a lens: `base(n) =
 clamp(weighted mean of counted stances and impressions / 1000, 0.01, 0.99)`,
@@ -82,7 +86,7 @@ removals, incremental = batch) holds for it alone, hence the default.
 **Solving.** Jacobi passes from every node at its base, arguments in id
 order, until the largest change is below 1e-9 or 1000 passes; a node still
 moving is not settled (F-CRD-4). Same inputs, order and version give the
-same wasm f64 digits on every home (F-AGG-1). `deliberation.answer-1` gives
+same wasm f64 digits on every home (attitudes `F-AGG-1`). `deliberation.answer-1` gives
 each root's credence in per-mille, rounded half to even, with lens,
 semantics and settled; callers read it through `answer` (F-CRD-8).
 
@@ -123,6 +127,8 @@ edge strength times its source credence), as that file's `net` computes:
 
 ## 3. Value of information, cruxes, sway
 
+Realises: F-CRD-8, F-EXP-6, F-WLS-1, F-WLS-2
+
 Node `n` with credence `q`; root at `R`, and at `R₀`, `R₁` with `n` pinned to
 0 or 1: `VoI(n) = 2 · (q·|R₁ − R| + (1 − q)·|R₀ − R|)`, summed over roots.
 Cruxes: top three by VoI, ties by id. Sway: `R₁ − R₀` for the root of largest
@@ -136,6 +142,8 @@ of the ten highest-VoI nodes C without P's stance, `ask(P, C) = q·|R⁺ − R|
 + (1 − q)·|R⁻ − R|`, with P's stance added at 1000 or 0.
 
 ## 4. Worklist and roles
+
+Realises: F-DEL-3, F-DEL-4, F-DEL-7, F-JDG-*, F-EXP-*, F-TRN-2, F-TRN-3, F-TRN-4, F-TRN-6, F-WLS-1, F-ROL-*
 
 **Async round (S463, F-DEL-7, F-JDG-5, F-EXP-10, F-ROL-3).** Each question owns a
 `watane-durable` workflow named `question-round`, keyed by its question id and
@@ -188,7 +196,7 @@ cannot execute confirmation; a resumed draft remains pending after a quit
 Roles are `../agentic-harness` profiles with no tools and no folders
 (EXP-09), enabled per deliberation by its creator; each step is a job,
 never a wait. An outside agent may take `impression` or `stance` items
-through the toolset, claiming them as a role does (F-WRK-3).
+through the toolset, claiming them as a role does (attitudes `F-WRK-3`).
 
 - **Proposer** (EXP-02): a tool-less C5 session per turn, through C1's
   role pattern on a round item (below) before S463; the async round uses C5
@@ -288,6 +296,8 @@ Starting values (`demo/deliberate/CALIBRATION.md`, to measure again):
 saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions.
 
 ## 5. Interface and needs
+
+Realises: F-USE-*, F-DEL-1, F-DEL-6, F-JDG-1, F-TRN-1, F-TRN-5, F-TRN-6, F-PAG-6, F-PAG-7
 
 `mods:deliberation@0.2.0/api` is C4. Every callable function is async. All checked operations return
 `result<T, string>`; errors name the failed validation, access or dependency
@@ -514,9 +524,11 @@ jobs while the page is closed; N5 Watane mod-to-mod interface linking for C4.
 
 ## 6. Page
 
+Realises: F-PAG-*
+
 The page is built from the foundation's kit (foundation TECHNICAL section
 6) and calls only `deliberation.wit`, so it proves the interface does all
-it claims (F-APP-5).
+it claims (attitudes `F-APP-5`).
 
 - **Management.** The deliberation list (F-PAG-1), the open form on a typed
   question or a subject picker over the space (F-PAG-2), governance for
@@ -532,7 +544,7 @@ it claims (F-APP-5).
   it at phone width) and is always visible: cruxes without your stance,
   claims without a person's stance and your unconfirmed drafts, each with its
   action taken in place (a stance item opens a stance control inside the
-  worklist; a draft links to Attitudes) (F-SHW-5, F-WLS-1). Each node shows
+  worklist; a draft links to Attitudes) (attitudes `F-SHW-5`, F-WLS-1). Each node shows
   its sway on hover or focus: the answer if it is true and if it is false,
   with an arrow for the direction (F-SHW-D4). The exploration panel shows the
   "now" line (the round in flight, or the next node), the queue with Auto,
@@ -548,13 +560,13 @@ it claims (F-APP-5).
   opening A, then B, then A again quickly can show the first A response if it
   arrives after the second; it needs rapid repeated navigation and an
   out-of-order reply, and opening the node again corrects it.
-- **What moved** (S331, F-SHW-D1, F-SHW-2). A node that arrives after the
+- **What moved** (S331, F-SHW-D1, attitudes `F-SHW-2`). A node that arrives after the
   first read lands with a short motion and a "New" mark; a node whose
   credence moved by 10 points or more keeps a "Moved" mark with the change
   for eight seconds; the answer and each node's percentage glide through the
   kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
   as text.
-- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A role refusal in an empty preview space leaves an opened question listable and paused with zero rounds used: it schedules no proposer or judge tick. A refusal for any reason (`live_attitudes_present` among them) in a space that already holds another question or live deliberation attitudes opens no preview question. Once grants and roles are ready, a successful retry resumes that question. **Known limit AR3.1** (accepted risk): if one caller creates a paused preview and a different caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. **Accepted risk AR-S392.1:** a role-refused preview can still add a paused question in a space whose only live attitudes come from another capability, because C1 `replay` checks roles before live attitudes and deliberation reads no other capability; the fix is that ordering in attitudes C1. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the map's Exploration and failure lines show the live status (F-PAG-6, F-SHW-1). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
+- **Demo seed, offline preview.** The page calls `run-demo` once to open the shipped shade-tree question in a separate `demo-preview` space by default; the viewer can choose another empty preview space. `ui-src/public/demo/cassette.json` and `judge.json` pin the proposer and judge answers used by that operation. C1 stamps each as recorded; deliberation then materializes the argument, and the page opens its map. A role refusal in an empty preview space leaves an opened question listable and paused with zero rounds used: it schedules no proposer or judge tick. A refusal for any reason (`live_attitudes_present` among them) in a space that already holds another question or live deliberation attitudes opens no preview question. Once grants and roles are ready, a successful retry resumes that question. **Known limit AR3.1** (accepted risk): if one caller creates a paused preview and a different caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. **Accepted risk AR-S392.1:** a role-refused preview can still add a paused question in a space whose only live attitudes come from another capability, because C1 `replay` checks roles before live attitudes and deliberation reads no other capability; the fix is that ordering in attitudes C1. This S309/S316 preview does not deliver F-PAG-6. The typed live demo calls `open` in `demo` on the viewer's question, then `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims; the map's Exploration and failure lines show the live status (F-PAG-6, attitudes `F-SHW-1`). The person may confirm a draft stance in Attitudes to move the answer. First-use grants and role enablement remain S309.1.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. **Known limit R2.5:** timer ticks
   may emit `changed` even when no entry was written, causing extra re-reads.
@@ -567,8 +579,10 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 
 ## 7. Open questions
 
+Realises: –  the questions the human or a later slice answers.
+
 - **Q1 Same claim, other words.** "Is the same" merges per reader and
-  breaks F-AGG-1; support both ways keeps it. Until then the extractor
+  breaks attitudes `F-AGG-1`; support both ways keeps it. Until then the extractor
   reuses existing claim text.
 - **Q2 Others' text to a judge** (step 5). A judge sends other members'
   claims to its host, such as Jev's, which they did not choose. Ask each
@@ -581,4 +595,10 @@ The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layou
 
 ## Readings as roots
 
+Realises: F-DEL-6
+
 `api.open-readings(space, subject, question, readings)` adds a C4 entry point without changing `open`. It accepts one, two or three readings. Reading ids use the question-scoped position key and remain claim subjects, so the existing map, answer, research, crux, sway and exploration paths consume them as roots. The page's map labels each answer value with its root title; the list card shows the values in root order, unlabelled. A question opened again keeps its first roots and framing: opening it again with no roots, or with roots of its own framing, returns it unchanged (the new roots are ignored); positions on a question opened with readings, or readings on one opened with positions or with no roots, are refused with `mixed_positions_and_readings`.
+
+## Not designed yet
+
+None: every requirement has a section above.
