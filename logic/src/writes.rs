@@ -181,6 +181,80 @@ pub(crate) async fn raise_claim_with_role_result(
     .await
 }
 
+/// A confirmation step is keyed by its draft and destination. C1's append-only history is the
+/// receipt: a retry after the host quits must not append a second raise for either subject.
+pub(crate) async fn raise_confirmed_claim(
+    space: &str,
+    question: &str,
+    text: &str,
+    target: &str,
+    polarity: Polarity,
+    draft: &str,
+    result: &str,
+) -> Result<String, String> {
+    checked_question(space, question).await?;
+    checked_node(space, target).await?;
+    let claim = open::claim(space, text).await?;
+    let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
+    // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
+    // before appending an attitude, or a quit could allocate a second physical subject (#156).
+    crate::commit::committed(|| Ok(()))?;
+    let receipt = format!("draft:{draft};result:{result}");
+    write_once(space, &claim, RAISE, "raise-claim", &receipt).await?;
+    write_once(space, &edge, RAISE, "raise-edge", &receipt).await?;
+    Ok(claim)
+}
+
+async fn write_once(
+    space: &str,
+    node: &str,
+    kind: &str,
+    operation: &str,
+    receipt: &str,
+) -> Result<(), String> {
+    let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    let source = provenance_source(operation, &caller, Some(receipt));
+    let physical = open::physical(space, node)?;
+    let full_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
+    let history = api::history(space.to_owned(), vec![full_kind], Some(vec![physical])).await?;
+    if has_receipt(
+        history.iter().map(|entry| {
+            (
+                entry.attitude.prov.source.as_str(),
+                entry.attitude.state.as_str(),
+            )
+        }),
+        &source,
+    ) {
+        return Ok(());
+    }
+    store(space, node, kind, vec![], "opinion", WriteMode::Own, source).await?;
+    Ok(())
+}
+
+fn has_receipt<'a>(history: impl IntoIterator<Item = (&'a str, &'a str)>, source: &str) -> bool {
+    history
+        .into_iter()
+        .any(|(recorded, state)| recorded == source && state == "stated")
+}
+
+/// A retraction already visible in C1 needs no further log entry on recovery.
+pub(crate) async fn retract_confirmed(space: &str, node: &str) -> Result<(), String> {
+    open::declare().await?;
+    checked_node(space, node).await?;
+    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    let current = api::current(
+        space.to_owned(),
+        vec![kind],
+        Some(vec![open::physical(space, node)?]),
+    )
+    .await?;
+    if current.iter().any(|entry| entry.voice == voice()) {
+        retract(space, node, RAISE, WriteMode::Own).await?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn raise_edge(
     space: &str,
     question: &str,
@@ -539,5 +613,27 @@ mod tests {
     fn raise_and_stance_writes_have_distinct_kinds() {
         assert_ne!(RAISE, STANCE);
         assert_eq!(polarity_name(Polarity::Attack), "attack");
+    }
+
+    #[test]
+    fn s527_ac1_f_rol_3_killed_after_c1_raise_retries_without_another_append() {
+        // Model the durable boundary: the C1 append landed, then the app quit before the
+        // runner marker. On reopen only the receipt survives; it suppresses that one write.
+        let source = provenance_source("raise-edge", "host", Some("draft:d1;result:r1"));
+        let mut history = vec![];
+        assert!(!has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &source
+        ));
+        history.push((source.as_str(), "stated")); // C1 committed; runner has not.
+        assert!(has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &source
+        ));
+        let other_draft = provenance_source("raise-edge", "host", Some("draft:d2;result:r1"));
+        assert!(!has_receipt(
+            history.iter().map(|(s, state)| (*s, *state)),
+            &other_draft
+        ));
     }
 }

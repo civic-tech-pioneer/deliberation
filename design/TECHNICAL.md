@@ -172,7 +172,11 @@ settled for C1.
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the
 step's typed failure, and its terminal outcome to the creator. Confirmation
-applies the existing sorted outcomes through C1 and is idempotent. Replay
+applies the existing sorted outcomes through C1 and is idempotent across a quit:
+before the first C1 change it commits the selected replace or merge edges,
+and each confirmed raise carries a draft-specific receipt in C1 history. On
+retry it skips receipts already present and retracts only C1 raises still
+current, then commits the confirmation marker. Replay
 cannot execute confirmation; a resumed draft remains pending after a quit
 (F-ROL-3). This does not give a role the participant's voice.
 
