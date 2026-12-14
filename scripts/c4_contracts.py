@@ -1243,9 +1243,13 @@ def main():
                 break
             time.sleep(1)
         assert len(impressions) > before_impressions, 'no subsequent judge tick was observed'
-        skips = recorded_skips()
-        assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
-                   for role in ('proposer', 'proposer-2', 'sorter')), skips
+        # A C1 impression can precede the runner's state commit. Keep checking
+        # past that commit window so this proves the later tick retained the skips.
+        for _ in range(12):
+            skips = recorded_skips()
+            assert all(any(detail.startswith(f'{role} skipped') for detail in skips)
+                       for role in ('proposer', 'proposer-2', 'sorter')), skips
+            time.sleep(.25)
         page(port, 'deliberation', 'api.pause', recorded_args)
         page(port, 'attitudes', 'owner.demo-space', {'space': recorded_space, 'enabled': True})
         page(port, 'attitudes', 'owner.enable-role', {

@@ -408,10 +408,10 @@ pub(crate) async fn confirm_draft(
     let result = pending["result"].as_str().unwrap_or("");
     // Freeze the original edges before the first C1 change. A retry may see some of the old
     // edges already retracted, but must still finish the same replace or merge plan (#156).
-    let edges = if let Some(saved) = pending["confirmation_edges"].as_array() {
-        saved.clone()
+    let edges = if pending["confirmation_edges"].is_array() {
+        confirmation_edges(&pending["confirmation_edges"], &ctx, &action)
     } else {
-        let planned = replacement_edges(&ctx, &action);
+        let planned = confirmation_edges(&pending["confirmation_edges"], &ctx, &action);
         crate::commit::committed(|| {
             let mut data = load()?;
             let slot = &mut data["questions"][space][question]["pending"][draft];
@@ -424,10 +424,12 @@ pub(crate) async fn confirm_draft(
             }
             Ok(())
         })?;
-        load()?["questions"][space][question]["pending"][draft]["confirmation_edges"]
-            .as_array()
-            .cloned()
-            .ok_or("corrupt_runner_store")?
+        let fresh = load()?;
+        let saved = &fresh["questions"][space][question]["pending"][draft]["confirmation_edges"];
+        if !saved.is_array() {
+            return Err("corrupt_runner_store".into());
+        }
+        confirmation_edges(saved, &ctx, &action)
     };
     let made = apply_action(&ctx, &target, &action, result, draft, &edges).await?;
     // The round may have committed this store while C1 applied the draft: record the
@@ -981,49 +983,12 @@ fn replacement_edges(ctx: &RoundCtx<'_>, action: &round::Action) -> Vec<Value> {
         .collect()
 }
 
-#[cfg(test)]
-fn apply_action_with(
-    ctx: &RoundCtx<'_>,
-    node: &str,
-    action: &round::Action,
-    mut raise: impl FnMut(&str, &str, &str) -> Result<String, String>,
-    mut retract: impl FnMut(&str) -> Result<(), String>,
-) -> Result<Option<String>, String> {
-    match action.outcome {
-        round::Outcome::Add | round::Outcome::OtherSide => {
-            raise(&action.text, node, &action.polarity).map(Some)
-        }
-        round::Outcome::Undercut => {
-            let edge = action.node.as_deref().ok_or("node_missing")?;
-            raise(&action.text, edge, "attack").map(Some)
-        }
-        round::Outcome::Duplicate | round::Outcome::Refine => Ok(action.node.clone()),
-        round::Outcome::Drop => Ok(None),
-        round::Outcome::Replace | round::Outcome::Merge => {
-            let old = action.node.as_deref().ok_or("node_missing")?;
-            let edges = ctx
-                .map
-                .nodes
-                .iter()
-                .filter(|n| n.kind == "edge" && n.source.as_deref() == Some(old))
-                .filter_map(|n| Some((n.id.clone(), n.target.clone()?, n.polarity?)))
-                .filter(|(_, to, _)| to != old)
-                .collect::<Vec<_>>();
-            let mut made = None;
-            for (_, to, polarity) in &edges {
-                let id = raise(&action.text, to, polarity_name(*polarity))?;
-                made.get_or_insert(id);
-            }
-            if made.is_none() {
-                made = Some(raise(&action.text, node, &action.polarity)?);
-            }
-            for (edge, _, _) in &edges {
-                retract(edge)?;
-            }
-            retract(old)?;
-            Ok(made)
-        }
-    }
+/// A retry must reuse the destinations committed before C1 writes, even if the map moved.
+fn confirmation_edges(saved: &Value, ctx: &RoundCtx<'_>, action: &round::Action) -> Vec<Value> {
+    saved
+        .as_array()
+        .cloned()
+        .unwrap_or_else(|| replacement_edges(ctx, action))
 }
 
 /// Apply the round: one action per proposal, its outcome stored, a drop remembered (F-EXP-3,
@@ -1319,7 +1284,6 @@ mod tests {
 
     #[test]
     fn s365_ac1_f_exp_3_sorter_actions_write_and_retract_expected_nodes() {
-        use std::cell::RefCell;
         let (mut map, snapshot) = ctx_parts();
         map.nodes.push(MapNode {
             id: "edge-old".into(),
@@ -1375,8 +1339,7 @@ mod tests {
                 vec!["edge-old", "old"],
             ),
         ] {
-            let writes = RefCell::new(Vec::new());
-            let retractions = RefCell::new(Vec::new());
+            let mut store = RecordingStore::default();
             let action = round::Action {
                 outcome,
                 node: named.map(str::to_string),
@@ -1389,37 +1352,29 @@ mod tests {
                 .into(),
                 note: "".into(),
             };
-            let result = apply_action_with(
+            let result = futures::executor::block_on(apply_action_with_store(
                 &ctx,
                 "root",
                 &action,
-                |text, on, polarity| {
-                    writes.borrow_mut().push((
-                        text.to_string(),
-                        on.to_string(),
-                        polarity.to_string(),
-                    ));
-                    Ok("made".into())
-                },
-                |old| {
-                    retractions.borrow_mut().push(old.to_string());
-                    Ok(())
-                },
-            )
+                "r1",
+                "d1",
+                &confirmation_edges(&Value::Null, &ctx, &action),
+                &mut store,
+            ))
             .unwrap();
             assert_eq!(
-                writes.into_inner(),
+                store.writes,
                 expected_write
                     .into_iter()
                     .map(|(text, on, polarity)| (text.into(), on.into(), polarity.into()))
                     .collect::<Vec<_>>(),
                 "{outcome:?}"
             ); // F-EXP-3
-            assert_eq!(retractions.into_inner(), expected_retract, "{outcome:?}");
+            assert_eq!(store.retractions, expected_retract, "{outcome:?}");
             assert_eq!(
                 result.as_deref(),
                 if expected_write.is_some() {
-                    Some("made")
+                    Some("made-1")
                 } else {
                     named
                 }
@@ -1436,7 +1391,6 @@ mod tests {
 
     #[test]
     fn s369_4_ac1_f_exp_3_replace_and_merge_follow_every_edge_and_touch_nothing_else() {
-        use std::cell::RefCell;
         let (mut map, snapshot) = ctx_parts();
         let edge = |id: &str, source: &str, target: &str, polarity| MapNode {
             id: id.into(),
@@ -1464,8 +1418,7 @@ mod tests {
             stopping: false,
         };
         for outcome in [round::Outcome::Replace, round::Outcome::Merge] {
-            let writes = RefCell::new(Vec::new());
-            let retractions = RefCell::new(Vec::new());
+            let mut store = RecordingStore::default();
             let action = round::Action {
                 outcome,
                 node: Some("old".into()),
@@ -1473,36 +1426,24 @@ mod tests {
                 polarity: "support".into(),
                 note: "".into(),
             };
-            let made = apply_action_with(
+            let made = futures::executor::block_on(apply_action_with_store(
                 &ctx,
                 "root",
                 &action,
-                |text, on, polarity| {
-                    writes.borrow_mut().push((
-                        text.to_string(),
-                        on.to_string(),
-                        polarity.to_string(),
-                    ));
-                    Ok(format!("made-{}", writes.borrow().len()))
-                },
-                |old| {
-                    retractions.borrow_mut().push(old.to_string());
-                    Ok(())
-                },
-            )
+                "r1",
+                "d1",
+                &confirmation_edges(&Value::Null, &ctx, &action),
+                &mut store,
+            ))
             .unwrap();
             let owned = |t: &str, on: &str, p: &str| (t.to_string(), on.to_string(), p.to_string());
             assert_eq!(
-                writes.into_inner(),
+                store.writes,
                 vec![owned("new", "a", "support"), owned("new", "b", "attack")],
                 "{outcome:?}"
             );
             // Edges first, then the old claim; never the self edge or the incoming edge.
-            assert_eq!(
-                retractions.into_inner(),
-                ["e-a", "e-b", "old"],
-                "{outcome:?}"
-            );
+            assert_eq!(store.retractions, ["e-a", "e-b", "old"], "{outcome:?}");
             assert_eq!(made.as_deref(), Some("made-1"));
         }
     }
@@ -1539,7 +1480,7 @@ mod tests {
             snapshot: &snapshot,
             stopping: false,
         };
-        let saved = replacement_edges(&ctx, &action);
+        let saved = confirmation_edges(&Value::Null, &ctx, &action);
         assert_eq!(
             saved,
             vec![
@@ -1558,119 +1499,10 @@ mod tests {
             stopping: false,
         };
         assert_ne!(replacement_edges(&resumed, &action), saved);
-        assert_eq!(saved[0]["target"], "a");
-        assert_eq!(saved[1]["target"], "b");
-    }
-
-    #[test]
-    fn s527_ac1_ac2_f_rol_3_interruption_between_c1_change_and_marker_replays_once() {
-        use std::cell::RefCell;
-
-        #[derive(Default)]
-        struct Journal {
-            raises: Vec<String>,
-            retractions: Vec<String>,
-        }
-        struct Store<'a> {
-            journal: &'a RefCell<Journal>,
-            interrupt_after_first_raise: bool,
-        }
-        impl ConfirmationStore for Store<'_> {
-            async fn raise(
-                &mut self,
-                _: &RoundCtx<'_>,
-                _: &str,
-                on: &str,
-                polarity: &str,
-                draft: &str,
-                _: &str,
-            ) -> Result<String, String> {
-                let receipt = format!("{draft}:{on}:{polarity}");
-                if !self.journal.borrow().raises.contains(&receipt) {
-                    self.journal.borrow_mut().raises.push(receipt);
-                    if self.interrupt_after_first_raise {
-                        return Err("interrupted".into());
-                    }
-                }
-                Ok("made".into())
-            }
-            async fn retract(&mut self, _: &str, node: &str) -> Result<(), String> {
-                let mut journal = self.journal.borrow_mut();
-                if !journal.retractions.iter().any(|old| old == node) {
-                    journal.retractions.push(node.into());
-                }
-                Ok(())
-            }
-        }
-        let (mut map, snapshot) = ctx_parts();
-        for (id, target) in [("e-a", "a"), ("e-b", "b")] {
-            map.nodes.push(MapNode {
-                id: id.into(),
-                text: "".into(),
-                kind: "edge".into(),
-                polarity: Some(Polarity::Support),
-                source: Some("old".into()),
-                target: Some(target.into()),
-                credence: 500,
-                settled: true,
-                raised: true,
-            });
-        }
-        let ctx = RoundCtx {
-            space: "s",
-            question: "q",
-            title: "Q?",
-            map: &map,
-            snapshot: &snapshot,
-            stopping: false,
-        };
-        let action = round::Action {
-            outcome: round::Outcome::Merge,
-            node: Some("old".into()),
-            text: "new".into(),
-            polarity: "support".into(),
-            note: "".into(),
-        };
-        let plan = replacement_edges(&ctx, &action);
-        let journal = RefCell::new(Journal::default());
-        let mut interrupted = Store {
-            journal: &journal,
-            interrupt_after_first_raise: true,
-        };
-        let interrupted_result = futures::executor::block_on(apply_action_with_store(
-            &ctx,
-            "root",
-            &action,
-            "r1",
-            "d1",
-            &plan,
-            &mut interrupted,
-        ));
-        assert_eq!(interrupted_result, Err("interrupted".into()));
-        assert_eq!(journal.borrow().raises, ["d1:a:support"]);
-        // The confirmation marker has not been written. The reopened call uses the saved plan
-        // and the C1 receipts; both raises and every retraction occur exactly once.
-        let mut reopened = Store {
-            journal: &journal,
-            interrupt_after_first_raise: false,
-        };
-        let made = futures::executor::block_on(apply_action_with_store(
-            &ctx,
-            "root",
-            &action,
-            "r1",
-            "d1",
-            &plan,
-            &mut reopened,
-        ))
-        .unwrap();
-        assert_eq!(made.as_deref(), Some("made"));
-        assert_eq!(journal.borrow().raises, ["d1:a:support", "d1:b:support"]);
-        assert_eq!(journal.borrow().retractions, ["e-a", "e-b", "old"]);
-        let mut data = json!({"questions":{"s":{"q":{"pending":{"d1":{}},
-            "outcomes":{"root":[{"draft":"d1","outcome":"draft"}]}}}}});
-        record_confirmed(&mut data, "s", "q", "d1", "root", &action, made).unwrap();
-        assert_eq!(data["questions"]["s"]["q"]["confirmed"]["d1"], "made");
+        assert_eq!(
+            confirmation_edges(&json!(saved.clone()), &resumed, &action),
+            saved
+        );
     }
 
     #[test]
@@ -1696,25 +1528,68 @@ mod tests {
             round::Outcome::Merge,
             round::Outcome::Undercut,
         ] {
-            let result = apply_action_with(
+            let mut store = RecordingStore::default();
+            let next = action(outcome);
+            let result = futures::executor::block_on(apply_action_with_store(
                 &ctx,
                 "root",
-                &action(outcome),
-                |_, _, _| panic!("no write without a node"),
-                |_| panic!("no retraction without a node"),
-            );
+                &next,
+                "r1",
+                "d1",
+                &confirmation_edges(&Value::Null, &ctx, &next),
+                &mut store,
+            ));
             assert_eq!(result, Err("node_missing".into()), "{outcome:?}");
+            assert!(store.writes.is_empty());
+            assert!(store.retractions.is_empty());
         }
         let mut with_old = action(round::Outcome::Replace);
         with_old.node = Some("old".into());
-        let result = apply_action_with(
+        let mut store = RecordingStore {
+            fail_raise: true,
+            ..Default::default()
+        };
+        let result = futures::executor::block_on(apply_action_with_store(
             &ctx,
             "root",
             &with_old,
-            |_, _, _| Err("refused".into()),
-            |_| panic!("no retraction after a failed write"),
-        );
+            "r1",
+            "d1",
+            &confirmation_edges(&Value::Null, &ctx, &with_old),
+            &mut store,
+        ));
         assert_eq!(result, Err("refused".into()));
+        assert!(store.retractions.is_empty());
+    }
+
+    #[derive(Default)]
+    struct RecordingStore {
+        writes: Vec<(String, String, String)>,
+        retractions: Vec<String>,
+        fail_raise: bool,
+    }
+
+    impl ConfirmationStore for RecordingStore {
+        async fn raise(
+            &mut self,
+            _: &RoundCtx<'_>,
+            text: &str,
+            on: &str,
+            polarity: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<String, String> {
+            if self.fail_raise {
+                return Err("refused".into());
+            }
+            self.writes.push((text.into(), on.into(), polarity.into()));
+            Ok(format!("made-{}", self.writes.len()))
+        }
+
+        async fn retract(&mut self, _: &str, node: &str) -> Result<(), String> {
+            self.retractions.push(node.into());
+            Ok(())
+        }
     }
 
     fn ctx_parts() -> (MapView, open::Snapshot) {

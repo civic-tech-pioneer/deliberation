@@ -193,43 +193,161 @@ pub(crate) async fn raise_confirmed_claim(
     result: &str,
 ) -> Result<String, String> {
     checked_question(space, question).await?;
+    prepare_claim_target(Some(target), Some(polarity), |_| Ok(()))?;
     checked_node(space, target).await?;
     let claim = open::claim(space, text).await?;
     let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
     // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
     // before appending an attitude, or a quit could allocate a second physical subject (#156).
     crate::commit::committed(|| Ok(()))?;
-    let receipt = format!("draft:{draft};result:{result}");
-    write_once(space, &claim, RAISE, "raise-claim", &receipt).await?;
-    write_once(space, &edge, RAISE, "raise-edge", &receipt).await?;
+    confirmed_raises_with(
+        &mut RealConfirmationC1,
+        space,
+        &open::physical(space, &claim)?,
+        &open::physical(space, &edge)?,
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        draft,
+        result,
+    )
+    .await?;
     Ok(claim)
 }
 
-async fn write_once(
+fn confirmation_source(operation: &str, caller: &str, draft: &str, result: &str) -> String {
+    provenance_source(
+        operation,
+        caller,
+        Some(&format!("draft:{draft};result:{result}")),
+    )
+}
+
+/// Only C1 primitives cross this seam. The decision to skip a repeated append stays here.
+trait ConfirmationC1 {
+    async fn history(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<(String, String)>, String>;
+    async fn state(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+        source: String,
+    ) -> Result<(), String>;
+    async fn current(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<String>, String>;
+    async fn retract(&mut self, space: &str, subject: &str, kind: &str) -> Result<(), String>;
+}
+
+struct RealConfirmationC1;
+
+impl ConfirmationC1 for RealConfirmationC1 {
+    async fn history(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<(String, String)>, String> {
+        Ok(
+            api::history(space.into(), vec![kind.into()], Some(vec![subject.into()]))
+                .await?
+                .into_iter()
+                .map(|entry| (entry.attitude.prov.source, entry.attitude.state))
+                .collect(),
+        )
+    }
+
+    async fn state(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+        source: String,
+    ) -> Result<(), String> {
+        api::state(
+            space.into(),
+            subject.into(),
+            kind.into(),
+            vec![],
+            "opinion".into(),
+            SourceProvenance { source },
+            voice(),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn current(
+        &mut self,
+        space: &str,
+        subject: &str,
+        kind: &str,
+    ) -> Result<Vec<String>, String> {
+        Ok(
+            api::current(space.into(), vec![kind.into()], Some(vec![subject.into()]))
+                .await?
+                .into_iter()
+                .map(|entry| entry.voice)
+                .collect(),
+        )
+    }
+
+    async fn retract(&mut self, space: &str, subject: &str, kind: &str) -> Result<(), String> {
+        api::retract(space.into(), subject.into(), kind.into(), voice()).await
+    }
+}
+
+async fn confirmed_raises_with(
+    c1: &mut impl ConfirmationC1,
     space: &str,
-    node: &str,
-    kind: &str,
-    operation: &str,
-    receipt: &str,
+    claim: &str,
+    edge: &str,
+    caller: &str,
+    draft: &str,
+    result: &str,
 ) -> Result<(), String> {
-    let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
-    let source = provenance_source(operation, &caller, Some(receipt));
-    let physical = open::physical(space, node)?;
-    let full_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    let history = api::history(space.to_owned(), vec![full_kind], Some(vec![physical])).await?;
+    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    write_once_with(
+        c1,
+        space,
+        claim,
+        &kind,
+        confirmation_source("raise-claim", caller, draft, result),
+    )
+    .await?;
+    write_once_with(
+        c1,
+        space,
+        edge,
+        &kind,
+        confirmation_source("raise-edge", caller, draft, result),
+    )
+    .await
+}
+
+async fn write_once_with(
+    c1: &mut impl ConfirmationC1,
+    space: &str,
+    subject: &str,
+    kind: &str,
+    source: String,
+) -> Result<(), String> {
+    let history = c1.history(space, subject, kind).await?;
     if has_receipt(
-        history.iter().map(|entry| {
-            (
-                entry.attitude.prov.source.as_str(),
-                entry.attitude.state.as_str(),
-            )
-        }),
+        history
+            .iter()
+            .map(|(recorded, state)| (recorded.as_str(), state.as_str())),
         &source,
     ) {
         return Ok(());
     }
-    store(space, node, kind, vec![], "opinion", WriteMode::Own, source).await?;
-    Ok(())
+    c1.state(space, subject, kind, source).await
 }
 
 fn has_receipt<'a>(history: impl IntoIterator<Item = (&'a str, &'a str)>, source: &str) -> bool {
@@ -242,15 +360,23 @@ fn has_receipt<'a>(history: impl IntoIterator<Item = (&'a str, &'a str)>, source
 pub(crate) async fn retract_confirmed(space: &str, node: &str) -> Result<(), String> {
     open::declare().await?;
     checked_node(space, node).await?;
-    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
-    let current = api::current(
-        space.to_owned(),
-        vec![kind],
-        Some(vec![open::physical(space, node)?]),
+    retract_confirmed_with(
+        &mut RealConfirmationC1,
+        space,
+        &open::physical(space, node)?,
     )
-    .await?;
-    if current.iter().any(|entry| entry.voice == voice()) {
-        retract(space, node, RAISE, WriteMode::Own).await?;
+    .await
+}
+
+async fn retract_confirmed_with(
+    c1: &mut impl ConfirmationC1,
+    space: &str,
+    subject: &str,
+) -> Result<(), String> {
+    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    let current = c1.current(space, subject, &kind).await?;
+    if current.iter().any(|entry| entry == &voice()) {
+        c1.retract(space, subject, &kind).await?;
     }
     Ok(())
 }
