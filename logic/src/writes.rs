@@ -193,7 +193,7 @@ pub(crate) async fn raise_confirmed_claim(
     result: &str,
 ) -> Result<String, String> {
     checked_question(space, question).await?;
-    prepare_claim_target(Some(target), Some(polarity), |_| Ok(()))?;
+    // The signature requires both target and polarity; only the real target check is needed.
     checked_node(space, target).await?;
     let claim = open::claim(space, text).await?;
     let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
@@ -761,6 +761,13 @@ mod tests {
             history.iter().map(|(s, state)| (*s, *state)),
             &other_draft
         ));
+    }
+
+    #[test]
+    fn s531_ac3_f_rol_3_receipt_counts_only_stated_history() {
+        let source = confirmation_source("raise-claim", "page", "d1", "r1");
+        assert!(!has_receipt([(source.as_str(), "retracted")], &source));
+        assert!(has_receipt([(source.as_str(), "stated")], &source));
     }
 
     #[derive(Clone)]
