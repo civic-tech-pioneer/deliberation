@@ -6,6 +6,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S527: deliberation upkeep: confirmation is idempotent across a quit; S343 leftovers (#156 #109, then #155)
+Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Paper, without its own spec-check (upkeep: it closes S463's accepted limit and older leftovers as their issues state them).
+1. A quit inside a draft's confirmation, then a retry, applies the draft's C1 changes once: no repeated replace or merge; a test kills the round between the changes and the marker (#156, core). TECHNICAL drops the limit line once it holds.
+2. Each item of #109 holds as its issue states it ("I disagree that X because Y" attacks X; a claim highlights its lines; ...), or the PR says which it leaves and why (`Refs`).
+3. #155: the live "no recorded root" step waits for its condition instead of a fixed 2 s.
+- Touches: `logic/src/` (runner, confirmation; the #109 parsers), the page for #109, `design/TECHNICAL.md`, `scripts/`. No interface change.
+- Protects: core (#156 #109), polish (#155).
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
