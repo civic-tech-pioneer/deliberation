@@ -146,6 +146,20 @@ fn prepare_claim_target(
     Ok(())
 }
 
+async fn checked_target_before_claim<T, C, CFut, A, AFut>(
+    check: C,
+    allocate: A,
+) -> Result<T, String>
+where
+    C: FnOnce() -> CFut,
+    CFut: Future<Output = Result<(), String>>,
+    A: FnOnce() -> AFut,
+    AFut: Future<Output = Result<T, String>>,
+{
+    check().await?;
+    allocate().await
+}
+
 type Details<'a> = (&'a str, Option<&'a str>);
 
 pub(crate) async fn raise_claim(
@@ -193,9 +207,10 @@ pub(crate) async fn raise_confirmed_claim(
     result: &str,
 ) -> Result<String, String> {
     checked_question(space, question).await?;
-    // The signature requires both target and polarity; only the real target check is needed.
-    checked_node(space, target).await?;
-    let claim = open::claim(space, text).await?;
+    // Validate the target before allocating a C1 claim subject; a missing target leaves no orphan.
+    let claim =
+        checked_target_before_claim(|| checked_node(space, target), || open::claim(space, text))
+            .await?;
     let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
     // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
     // before appending an attitude, or a quit could allocate a second physical subject (#156).
@@ -733,6 +748,39 @@ mod tests {
             }),
             Err("node_missing".into())
         );
+    }
+
+    #[test]
+    fn s548_2_ac1_ac2_f_map_2_f_rol_3_confirmed_target_precedes_claim_allocation() {
+        use std::cell::RefCell;
+
+        let calls = RefCell::new(Vec::<String>::new());
+        let missing = futures::executor::block_on(checked_target_before_claim(
+            || {
+                calls.borrow_mut().push("check:missing".into());
+                std::future::ready(Err("node_missing".into()))
+            },
+            || {
+                calls.borrow_mut().push("allocate".into());
+                std::future::ready(Ok("claim"))
+            },
+        ));
+        assert_eq!(missing, Err("node_missing".into()));
+        assert_eq!(*calls.borrow(), ["check:missing"]);
+
+        calls.borrow_mut().clear();
+        let present = futures::executor::block_on(checked_target_before_claim(
+            || {
+                calls.borrow_mut().push("check:present".into());
+                std::future::ready(Ok(()))
+            },
+            || {
+                calls.borrow_mut().push("allocate".into());
+                std::future::ready(Ok("claim"))
+            },
+        ));
+        assert_eq!(present, Ok("claim"));
+        assert_eq!(*calls.borrow(), ["check:present", "allocate"]);
     }
 
     #[test]
