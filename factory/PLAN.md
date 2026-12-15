@@ -4,14 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S548: deliberation upkeep (#109, #168, #169, #165)
-Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: #109 (S343 leftovers: "I disagree that X because Y" attacks X; a claim highlights its lines), then #168 (pin that raise_confirmed_claim refuses a missing target before open::claim) and #169 (name the S316 proposer-pickup risk "S316 AR1.1" in TECHNICAL).
-2. Then #165 (warm preview confirmation slows to ~900 ms after ~30 spaces) if a cheap cause shows; else say what was measured on the issue and leave it open.
-- Touches: deliberation `logic/`, `ui-src/`, its tests, `design/TECHNICAL.md`. Interfaces: none changed. A write that must survive an awaited call to another mod commits before the await (watane host 6.6, `state.commit`).
-- Protects: core (#109, #168), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
-
 ## Sketched
 
 ## Done

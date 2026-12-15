@@ -379,3 +379,12 @@ Upkeep lane (exempt from the size rule). Builder Codex, reviewer Claude. Sketche
 - Touches: deliberation `logic/`, its tests, `design/TECHNICAL.md`. No WIT or C4 change.
 - Protects: core (#109 P2.8), polish (rest). PR body: `Fixes` for each issue fully done.
 - Done 2026-12-14 (PR #167, rebase; builder Codex, reviewer Claude, 1 round: r1 0/5; adversary not run (no boundaries), user-sim ACCEPTED; about 1 h from dispatch to merge). Digest: confirming a round draft makes no no-op target check and routes an absent replacement plan directly; the stated-only receipt rule is pinned; the warm-confirm slowdown is reproduced by a probe and stays open as #165 (cause looks like per-call C1 store cost, not deliberation state).
+
+### S548: deliberation upkeep (#109, #168, #169, #165)
+Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #109 (S343 leftovers: "I disagree that X because Y" attacks X; a claim highlights its lines), then #168 (pin that raise_confirmed_claim refuses a missing target before open::claim) and #169 (name the S316 proposer-pickup risk "S316 AR1.1" in TECHNICAL).
+2. Then #165 (warm preview confirmation slows to ~900 ms after ~30 spaces) if a cheap cause shows; else say what was measured on the issue and leave it open.
+- Touches: deliberation `logic/`, `ui-src/`, its tests, `design/TECHNICAL.md`. Interfaces: none changed. A write that must survive an awaited call to another mod commits before the await (watane host 6.6, `state.commit`).
+- Protects: core (#109, #168), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+- Done 2026-12-15 (PR #173, rebase 21b6b06d; builder Codex, reviewer Claude, 2 rounds: r1 2/4, r2 0/0; adversary not run (no boundaries), user-sim ACCEPTED r1; about 2 h from dispatch to merge, CI gate 9 min). Digest: a person keeps imported transcript lines in view beside the map while opening their claims (collapsible import form, marked selected line, panel scrolls to the confirmation); confirming a draft refuses a missing target before allocating a claim, pinned through the real path; the S316 pickup limit is named in NOTES. #109 and #165 stay open; #174 filed (retracted target).
