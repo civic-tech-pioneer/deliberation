@@ -4,11 +4,12 @@ import { render } from 'solid-js/web';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const rootMap = { question: 'q', nodes: [{ id: 'r', text: 'Keep the library open', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] };
 
 it('F-PAG-7 F-EXP-8 AF3 recovered role draft stays private until its creator confirms', async () => {
   let pending = true;
   const call = vi.fn(async (name: string) => {
-    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.map') return { ok: rootMap };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
       steps: [{ name: 'proposer', state: 'failed', failure: 'unavailable:service' }],
       drafts: pending ? [{ id: 'd1', node: 'r', proposer: 'proposer-2', text: 'Keep the library open', polarity: 'support' }] : [] } };
@@ -30,7 +31,7 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
   const judged = ['judge not available [n]: over-budget', 'judge not available [n]: consent-refused',
     'judge not available [n]: judge-unavailable', 'judge not available [n]: no-account'];
   const call = vi.fn(async (name: string) => {
-    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.map') return { ok: rootMap };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'failed', outcome: null, drafts: [],
       steps: [...failures.map(failure => ({ name: 'proposer', state: 'failed', failure })),
         ...judged.map(failure => ({ name: 'judge', state: 'failed', failure }))] } };
@@ -55,7 +56,7 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
 it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirmable', async () => {
   let dismissed = false;
   const call = vi.fn(async (name: string, args?: { draft?: string }) => {
-    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.map') return { ok: rootMap };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
       steps: [], drafts: (dismissed ? ['d2'] : ['d1', 'd2']).map(id => ({ id, node: 'r', proposer: 'proposer', text: id, polarity: 'support' })) } };
     if (name === 'api.confirm-round-draft' && args?.draft === 'd1') return { err: 'node_missing' };
@@ -75,4 +76,36 @@ it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirm
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).not.toContain('d1'));
   (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.confirm-round-draft', { space: 's', question: 'q', draft: 'd2' }));
+});
+
+it('S557-2 ac3 F-PAG-7 other confirmation errors keep the draft confirmable', async () => {
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: rootMap };
+    if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
+      steps: [], drafts: [{ id: 'd1', node: 'r', proposer: 'proposer', text: 'Keep the library open', polarity: 'support' }] } };
+    if (name === 'api.confirm-round-draft') return { err: 'state_conflict' };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="s" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Confirm proposal'));
+  (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Confirm proposal'); // #183
+});
+
+it('S557-2 ac3 F-PAG-7 cut-off draft stays dismissible after a reload', async () => {
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
+      steps: [], drafts: [{ id: 'd1', node: 'gone', proposer: 'proposer', text: 'Keep the library open', polarity: 'support' }] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="s" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Dismiss proposal'));
+  expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('for a claim no longer in this map'); // #183
+  expect(call).not.toHaveBeenCalledWith('api.confirm-round-draft', expect.anything());
 });
