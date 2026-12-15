@@ -388,3 +388,12 @@ Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: 
 - Protects: core (#109, #168), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
 - Done 2026-12-15 (PR #173, rebase 21b6b06d; builder Codex, reviewer Claude, 2 rounds: r1 2/4, r2 0/0; adversary not run (no boundaries), user-sim ACCEPTED r1; about 2 h from dispatch to merge, CI gate 9 min). Digest: a person keeps imported transcript lines in view beside the map while opening their claims (collapsible import form, marked selected line, panel scrolls to the confirmation); confirming a draft refuses a missing target before allocating a claim, pinned through the real path; the S316 pickup limit is named in NOTES. #109 and #165 stay open; #174 filed (retracted target).
+
+### S553: deliberation upkeep (#174, #109, #165)
+Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #174. Confirming a draft whose target was retracted must be refused like one whose target was deleted (#168 names both: "retracted or deleted"); `checked_node` in `logic/src/writes.rs`. A failing test first.
+2. Then #109 where cheap ("I disagree that X because Y" attacks X; a claim highlights its lines; the rough panel). #165 is a watch: measure a warm preview's confirmation after about 30 spaces; fix only if the cause is deliberation's own, else write what you measured on the issue.
+- Touches: deliberation `logic/`, `ui-src/`, its tests. Interfaces: none changed.
+- Protects: core (#174), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+- Done 2026-12-15 (PR #176, rebase d7900dcf; builder Codex, reviewer Claude, 1 round: r1 0/5; adversary not run (no boundaries), user-sim ACCEPTED). Fixes #174; Refs #109, #165 (measured 32 ms to 821 ms after 30 spaces, cause not attributed). Accepted AR1.1 (design/map/TECHNICAL.md, Not protected: a retried confirm after a quit with the target retracted between returns node_missing). Leftovers #177 (test strength), #178 (target no longer reaching a root), #179 (refused draft stays pending), #180 (flaky c4_contracts.py:550).
