@@ -4,6 +4,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S555: deliberation upkeep (#178, #179, #177, #180)
+Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #178. Confirming a draft whose target is still raised but no longer reaches a root is refused like a retracted target (F-MAP-3: such a node is out of the map), and the map is unchanged. A failing live test first (the S553 review's user-sim holds one).
+2. Then #179 (a draft whose confirm was refused can be dropped, or is marked, so Confirm is not offered again and again), #177 (tests that pin the real decision: pure `is_question_root` and `live_raise`, plus a live case in `scripts/c4_contracts.py`), #180 (read `raised` and `before` through the opinion lens).
+- Touches: deliberation `logic/`, `ui-src/`, `scripts/c4_contracts.py`, its tests. Interfaces: an additive C4 call only if #179 needs one.
+- Protects: core (#178), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+
 ## Sketched
 
 ## Done
