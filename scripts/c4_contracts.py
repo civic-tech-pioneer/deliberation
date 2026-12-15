@@ -530,7 +530,9 @@ def main():
             assert not any(entry['kind'].endswith('deliberation.stance')
                            for entry in node_detail['entries']), node_detail
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
-        raised = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'})
+        raised = page(port, 'deliberation', 'api.answer', {
+            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': 'dfquad-1',
+        })
         # F-STN-2: the raised source and edge have no stances; their base stays 0.5.
         assert {x['root']: x['per-mille'] for x in raised} == {
             roots[0]: 625, roots[1]: 500,
@@ -545,7 +547,9 @@ def main():
         draft = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': roots[0], 'per-mille': 800, 'basis': 'opinion', 'mode': 'draft',
         })
-        before = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
+        before = page(port, 'deliberation', 'api.answer', {
+            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': None,
+        })
         # F-USE-2: a caller draft has no effect until the participant confirms it.
         assert before == raised, (before, raised)
         page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
@@ -830,6 +834,32 @@ def main():
         page(port, 'deliberation', 'api.govern', {**role_node, 'budget': {'claims': 60, 'rounds': 2},
                                                  'roles': None, 'judges': None, 'muted': None})
         page(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'expand'})
+        # S555-1 F-MAP-3 F-ROL-3: keep the target's raise but cut its only path to a root.
+        # Confirmation must refuse before publishing an invisible new claim or edge.
+        for _ in range(80):
+            waiting = page(port, 'deliberation', 'api.round-progress', role_node)
+            if waiting and waiting['drafts']:
+                break
+            time.sleep(.25)
+        assert waiting and waiting['drafts'], waiting
+        first_edge = require_one(role_map['nodes'], lambda node: node['kind'] == 'edge', 'first round edge')
+        page(port, 'deliberation', 'api.retract', {
+            'space': role_space, 'node': first_edge['id'], 'kind': 'deliberation.raise', 'mode': 'own',
+        })
+        cut_map = page(port, 'deliberation', 'api.map', role_shared)
+        assert proposed['id'] not in {node['id'] for node in cut_map['nodes']}, cut_map
+        refused = page_error(port, 'deliberation', 'api.confirm-round-draft', {
+            **role_node, 'draft': waiting['drafts'][0]['id'],
+        })
+        assert refused == 'node_missing', refused
+        assert {node['id'] for node in page(port, 'deliberation', 'api.map', role_shared)['nodes']} == {
+            node['id'] for node in cut_map['nodes']
+        }
+        # Restore the same edge and let the existing round assertions continue.
+        page(port, 'deliberation', 'api.raise-claim', {
+            'space': role_space, 'question': role_question, 'text': proposed['text'],
+            'target': role_record['roots'][0], 'polarity': 'support', 'mode': 'own',
+        })
         confirm_drafts(port, role_node)
         second_map = page(port, 'deliberation', 'api.map', role_shared)
         assert any(x['kind'] == 'edge' and x['target'] == proposed['id'] for x in second_map['nodes']), second_map
