@@ -111,6 +111,34 @@ async fn checked_node(space: &str, node: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn confirmed_target_status(is_root: bool, has_raise: bool) -> Result<(), String> {
+    if is_root || has_raise {
+        Ok(())
+    } else {
+        Err("node_missing".into())
+    }
+}
+
+async fn checked_confirmed_target(space: &str, question: &str, target: &str) -> Result<(), String> {
+    checked_node(space, target).await?;
+    let roots = open::snapshot(space)?
+        .questions
+        .into_iter()
+        .find(|entry| entry.question_id == question)
+        .ok_or("question_missing")?
+        .root_ids;
+    if roots.iter().any(|root| root == target) {
+        return confirmed_target_status(true, false);
+    }
+    let current = api::current(
+        space.to_owned(),
+        vec![format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY)],
+        Some(vec![open::physical(space, target)?]),
+    )
+    .await?;
+    confirmed_target_status(false, !current.is_empty())
+}
+
 async fn checked_question(space: &str, question: &str) -> Result<(), String> {
     open::declare().await?;
     let record = api::get(open::physical(space, question)?.to_owned())
@@ -220,7 +248,12 @@ struct ConfirmedClaimInput<'a> {
 /// The confirmed path owns validation, allocation and publication in that order.
 trait ConfirmedClaimPath {
     async fn check_question(&mut self, space: &str, question: &str) -> Result<(), String>;
-    async fn check_target(&mut self, space: &str, target: &str) -> Result<(), String>;
+    async fn check_target(
+        &mut self,
+        space: &str,
+        question: &str,
+        target: &str,
+    ) -> Result<(), String>;
     async fn claim(&mut self, space: &str, text: &str) -> Result<String, String>;
     async fn finish(&mut self, input: &ConfirmedClaimInput<'_>, claim: &str) -> Result<(), String>;
 }
@@ -231,7 +264,8 @@ async fn raise_confirmed_claim_with(
 ) -> Result<String, String> {
     path.check_question(input.space, input.question).await?;
     // Validate the target before allocating a C1 claim subject; a missing target leaves no orphan.
-    path.check_target(input.space, input.target).await?;
+    path.check_target(input.space, input.question, input.target)
+        .await?;
     let claim = path.claim(input.space, input.text).await?;
     path.finish(input, &claim).await?;
     Ok(claim)
@@ -244,8 +278,14 @@ impl ConfirmedClaimPath for RealConfirmedClaimPath {
         checked_question(space, question).await
     }
 
-    async fn check_target(&mut self, space: &str, target: &str) -> Result<(), String> {
-        checked_node(space, target).await
+    async fn check_target(
+        &mut self,
+        space: &str,
+        question: &str,
+        target: &str,
+    ) -> Result<(), String> {
+        // A C1 subject survives retraction; a non-root target needs a live raise.
+        checked_confirmed_target(space, question, target).await
     }
 
     async fn claim(&mut self, space: &str, text: &str) -> Result<String, String> {
@@ -802,6 +842,7 @@ mod tests {
     struct RecordingConfirmedClaim {
         calls: Vec<&'static str>,
         target_missing: bool,
+        target_retracted: bool,
     }
 
     impl ConfirmedClaimPath for RecordingConfirmedClaim {
@@ -809,10 +850,12 @@ mod tests {
             Ok(())
         }
 
-        async fn check_target(&mut self, _: &str, _: &str) -> Result<(), String> {
+        async fn check_target(&mut self, _: &str, _: &str, _: &str) -> Result<(), String> {
             self.calls.push("check");
             if self.target_missing {
                 Err("node_missing".into())
+            } else if self.target_retracted {
+                confirmed_target_status(false, false)
             } else {
                 Ok(())
             }
@@ -852,6 +895,25 @@ mod tests {
         let raised = futures::executor::block_on(raise_confirmed_claim_with(&mut present, &input));
         assert_eq!(raised, Ok("claim".into()));
         assert_eq!(present.calls, ["check", "claim", "finish"]);
+
+        let mut retracted = RecordingConfirmedClaim {
+            target_retracted: true,
+            ..Default::default()
+        };
+        let refused =
+            futures::executor::block_on(raise_confirmed_claim_with(&mut retracted, &input));
+        assert_eq!(refused, Err("node_missing".into())); // F-MAP-3, F-ROL-3
+        assert_eq!(retracted.calls, ["check"]); // F-ROL-3: no C1 allocation
+    }
+
+    #[test]
+    fn s553_1_ac1_ac2_f_map_3_f_rol_3_retracted_target_is_not_confirmable() {
+        assert_eq!(
+            confirmed_target_status(false, false),
+            Err("node_missing".into())
+        ); // F-MAP-3, F-ROL-3
+        assert_eq!(confirmed_target_status(false, true), Ok(())); // F-MAP-2
+        assert_eq!(confirmed_target_status(true, false), Ok(())); // F-MAP-2: a root needs no raise
     }
 
     #[test]
