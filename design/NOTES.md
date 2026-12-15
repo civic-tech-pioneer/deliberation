@@ -34,7 +34,7 @@ old id find the rule here.
 | S343 AR1.2 (one transcripts blob) | TECHNICAL 5, transcripts |
 | S463.1 (resume while a run ends) | TECHNICAL 4, async round |
 | A1.1 (subject ID disclosure) | TECHNICAL 6, map |
-| AR1.1 (role pickup up to 60 s) | TECHNICAL Decisions |
+| S316 AR1.1 (role pickup up to 40 s) | TECHNICAL 8, Known limits |
 | S527 AR1.1 (confirmation subject allocated before its mapping) | TECHNICAL Decisions |
 | AR2.1 (S365 r2, transcript box at 1280 px) | TECHNICAL Decisions |
 | AR3.1 (`not_creator` on a preview retry) | TECHNICAL Decisions |

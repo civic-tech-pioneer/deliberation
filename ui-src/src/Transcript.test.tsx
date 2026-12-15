@@ -1,7 +1,8 @@
 /** Transcript page behavior (design/TECHNICAL.md section 6). @vitest-environment jsdom */
+import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
-import Transcript from './Transcript';
+import Transcript, { type TranscriptRecord } from './Transcript';
 let dispose = () => {};
 afterEach(() => { dispose(); document.body.innerHTML = ''; });
 test('ac1_f_trn_1_maps_speakers_and_submits_with_quote_consent', async () => {
@@ -46,6 +47,37 @@ test('s548_1_ac1_ac2_f_shw_d7_source_lines_stay_visible_after_import', () => {
   expect(source.textContent).toContain('Eve, turn 12');
   (source.querySelector('button') as HTMLButtonElement).click();
   expect(opened).toHaveBeenCalledWith('n1');
+});
+
+test('s548_r1_p1_1_f_shw_d7_import_form_opens_without_records', () => {
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[]} onImport={async () => {}} onOpen={() => {}} />, host);
+  expect((host.querySelector('details.map-transcript-import') as HTMLDetailsElement).open).toBe(true);
+});
+
+test('s548_r1_p1_2_f_shw_d7_selected_line_marks_only_its_turn', () => {
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [
+    { turn: 12, speaker: 'Eve', text: 'Costs rise', claims: ['Costs rise'], nodes: ['n1'] },
+    { turn: 13, speaker: 'Eve', text: 'Costs rise again', claims: ['Costs rise'], nodes: ['n1'] },
+  ], rejected: [] }]} selected="n1" selectedLine={{ transcript: 'abc123', turn: 13 }} onImport={async () => {}} onOpen={() => {}} />, host);
+  expect(host.querySelector('#transcript-line-abc123-12')?.getAttribute('aria-current')).toBeNull();
+  expect(host.querySelector('#transcript-line-abc123-13')?.getAttribute('aria-current')).toBe('location');
+});
+
+test('s548_r1_p1_3_f_shw_d7_import_confirmation_returns_to_panel_top', async () => {
+  const host = document.createElement('div'); document.body.append(host);
+  const [records, setRecords] = createSignal<TranscriptRecord[]>([]);
+  dispose = render(() => <Transcript records={records()} onImport={async () => { setRecords([{ id: 'abc123', lines: [], rejected: [] }]); }} onOpen={() => {}} />, host);
+  const panel = host.querySelector('.map-transcript') as HTMLElement;
+  panel.scrollTop = 234;
+  const textarea = host.querySelector('textarea')!;
+  textarea.value = 'Eve: Bus fares rise.';
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  (host.querySelector('button[type=submit]') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toBe('Transcript imported.'));
+  expect((host.querySelector('details.map-transcript-import') as HTMLDetailsElement).open).toBe(false);
+  expect(panel.scrollTop).toBe(0);
 });
 
 test('ac2_f_trn_5_quote_and_agent_consent_reach_import', async () => {
