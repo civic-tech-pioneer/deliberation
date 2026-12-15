@@ -13,8 +13,11 @@ Part of the collective-capabilities stack in the watane-mods collection:
 | You need | Read |
 |---|---|
 | Why, what comes first, non-goals | `design/VISION.md` |
-| What it does, journeys | `design/FUNCTIONAL.md` |
-| How: kinds, aggregates, interface, open questions | `design/TECHNICAL.md` |
+| What it does, journeys; which capability owns what | `design/FUNCTIONAL.md` (an index) |
+| How, by section number: where each section lives | `design/TECHNICAL.md` (an index) |
+| The map: questions, stances, judges, rounds, transcripts, worklist, interface, page | `design/map/` (VISION, FUNCTIONAL, TECHNICAL sections 1, 4 to 8) |
+| Credence, the answer, the semantics catalog, value of information, cruxes | `design/credence/` (VISION, FUNCTIONAL, TECHNICAL sections 2, 3) |
+| Why each rule is the way it is | `design/LOG.md`, `design/NOTES.md` (records) |
 | The foundation's terms and contract | `../attitudes/design/` |
 | What the pages look like | the canvas [Collective capabilities: showcase pages](https://claude.ai/artifact/C4BjPjTToba2GCiY6XLvBm) |
 | What is built, what is next | `factory/PLAN.md`; one task's brief: `factory/tasks/<id>.md` |
@@ -28,10 +31,10 @@ Part of the collective-capabilities stack in the watane-mods collection:
   at once, and each file that cites it. A sibling's chain wins over this one
   where it owns the fact (`attitudes` owns the terms and the aggregate
   contract).
-- **Open questions** are the `Q<n>` items in `design/TECHNICAL.md`. Those
+- **Open questions** are the `Q<n>` items in `design/map/TECHNICAL.md` (section 7). Those
   that go against a vision or weaken a security check are the human's; a
   slice that depends on one waits for the answer.
-- **Contracts:** the three `design/` files and this one. There are no records yet.
+- **Contracts:** the three `design/` files, those of each capability folder, and this one. Records: `design/LOG.md`, `design/NOTES.md`, `factory/`.
 
 ## Architecture
 
@@ -71,8 +74,8 @@ Start the logic, the WIT world and the page when the first story needs them, not
 - **Rust style:** Google Rust style (the `google-rust-style` skill); no `unwrap` outside tests; errors
   are values, and a call that fails returns them in its WIT `result`.
 - **Every source file starts with a `//!` line** (`.rs`) or a `/** ... */` line (`.ts`, `.tsx`): what it
-  is for, and the `design/TECHNICAL.md` section that owns it.
+  is for, and the TECHNICAL section that owns it (numbers are unique across `design/`).
 - **Tests:** unit tests in a `#[cfg(test)] mod tests` beside the code (`logic/` holds no other test
   folder); contract tests in `tests/*.json`; page tests beside their component in `ui-src/`.
 - **The page** reaches its logic only through `watane.call` and `watane.on` (`/watane.js`), and is built
-  from the shared UI kit of `../attitudes` once it exists (`../attitudes/design/TECHNICAL.md` section 6).
+  from the shared UI kit of `../attitudes` once it exists (`../attitudes/design/store/TECHNICAL.md` section 6).

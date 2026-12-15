@@ -1,8 +1,17 @@
-# Deliberation: functional
+# Deliberation: functional specification
 
-What the deliberation capability does, without technology. `VISION.md` says
-why, `TECHNICAL.md` how. The foundation's terms
-(`../attitudes/design/FUNCTIONAL.md` section 1) hold here.
+What deliberation does as a whole, without technology. `VISION.md` says why. Deliberation is split
+into two capabilities, each with its own FUNCTIONAL and TECHNICAL in its folder; this index holds the
+map, the terms both use, and the journeys. Requirement ids keep their `F-<AREA>-<n>` form in every
+capability. The foundation's terms (the Terms of `../attitudes/design/FUNCTIONAL.md`) hold here, and its
+requirements are cited as attitudes `F-AGT-2`.
+
+## Capabilities
+
+| Capability | Responsibility | Offers to the others | Code | Sections |
+|---|---|---|---|---|
+| [map](map/FUNCTIONAL.md) | runs a deliberation: its questions and roots, the map of claims and edges, stances and judges, exploration by roles, transcripts, the worklist, and the interface and page that offer it all | the map under a lens (nodes, edges, stances and impressions) for credence to read | `logic/src/` except the credence files; `ui-src/`, `wit/`, `tests/`, `scripts/` | 1, 4, 5, 6, 7, 8 |
+| [credence](credence/FUNCTIONAL.md) | computes, under a lens, each node's credence, the answer, the semantics catalog, value of information, cruxes and sway | credence, answer, catalog layers, value of information, cruxes and sways of a map, read by map's interface, exploration and worklist | `logic/src/credence.rs`, `catalog.rs`, `answer.rs`, `crux.rs` (to move to `logic/src/credence/`) | 2, 3 |
 
 ## 1. Terms
 
@@ -11,11 +20,9 @@ why, `TECHNICAL.md` how. The foundation's terms
 | deliberation | A map of claims and edges about one question subject, in a space. |
 | question subject | What is asked about: a typed question, or any subject from any capability. |
 | root | A claim the deliberation answers: the question as a proposition, or one of its positions or readings. |
-| reading | One interpretation of the question, stated as a claim (F-DEL-6). Not a semantics' value on a node, which TECHNICAL 5 calls a semantics reading. |
 | claim | A subject: one proposition, such as "Fare revenue covers a third of costs". |
 | edge | A subject: one node supports or attacks another node. |
 | node | A claim or an edge. |
-| raise | An author puts a node into the map. A node can have several raisers. Raising gives no stance. |
 | stance | An attitude: an author's belief in a node, from 0 to 1. A person's stance is an opinion unless they mark it an assessment. |
 | judge | An agent voice in the judge role: a judge profile, or an outside agent the participant let judge. Jev is the default profile. |
 | impression | A judge's stance on a node before any argument, in its own agent voice. Always an assessment. |
@@ -24,105 +31,10 @@ why, `TECHNICAL.md` how. The foundation's terms
 | value of information | How far, in expectation, resolving a node would move the answer. |
 | crux | One of the three nodes with the highest value of information. |
 | sway | How far a root moves between a node false and the node true, signed. |
-| transcript | An ordered list of utterances (speaker label, turn, text) from a conversation. |
 
 ## 2. Requirements
 
-### 2.1 Deliberations
-
-- **F-DEL-1** A participant, a calling mod or an agent opens a deliberation on a typed question or a subject, with up to five positions. Opening the same subject again in a space finds the same deliberation.
-- **F-DEL-2** Without positions or readings, the question is the one root. With positions, each is a root claim belonging to that question. The same position text under another question makes a different node.
-- **F-DEL-3** A deliberation has a budget: claims and rounds. A default fills it in.
-- **F-DEL-4** The participant can pause, resume and stop exploration. Stop cancels queued rounds; rounds in flight finish.
-- **F-DEL-5** The deliberation's creator chooses which roles and which judges run on it, and which voices are muted (F-APP-3).
-- **F-DEL-6** A participant, a calling mod or an agent can open a deliberation with up to three readings instead of positions: each reading is one interpretation of the question. Each reading is a root claim belonging to that question, as a position is (F-DEL-2): the same reading text under another question makes a different node. A deliberation has positions or readings, not both.
-- **F-DEL-7** A question round continues after the page closes and watane quits. On reopen it resumes from its last finished step, without running a finished step again, and shows whether the round finished or failed.
-
-### 2.2 The map
-
-- **F-MAP-1** An author raises a claim with its text. Two authors who raise the same text raise the same claim, except a position or a reading belongs to its question (F-DEL-2, F-DEL-6). Case, spacing and a final full stop do not count; a question mark does.
-- **F-MAP-2** An author raises an edge: a polarity, a source node and a target node, which may be an edge. The same three make the same edge.
-- **F-MAP-3** A node stays in the map while one raiser has not retracted it and it reaches a root through edges.
-- **F-MAP-4** Nobody edits another author's node. Other words are a new claim.
-- **F-MAP-5** An ordinary claim or edge may sit in several deliberations of a space; it is one subject with one set of stances. A position or a reading is scoped to its question (F-DEL-2, F-DEL-6).
-
-### 2.3 Stances and judges
-
-- **F-STN-1** An author gives a stance on any node. A newer one replaces their older one; retracting removes their voice.
-- **F-STN-2** Raising a node gives no stance. The participant is asked for one and may skip. Proposers only raise.
-- **F-STN-3** A person's stance is an opinion; they may mark one an assessment (F-ATT-5).
-- **F-JDG-1** Judge is a role any agent can fill: a judge profile the participant enables, or an outside agent using the interface with the participant's consent (F-AGT-5).
-- **F-JDG-2** Each running judge gives an impression on each new node: a claim's plausibility alone with the question, an edge's strength as if its source were true. An impression is an assessment.
-- **F-JDG-3** An impression is labelled with the judge and the participant, such as "judge (Jev) for Alice". "Outside my knowledge" counts as one half.
-- **F-JDG-4** Jev (TypeSafe System One) is the default judge profile. Several judges may run on one deliberation, each in its own voice.
-- **F-JDG-5** A judge answer is awaited once per request key. A restart retains that key, so retrying the same judgment neither polls for an answer nor spends the judge budget again.
-
-### 2.4 Credence and the answer
-
-- **F-CRD-1** Every node has a credence from 0 to 1 under the reader's lens: people only, agents only, or both; opinions, assessments, or both; minus the authors and judges the reader dropped.
-- **F-CRD-2** Supports raise a node from its base, attacks lower it; each argument weighs by its edge's credence times its source's.
-- **F-CRD-3** A node without counted stances or impressions starts at one half.
-- **F-CRD-4** Cycles are allowed. A node that did not settle is marked so.
-- **F-CRD-5** A node opens to show its base, every stance and impression with its author, voice and basis, every argument with its weight, the semantics and the lens.
-- **F-CRD-6** The root shows, per judge, when that judge's impression and the credence from arguments fall on opposite sides.
-- **F-CRD-7** From step 4 the view shows a consensus over several semantics and their spread.
-- **F-CRD-8** The answer, the cruxes and every node's credence are read through deliberation's interface, under a named lens.
-
-### 2.5 Exploration
-
-- **F-EXP-1** A round asks each proposer in turn for arguments for and against one node; the second sees the first's.
-- **F-EXP-2** Each argument is in canonical form: one checkable proposition, a reason not a conclusion, explicit subject and scope, no hedges, dated only when time matters, at most 25 words.
-- **F-EXP-3** The sorter sorts each proposal: add, duplicate, replace, merge, refine, other side, undercut, or drop.
-- **F-EXP-4** Replace and merge touch only nodes that only agents raised.
-- **F-EXP-5** A link is explored like a claim: why it holds and why it fails, never whether its source is true.
-- **F-EXP-6** The next round goes to the node with the highest value of information, halved for each round it already had.
-- **F-EXP-7** Exploration stops when every node is below a threshold or the budget is spent, and says which.
-- **F-EXP-8** A failed proposer, sorter, judge or extraction step is skipped and shown; it never stops the deliberation.
-- **F-EXP-10** A failed role step distinguishes not allowed, refused, unavailable, failed and unreadable in the page's explanation. A failed judge step names its typed cause.
-- **F-EXP-9** A rejected proposal is not proposed again for that node.
-
-### 2.6 Transcripts
-
-- **F-TRN-1** The participant pastes or opens a transcript and maps each speaker label to themself, to a member (step 5), or to nobody.
-- **F-TRN-2** The extractor finds claims, "X because Y" relations and stances, by rules and, with consent, by an agent. Bad items are rejected with their reason.
-- **F-TRN-3** What a mapped speaker said becomes drafts in that speaker's name; only they confirm them.
-- **F-TRN-4** What a speaker mapped to nobody said is raised in the extractor's voice, never with a stance, marked "said by Eve, turn 12".
-- **F-TRN-5** Every node from a transcript shows its utterances: transcript, turn, speaker; a quote only if the participant allows it.
-- **F-TRN-6** Importing the same transcript again gives the same result without asking the agent again.
-
-### 2.7 Worklist and roles
-
-- **F-WLS-1** The worklist holds: cruxes without the reader's stance, unexplored nodes with high value of information, claims without stances, nodes without a running judge's impression, unconfirmed drafts.
-- **F-WLS-2** From step 5 it holds "ask P about C" for the people whose stance would move the answer most.
-- **F-ROL-1** Roles: proposer, sorter, judge, extractor, facilitator. Each takes only its items.
-- **F-ROL-2** No role states in a person's name; it drafts, and the person confirms (F-AGT-2).
-- **F-ROL-3** A role turn is one awaited call. A draft recovered after a quit remains pending until the person confirms it; replay alone never confirms or publishes that draft.
-
-### 2.8 Interface
-
-- **F-USE-1** The interface does everything the page does (F-APP-5): list, open, govern, pause and stop deliberations; read the map, answer, cruxes, worklist and every attitude behind a node; raise, give stances and impressions, retract, import a transcript. The page, granted mods and agents (as a toolset, F-AGT-5) use the same interface.
-- **F-USE-2** A caller raises claims and edges and gives stances or impressions in its own agent voice, or drafts them in the participant's name. Nothing becomes a person's stance without their confirmation.
-- **F-USE-3** Every write names its caller in its provenance.
-- **F-USE-4** A value from another capability enters a deliberation only as an attitude that an app states, with its source named in provenance (F-AGG-4).
-
-### 2.9 Page
-
-The page meets the shared rules F-APP-1 to F-APP-5 and F-SHW-1 to F-SHW-8 (`../attitudes/design/FUNCTIONAL.md` 2.7). It calls only deliberation's interface.
-
-- **F-PAG-1** The page lists the participant's deliberations per space, each with its question, its answer under the reader's lens and its state: exploring, paused, stopped or done.
-- **F-PAG-2** The page opens a deliberation on a typed question, or on any subject in the space, with positions and a budget.
-- **F-PAG-3** The creator sets the budget, pauses, resumes and stops exploration, and chooses roles, judges (Jev by default) and muted voices.
-- **F-PAG-4** Every node opens to its stances and impressions: author, voice, basis, state, provenance and history (F-APP-2, F-CRD-5).
-- **F-PAG-5** A person raises claims and edges, gives stances, retracts their own, confirms drafts and imports a transcript from the page.
-- **F-PAG-6** The demo: a question typed by the viewer, explored live by the proposers and the default judge.
-- **F-PAG-7** Reopening a question reads the round's saved progress, result, failures and pending drafts; it does not depend on the page having stayed open during exploration.
-- **F-SHW-D1** The map grows live: claims as cards, pros and cons apart, edges as visible things that can themselves be attacked; a new argument arrives with a short motion where it lands.
-- **F-SHW-D2** Each node shows its credence as a bar that moves as arguments arrive; the question's answer is the largest number on the page.
-- **F-SHW-D3** The cruxes are marked on the map and listed beside it: "what would change the answer".
-- **F-SHW-D4** Hovering a node shows its sway: how far the answer moves if it is true or false.
-- **F-SHW-D5** The exploration queue is visible: what the proposers look at next and why (value of information), with expand and stop on each claim.
-- **F-SHW-D6** A research view shows the semantics' spread behind the consensus.
-- **F-SHW-D7** With a transcript, it sits beside the map; a claim highlights the lines it came from, and a line highlights its claims.
+None span the two capabilities: each requirement sits in the capability that owns its object.
 
 ## 3. Journeys
 
@@ -152,3 +64,18 @@ and drafts a stance of 0.3 in her name. The draft waits in her worklist;
 the claim is on the map at once, in the agent's voice. She also lets a second
 judge run; the root now shows that this judge leans no while the
 arguments lean yes.
+
+## Scenarios
+
+The journeys above cross both capabilities.
+
+| Scenario | Requirements |
+|---|---|
+| Alice asks a question | F-DEL-1, F-DEL-5, F-JDG-4, F-EXP-1, F-CRD-1, F-CRD-3, F-CRD-8 |
+| Alice reads the cruxes | F-STN-1, F-CRD-2, F-CRD-5, F-CRD-8, F-PAG-4 |
+| An attack on the link | F-MAP-2, F-STN-1, F-CRD-2 |
+| Her coding agent joins | F-USE-1, F-USE-2, F-JDG-1, F-JDG-4, F-CRD-6 |
+
+## 4. Later
+
+None at this level; each capability lists its own.

@@ -1,5 +1,60 @@
 # Design change log
 
+## 2026-12-14: fresh template review, round 1 fixed
+
+- VISION: goals V2, V3, V4, V5, V7, V9 reworded to name a kind of person (proposed); Why loses the sentences that said how the page works and "proved in ComputeNet's demos"; Later names needs, not foundation parts. No Trade-offs: the human stated none. No Priorities: every outcome of the old order of work is built; what waits is under Later.
+- charters: map's statement shortened to one claim; VB9, VB10 and VB12 name their owner (the project, map).
+- index FUNCTIONAL gains Scenarios (the journeys mapped to requirements of both capabilities, inferred); index TECHNICAL gains 11 Shared, 12 Security and 13 Test plan (from AGENTS.md and TECHNICAL 4 and 5; inferred); credence FUNCTIONAL defines semantics, consensus and spread (inferred from TECHNICAL 2).
+
+## 2026-12-14: VISION and capability charters follow the template (proposal)
+
+Proposed for Merlijn's approval; nothing here is decided until they answer.
+
+- VISION rewritten from the project template: a statement paragraph (new, proposed); Why keeps its words without paths, layer names or ComputeNet file names; Goals V1 to V9 keep their words, except V6 without its requirement id and V9 reworded (proposed); Non-goals get ids VB1 to VB7, words kept (VB3 without "as in ComputeNet"); Success (new, proposed, from the journeys); Later holds order-of-work steps 5 and 6 (words kept, "foundation stage" dropped).
+- moved out of VISION: the intro paragraph (paths and status) dropped; "Judges" (already F-JDG-2 to F-JDG-4); "Sources" to NOTES.md; "Order of work" steps 1 to 4 to NOTES.md (built).
+- proposed charters: map (VB8 to VB10) and credence (VB11, VB12).
+
+## 2026-12-14: split into capabilities (map, credence)
+
+Form only: every requirement, scenario and section moved whole, with its id and its number.
+
+- split: deliberation into credence (FUNCTIONAL 2.4; TECHNICAL 2, 3) and map (FUNCTIONAL 2.1 to 2.3, 2.5 to 2.9 and Later; TECHNICAL 1, 4 to 8, Decisions, Not designed yet). The index keeps the terms both use and the journeys, and adds TECHNICAL 9 (constraints) and 10 (the map of capabilities).
+- split check, credence: cohesion, one line covers it ("computes, under a lens, each node's credence, the answer, the catalog, value of information, cruxes and sway"); coupling, the rest reaches it only through those results of a map under a lens, and it reads only the map it is given; code, `credence.rs`, `catalog.rs`, `answer.rs` and `crux.rs`, which can move to `logic/src/credence/` without splitting another module; complexity, a new semantics or a change to value of information is built and validated from its two documents and the index.
+- split check, the rest: one line covers it ("runs a deliberation: questions, the map, stances and judges, exploration, transcripts, the worklist, and the interface and page that offer it"), and it is the remaining code whole (`runner.rs` and `read.rs` stay in it), so it is one sibling capability, map. Inside it, no further split: transcripts, rounds and the interface share `runner.rs`, `read.rs` and `writes.rs` (code test fails).
+- each capability's FUNCTIONAL gains an Offer and a Scenarios table drawn from the index's journeys (inferred: review them).
+
+## 2026-12-14: goal ids D1 to D9 renamed V1 to V9
+
+Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number, so spec-lint can check that every goal is served. No other repository cites them.
+
+- V1 was D1
+- V2 was D2
+- V3 was D3
+- V4 was D4
+- V5 was D5
+- V6 was D6
+- V7 was D7
+- V8 was D8
+- V9 was D9
+
+## 2026-12-14: history out of the contracts
+
+Form only: each rule stays, said as what holds today; its story moved to `NOTES.md`.
+- TECHNICAL: slice ids, ruling ids and dates removed from the rules; each known limit is stated as a rule of today, and its old id is listed in `NOTES.md` with where it now sits. The accepted risks became rows of a new `## Decisions` table. "S331 adds, compatibly" and the like became plain headings of the interface. "Readings as roots" got the next free section number, 8.
+- TECHNICAL 4: the sorter runs on its own profile; saturation per side and the 0.8 re-ask moved to `## Not designed yet`, as they were not built.
+- FUNCTIONAL: F-CRD-7 lost "From step 4" (built); F-WLS-2 ("From step 5") moved to `## 4. Later`; F-TRN-1's "(step 5)" became "(Later)".
+- records moved to NOTES.md: the old known-limit and accepted-risk ids, where each interface call came from, the order of work as built.
+
+## 2026-12-14: adopted by spec-adopt
+
+The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."
+
+Form only, no meaning changed:
+- `[spec] levels` and `records` in `factory/config.toml`, replacing the `spec` list.
+- Each FUNCTIONAL area serves its goals (D1 to D9, inferred from the area's text: review them). spec-lint reads only `V<n>` goal ids, so it cannot see these lines (M3) nor check that each goal is served (M5); the goal ids stay as they are, since ids are never renamed.
+- Each TECHNICAL section has a `Realises:` line (inferred from its text); `## Not designed yet` added.
+- Requirement ids of attitudes are written as attitudes `F-AGT-2`, so they are not read as this project's ids.
+
 ## 2026-12-07: readings as roots (F-DEL-6)
 
 Decided by the sync session (2026-12-04 ~17:45 CET), recorded under Deputy decisions in factory/PLAN.md, open to the human's veto: "option (a). Add an F-DEL rule that a question can be opened with up to 3 readings (interpretations of the question), each a root like a position. The vision already names readings, so this is no vision change." Written by Deputy Paper.
