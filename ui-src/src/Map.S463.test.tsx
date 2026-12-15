@@ -51,3 +51,28 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
     'judge: The judge is unavailable.', 'judge: The judge has no account set up.',
   ]);
 });
+
+it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirmable', async () => {
+  let dismissed = false;
+  const call = vi.fn(async (name: string, args?: { draft?: string }) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [] } };
+    if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
+      steps: [], drafts: (dismissed ? ['d2'] : ['d1', 'd2']).map(id => ({ id, node: 'r', proposer: 'proposer', text: id, polarity: 'support' })) } };
+    if (name === 'api.confirm-round-draft' && args?.draft === 'd1') return { err: 'node_missing' };
+    if (name === 'api.confirm-round-draft') return { ok: 'n2' };
+    if (name === 'api.dismiss-round-draft') { dismissed = true; return { ok: null }; }
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="s" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('[aria-label="Question round"] button').length).toBe(2));
+  (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('Dismiss proposal'));
+  expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('Target is no longer in this map');
+  (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.dismiss-round-draft', { space: 's', question: 'q', draft: 'd1' }));
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).not.toContain('d1'));
+  (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.confirm-round-draft', { space: 's', question: 'q', draft: 'd2' }));
+});
