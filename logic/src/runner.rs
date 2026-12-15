@@ -1378,6 +1378,57 @@ mod tests {
     }
 
     #[test]
+    fn s557_r1_f1_1_f_exp_3_sorter_keeps_the_proposal_it_saw_after_pending_draft_leaves() {
+        let (map, mut snapshot) = ctx_parts();
+        snapshot.subjects.push(open::SubjectEntry {
+            public_id: "root".into(),
+            physical_id: "physical-root".into(),
+            kind: "deliberation.claim".into(),
+            title: "Root".into(),
+            source: None,
+            target: None,
+            polarity: None,
+        });
+        let ctx = RoundCtx {
+            space: "s",
+            question: "q",
+            title: "Q?",
+            map: &map,
+            snapshot: &snapshot,
+            stopping: false,
+        };
+        let mut data = json!({"questions":{"s":{"q":{
+            "pending":{"d":{"target":"root","proposer":"proposer","text":"Already pending","polarity":"support"}},
+            "rejected":{"root":[]}, "outcomes":{"root":[]},
+            "round":{"target":"root","n":2,"proposals":[
+                {"by":"proposer","text":"Already pending","polarity":"support","result":"r0"},
+                {"by":"proposer-2","text":"New reason","polarity":"support","result":"r1"}
+            ],"sorter":true,"sorted":true,"answer":"{\"sorted\":[{\"proposal\":0,\"outcome\":\"add\"}]}"}
+        }}}});
+        let row = &mut data["questions"]["s"]["q"];
+        let proposals = proposals_of(&row["round"]);
+        let pending = pending_proposals(row, "root");
+        let (kept, _) = prefiltered(
+            &proposals,
+            &[pending[0].text.clone()],
+            &round::Target::Claim {
+                text: "Root".into(),
+            },
+        );
+        assert_eq!(kept, vec![1]);
+        row["round"]["sorter_kept"] = json!(kept);
+        row["pending"]
+            .as_object_mut()
+            .expect("pending drafts")
+            .remove("d");
+
+        futures::executor::block_on(finish_round(&mut data, &ctx)).expect("finish round");
+        let row = &data["questions"]["s"]["q"];
+        assert!(row["pending"]["round:2:root:0"].is_null()); // F1.1: sorter did not see this proposal
+        assert_eq!(row["pending"]["round:2:root:1"]["text"], "New reason"); // F-EXP-3
+    }
+
+    #[test]
     fn s555_2_ac2_f_rol_3_dismissal_removes_only_selected_draft() {
         let mut data = json!({"questions": {"s": {"q": {
             "pending": {"d1": {"target": "root"}, "d2": {"target": "root"}},
