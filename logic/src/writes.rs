@@ -1,7 +1,8 @@
 //! C4 map writes through C1 in the capability caller voice (TECHNICAL 1, 5).
+use crate::exports::mods::deliberation::api::{Bases, Lens, Voices};
 use crate::mods::attitudes::api::{self, SourceProvenance};
 use crate::watane::host::caller;
-use crate::{BasisKind, Polarity, WriteMode, open};
+use crate::{BasisKind, Polarity, WriteMode, open, read};
 
 const RAISE: &str = "deliberation.raise";
 const STANCE: &str = "deliberation.stance";
@@ -111,24 +112,28 @@ async fn checked_node(space: &str, node: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn confirmed_target_status(is_root: bool, has_raise: bool) -> Result<(), String> {
-    if is_root || has_raise {
-        Ok(())
-    } else {
-        Err("node_missing".into())
-    }
+fn is_question_root(
+    snapshot: &open::Snapshot,
+    question: &str,
+    target: &str,
+) -> Result<bool, String> {
+    let roots = &snapshot
+        .questions
+        .iter()
+        .find(|entry| entry.question_id == question)
+        .ok_or("question_missing")?
+        .root_ids;
+    Ok(roots.iter().any(|root| root == target))
+}
+
+fn live_raise(current: &[api::Attitude]) -> bool {
+    !current.is_empty()
 }
 
 async fn checked_confirmed_target(space: &str, question: &str, target: &str) -> Result<(), String> {
     checked_node(space, target).await?;
-    let roots = open::snapshot(space)?
-        .questions
-        .into_iter()
-        .find(|entry| entry.question_id == question)
-        .ok_or("question_missing")?
-        .root_ids;
-    if roots.iter().any(|root| root == target) {
-        return confirmed_target_status(true, false);
+    if is_question_root(&open::snapshot(space)?, question, target)? {
+        return Ok(());
     }
     let current = api::current(
         space.to_owned(),
@@ -136,7 +141,25 @@ async fn checked_confirmed_target(space: &str, question: &str, target: &str) -> 
         Some(vec![open::physical(space, target)?]),
     )
     .await?;
-    confirmed_target_status(false, !current.is_empty())
+    if !live_raise(&current) {
+        return Err("node_missing".into());
+    }
+    // A live raise alone can be stranded when its last edge to a root was retracted.
+    let map = read::map(
+        space,
+        question,
+        &Lens {
+            voices: Voices::Both,
+            basis: Bases::Both,
+            dropped: vec![],
+        },
+    )
+    .await?;
+    if map.nodes.iter().any(|node| node.id == target) {
+        Ok(())
+    } else {
+        Err("node_missing".into())
+    }
 }
 
 async fn checked_question(space: &str, question: &str) -> Result<(), String> {
@@ -842,7 +865,6 @@ mod tests {
     struct RecordingConfirmedClaim {
         calls: Vec<&'static str>,
         target_missing: bool,
-        target_retracted: bool,
     }
 
     impl ConfirmedClaimPath for RecordingConfirmedClaim {
@@ -854,8 +876,6 @@ mod tests {
             self.calls.push("check");
             if self.target_missing {
                 Err("node_missing".into())
-            } else if self.target_retracted {
-                confirmed_target_status(false, false)
             } else {
                 Ok(())
             }
@@ -895,25 +915,57 @@ mod tests {
         let raised = futures::executor::block_on(raise_confirmed_claim_with(&mut present, &input));
         assert_eq!(raised, Ok("claim".into()));
         assert_eq!(present.calls, ["check", "claim", "finish"]);
-
-        let mut retracted = RecordingConfirmedClaim {
-            target_retracted: true,
-            ..Default::default()
-        };
-        let refused =
-            futures::executor::block_on(raise_confirmed_claim_with(&mut retracted, &input));
-        assert_eq!(refused, Err("node_missing".into())); // F-MAP-3, F-ROL-3
-        assert_eq!(retracted.calls, ["check"]); // F-ROL-3: no C1 allocation
     }
 
     #[test]
-    fn s553_1_ac1_ac2_f_map_3_f_rol_3_retracted_target_is_not_confirmable() {
+    fn s555_1_ac1_ac2_f_map_3_question_roots_are_scoped() {
+        let snapshot = open::Snapshot {
+            subjects: vec![],
+            questions: vec![
+                open::QuestionEntry {
+                    question_id: "q1".into(),
+                    subject_id: "subject".into(),
+                    title: "Question?".into(),
+                    root_ids: vec!["r1".into()],
+                },
+                open::QuestionEntry {
+                    question_id: "q2".into(),
+                    subject_id: "subject2".into(),
+                    title: "Other?".into(),
+                    root_ids: vec!["r2".into()],
+                },
+            ],
+        };
+        assert_eq!(is_question_root(&snapshot, "q1", "r1"), Ok(true)); // F-MAP-2
+        assert_eq!(is_question_root(&snapshot, "q1", "r2"), Ok(false)); // F-MAP-3
+        assert_eq!(is_question_root(&snapshot, "q1", "non-root"), Ok(false));
         assert_eq!(
-            confirmed_target_status(false, false),
-            Err("node_missing".into())
-        ); // F-MAP-3, F-ROL-3
-        assert_eq!(confirmed_target_status(false, true), Ok(())); // F-MAP-2
-        assert_eq!(confirmed_target_status(true, false), Ok(())); // F-MAP-2: a root needs no raise
+            is_question_root(&snapshot, "missing", "r1"),
+            Err("question_missing".into())
+        );
+    }
+
+    #[test]
+    fn s555_1_ac1_f_map_3_live_raise_needs_current_history() {
+        assert!(!live_raise(&[]));
+        let current = vec![crate::mods::attitudes::api::Attitude {
+            id: "a".into(),
+            space: "s".into(),
+            author: "alice".into(),
+            voice: "alice".into(),
+            subject: "node".into(),
+            kind: "local/deliberation#deliberation.raise".into(),
+            value: vec![],
+            basis: "".into(),
+            prov: crate::mods::attitudes::api::Provenance {
+                capability: "local/deliberation".into(),
+                space: "s".into(),
+                source: "page".into(),
+            },
+            seq: 1,
+            state: "stated".into(),
+        }];
+        assert!(live_raise(&current));
     }
 
     #[test]
