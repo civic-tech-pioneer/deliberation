@@ -769,6 +769,23 @@ fn prefiltered(
     (kept, dropped)
 }
 
+/// Still-private proposals for this target count as earlier work in a later round (#184).
+fn pending_proposals(qrow: &Value, target: &str) -> Vec<round::Proposal> {
+    qrow["pending"]
+        .as_object()
+        .into_iter()
+        .flat_map(|drafts| drafts.values())
+        .filter(|draft| draft["target"].as_str() == Some(target))
+        .filter_map(|draft| {
+            Some(round::Proposal {
+                by: draft["proposer"].as_str()?.into(),
+                text: draft["text"].as_str()?.into(),
+                polarity: draft["polarity"].as_str()?.into(),
+            })
+        })
+        .collect()
+}
+
 /// One step of a round failed: wait, retry, or skip it (F-EXP-8). Returns the wait, or none
 /// when the step is skipped and the round goes on.
 fn step_failed(data: &mut Value, ctx: &RoundCtx<'_>, label: &str, cause: &str) -> Option<u64> {
@@ -812,7 +829,13 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
         let turn = usize::try_from(state["turn"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
         let proposals = proposals_of(&state);
         let rejected = texts(&qrow["rejected"][&node]);
-        let (kept, _) = prefiltered(&proposals, &rejected, &target);
+        let pending = pending_proposals(&qrow, &node);
+        let already = rejected
+            .iter()
+            .cloned()
+            .chain(pending.iter().map(|p| p.text.clone()))
+            .collect::<Vec<_>>();
+        let (kept, _) = prefiltered(&proposals, &already, &target);
         let sorting = turn >= proposers.len();
         if sorting && (state["sorter"] != true || state["sorted"] == true || kept.is_empty()) {
             finish_round(data, ctx).await?;
@@ -837,7 +860,11 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
                         .collect::<Vec<_>>();
                     round::sorter_body(ctx.title, &target, &chosen, &ctx.candidates())
                 } else {
-                    let earlier = proposals.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+                    let earlier = pending
+                        .iter()
+                        .cloned()
+                        .chain(proposals.iter().map(|p| p.0.clone()))
+                        .collect::<Vec<_>>();
                     round::proposer_body(ctx.title, &target, &earlier, &rejected)
                 };
                 let item = proposer::create_item(space, &format!("{by} round {n}"), &body).await?;
@@ -1045,7 +1072,10 @@ fn stage_action(
     result: &str,
 ) -> String {
     let id = format!("round:{round}:{node}:{index}");
-    if !qrow["pending"][&id].is_null() || !qrow["confirmed"][&id].is_null() {
+    if !qrow["pending"][&id].is_null()
+        || !qrow["confirmed"][&id].is_null()
+        || !qrow["dismissed"][&id].is_null()
+    {
         return id;
     }
     qrow["pending"][&id] = json!({
@@ -1077,8 +1107,18 @@ async fn finish_round(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<(), String
         .to_string();
     let target = ctx.target(&node)?;
     let proposals = proposals_of(&state);
-    let rejected = texts(&data["questions"][space][question]["rejected"][&node]);
-    let (kept, mut actions) = prefiltered(&proposals, &rejected, &target);
+    let qrow = &data["questions"][space][question];
+    let rejected = texts(&qrow["rejected"][&node]);
+    let already = rejected
+        .iter()
+        .cloned()
+        .chain(
+            pending_proposals(qrow, &node)
+                .iter()
+                .map(|p| p.text.clone()),
+        )
+        .collect::<Vec<_>>();
+    let (kept, mut actions) = prefiltered(&proposals, &already, &target);
     let sorted = state["answer"]
         .as_str()
         .and_then(|answer| round::parse_sorted(answer.as_bytes(), kept.len()).ok())
@@ -1313,6 +1353,31 @@ mod tests {
     }
 
     #[test]
+    fn s557_3_ac1_ac2_f_exp_9_pending_drafts_are_earlier_only_for_their_target() {
+        let row = json!({"pending": {
+            "d1": {"target":"root", "proposer":"proposer", "text":"Trees cool streets", "polarity":"support"},
+            "d2": {"target":"other", "proposer":"proposer-2", "text":"Buses cool streets", "polarity":"attack"}
+        }});
+        let pending = pending_proposals(&row, "root");
+        assert_eq!(pending.len(), 1); // #184 F-EXP-9
+        assert_eq!(pending[0].text, "Trees cool streets");
+        let target = round::Target::Claim {
+            text: "Root".into(),
+        };
+        let body: Value = serde_json::from_str(&round::proposer_body("Q?", &target, &pending, &[]))
+            .expect("prompt JSON");
+        assert_eq!(
+            body["earlier"],
+            json!([{"by":"proposer", "text":"Trees cool streets", "polarity":"support"}])
+        );
+        let proposed = vec![(pending[0].clone(), "result".into())];
+        assert_eq!(
+            prefiltered(&proposed, &[pending[0].text.clone()], &target).0,
+            Vec::<usize>::new()
+        );
+    }
+
+    #[test]
     fn s555_2_ac2_f_rol_3_dismissal_removes_only_selected_draft() {
         let mut data = json!({"questions": {"s": {"q": {
             "pending": {"d1": {"target": "root"}, "d2": {"target": "root"}},
@@ -1325,6 +1390,22 @@ mod tests {
         assert!(!row["pending"]["d2"].is_null());
         assert_eq!(row["outcomes"]["root"][0]["outcome"], "drop");
         assert_eq!(record_dismissed(&mut data, "s", "q", "d1"), Ok(()));
+    }
+
+    #[test]
+    fn s557_2_ac2_f_rol_3_stage_does_not_restore_dismissed_draft() {
+        let mut row =
+            json!({"pending": {}, "dismissed": {"round:1:root:0": true}, "outcomes": {"root": []}});
+        let action = round::Action {
+            outcome: round::Outcome::Add,
+            node: None,
+            text: "Trees cool streets".into(),
+            polarity: "support".into(),
+            note: "".into(),
+        };
+        let id = stage_action(&mut row, "root", 1, 0, "proposer", &action, "session:s1");
+        assert!(row["pending"][&id].is_null()); // #183 F-ROL-3
+        assert_eq!(row["outcomes"]["root"], json!([]));
     }
 
     #[test]

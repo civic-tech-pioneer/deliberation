@@ -178,6 +178,7 @@ def main():
         for name, extra in [
             ('govern', {'budget': None, 'roles': [], 'judges': [], 'muted': []}),
             ('steer', {'node': paused['roots'][0], 'mode': 'stop'}),
+            ('dismiss-round-draft', {'draft': 'missing'}),
             ('pause', {}), ('resume', {}), ('stop', {}), ('archive', {}),
         ]:
             refusal = mcp_error(preview, name, {'space': SPACE, 'question': later, **extra})
@@ -471,19 +472,20 @@ def main():
         assert replay_item.startswith('local/deliberation#deliberation.claim:'), replay_item
         lens = {'voices': 'both', 'basis': 'both', 'dropped': []}
         shared = {'space': SPACE, 'question': first, 'lens': lens}
-        initial = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': None})
+        opinion_shared = {**shared, 'lens': {**lens, 'basis': 'opinion'}}
+        initial = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': None})
         # F-CRD-8: named layers and the research read use the same lens.
-        catalog = page(port, 'deliberation', 'api.research', shared)
+        catalog = page(port, 'deliberation', 'api.research', opinion_shared)
         assert {row['node'] for row in catalog}.issuperset(roots), catalog
         for layer in ('wlo', 'jnb', 'woe', 'glo', 'euler', 'qe', 'mlp'):
-            layer_answer = page(port, 'deliberation', 'api.answer', {**shared, 'semantics': layer})
+            layer_answer = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': layer})
             assert all(row['semantics'] == layer for row in layer_answer), layer_answer
             assert [row['per-mille'] for row in layer_answer] == [
                 next(reading['per-mille'] for reading in next(item for item in catalog if item['node'] == row['root'])['readings'] if reading['semantics'] == layer)
                 for row in layer_answer
             ]
         assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'unknown-layer'}) == 'unsupported_semantics'
-        assert page(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'dfquad-1'}) == initial
+        assert page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': 'dfquad-1'}) == initial
         assert page_error(port, 'deliberation', 'api.govern', {
             'space': SPACE, 'question': first, 'budget': None,
             'roles': ['extractor'], 'judges': None, 'muted': None,
@@ -502,9 +504,10 @@ def main():
         # F-DEL-2: positions are rooted separately for each question.
         assert not set(roots) & set(second_roots), (roots, second_roots)
         second_shared = {'space': SPACE, 'question': second, 'lens': lens}
+        second_opinion = {**second_shared, 'lens': opinion_shared['lens']}
         second_map = page(port, 'deliberation', 'api.map', second_shared)
         assert not set(roots) & {x['id'] for x in second_map['nodes']}, second_map
-        assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})] == [500, 500]
+        assert [x['per-mille'] for x in page(port, 'deliberation', 'api.answer', {**second_opinion, 'semantics': None})] == [500, 500]
         claim = page(port, 'deliberation', 'api.raise-claim', {
             'space': SPACE, 'question': first, 'text': 'Trees lower summer heat',
             'target': roots[0], 'polarity': 'support', 'mode': 'own',
@@ -514,7 +517,7 @@ def main():
             'target': second_roots[0], 'polarity': 'support', 'mode': 'own',
         })
         assert claim == shared_claim
-        second_raised = page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})
+        second_raised = page(port, 'deliberation', 'api.answer', {**second_opinion, 'semantics': None})
         assert {x['root']: x['per-mille'] for x in second_raised} == {
             second_roots[0]: 625, second_roots[1]: 500,
         }, second_raised
@@ -530,9 +533,7 @@ def main():
             assert not any(entry['kind'].endswith('deliberation.stance')
                            for entry in node_detail['entries']), node_detail
         # One 0.5 source and a 0.5 edge give energy 0.25: DF-QuAD 0.5 + 0.5*0.25 = 0.625.
-        raised = page(port, 'deliberation', 'api.answer', {
-            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': 'dfquad-1',
-        })
+        raised = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': 'dfquad-1'})
         # F-STN-2: the raised source and edge have no stances; their base stays 0.5.
         assert {x['root']: x['per-mille'] for x in raised} == {
             roots[0]: 625, roots[1]: 500,
@@ -547,9 +548,7 @@ def main():
         draft = page(port, 'deliberation', 'api.stance', {
             'space': SPACE, 'node': roots[0], 'per-mille': 800, 'basis': 'opinion', 'mode': 'draft',
         })
-        before = page(port, 'deliberation', 'api.answer', {
-            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': None,
-        })
+        before = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': None})
         # F-USE-2: a caller draft has no effect until the participant confirms it.
         assert before == raised, (before, raised)
         page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
@@ -558,13 +557,11 @@ def main():
         # S463: Jev's assessment of each root (F-JDG-2) now lands as soon as the durable round's
         # awaited C8 call returns, at a time this script does not control; the opinion lens
         # isolates the confirmed stance, so the read holds whether or not it has landed.
-        after = page(port, 'deliberation', 'api.answer', {
-            **shared, 'lens': {**lens, 'basis': 'opinion'}, 'semantics': None,
-        })
+        after = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': None})
         assert {x['root']: x['per-mille'] for x in after} == {
             roots[0]: 850, roots[1]: 500,
         }, after
-        separate = page(port, 'deliberation', 'api.answer', {**second_shared, 'semantics': None})
+        separate = page(port, 'deliberation', 'api.answer', {**second_opinion, 'semantics': None})
         assert {x['root']: x['per-mille'] for x in separate} == {
             second_roots[0]: 625, second_roots[1]: 500,
         }, separate
