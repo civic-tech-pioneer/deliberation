@@ -146,20 +146,6 @@ fn prepare_claim_target(
     Ok(())
 }
 
-async fn checked_target_before_claim<T, C, CFut, A, AFut>(
-    check: C,
-    allocate: A,
-) -> Result<T, String>
-where
-    C: FnOnce() -> CFut,
-    CFut: Future<Output = Result<(), String>>,
-    A: FnOnce() -> AFut,
-    AFut: Future<Output = Result<T, String>>,
-{
-    check().await?;
-    allocate().await
-}
-
 type Details<'a> = (&'a str, Option<&'a str>);
 
 pub(crate) async fn raise_claim(
@@ -206,26 +192,88 @@ pub(crate) async fn raise_confirmed_claim(
     draft: &str,
     result: &str,
 ) -> Result<String, String> {
-    checked_question(space, question).await?;
-    // Validate the target before allocating a C1 claim subject; a missing target leaves no orphan.
-    let claim =
-        checked_target_before_claim(|| checked_node(space, target), || open::claim(space, text))
-            .await?;
-    let edge = open::edge(space, polarity_name(polarity), &claim, target).await?;
-    // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
-    // before appending an attitude, or a quit could allocate a second physical subject (#156).
-    crate::commit::committed(|| Ok(()))?;
-    confirmed_raises_with(
-        &mut RealConfirmationC1,
-        space,
-        &open::physical(space, &claim)?,
-        &open::physical(space, &edge)?,
-        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-        draft,
-        result,
+    raise_confirmed_claim_with(
+        &mut RealConfirmedClaimPath,
+        &ConfirmedClaimInput {
+            space,
+            question,
+            text,
+            target,
+            polarity,
+            draft,
+            result,
+        },
     )
-    .await?;
+    .await
+}
+
+struct ConfirmedClaimInput<'a> {
+    space: &'a str,
+    question: &'a str,
+    text: &'a str,
+    target: &'a str,
+    polarity: Polarity,
+    draft: &'a str,
+    result: &'a str,
+}
+
+/// The confirmed path owns validation, allocation and publication in that order.
+trait ConfirmedClaimPath {
+    async fn check_question(&mut self, space: &str, question: &str) -> Result<(), String>;
+    async fn check_target(&mut self, space: &str, target: &str) -> Result<(), String>;
+    async fn claim(&mut self, space: &str, text: &str) -> Result<String, String>;
+    async fn finish(&mut self, input: &ConfirmedClaimInput<'_>, claim: &str) -> Result<(), String>;
+}
+
+async fn raise_confirmed_claim_with(
+    path: &mut impl ConfirmedClaimPath,
+    input: &ConfirmedClaimInput<'_>,
+) -> Result<String, String> {
+    path.check_question(input.space, input.question).await?;
+    // Validate the target before allocating a C1 claim subject; a missing target leaves no orphan.
+    path.check_target(input.space, input.target).await?;
+    let claim = path.claim(input.space, input.text).await?;
+    path.finish(input, &claim).await?;
     Ok(claim)
+}
+
+struct RealConfirmedClaimPath;
+
+impl ConfirmedClaimPath for RealConfirmedClaimPath {
+    async fn check_question(&mut self, space: &str, question: &str) -> Result<(), String> {
+        checked_question(space, question).await
+    }
+
+    async fn check_target(&mut self, space: &str, target: &str) -> Result<(), String> {
+        checked_node(space, target).await
+    }
+
+    async fn claim(&mut self, space: &str, text: &str) -> Result<String, String> {
+        open::claim(space, text).await
+    }
+
+    async fn finish(&mut self, input: &ConfirmedClaimInput<'_>, claim: &str) -> Result<(), String> {
+        let edge = open::edge(
+            input.space,
+            polarity_name(input.polarity),
+            claim,
+            input.target,
+        )
+        .await?;
+        // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
+        // before appending an attitude, or a quit could allocate a second physical subject (#156).
+        crate::commit::committed(|| Ok(()))?;
+        confirmed_raises_with(
+            &mut RealConfirmationC1,
+            input.space,
+            &open::physical(input.space, claim)?,
+            &open::physical(input.space, &edge)?,
+            &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+            input.draft,
+            input.result,
+        )
+        .await
+    }
 }
 
 fn confirmation_source(operation: &str, caller: &str, draft: &str, result: &str) -> String {
@@ -750,37 +798,60 @@ mod tests {
         );
     }
 
+    #[derive(Default)]
+    struct RecordingConfirmedClaim {
+        calls: Vec<&'static str>,
+        target_missing: bool,
+    }
+
+    impl ConfirmedClaimPath for RecordingConfirmedClaim {
+        async fn check_question(&mut self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        async fn check_target(&mut self, _: &str, _: &str) -> Result<(), String> {
+            self.calls.push("check");
+            if self.target_missing {
+                Err("node_missing".into())
+            } else {
+                Ok(())
+            }
+        }
+
+        async fn claim(&mut self, _: &str, _: &str) -> Result<String, String> {
+            self.calls.push("claim");
+            Ok("claim".into())
+        }
+
+        async fn finish(&mut self, _: &ConfirmedClaimInput<'_>, _: &str) -> Result<(), String> {
+            self.calls.push("finish");
+            Ok(())
+        }
+    }
+
     #[test]
-    fn s548_2_ac1_ac2_f_map_2_f_rol_3_confirmed_target_precedes_claim_allocation() {
-        use std::cell::RefCell;
+    fn s548_r1_f1_2_f_map_2_f_rol_3_confirmed_path_checks_before_claim_allocation() {
+        let input = ConfirmedClaimInput {
+            space: "s",
+            question: "q",
+            text: "claim",
+            target: "missing",
+            polarity: Polarity::Support,
+            draft: "d",
+            result: "r",
+        };
+        let mut missing = RecordingConfirmedClaim {
+            target_missing: true,
+            ..Default::default()
+        };
+        let refused = futures::executor::block_on(raise_confirmed_claim_with(&mut missing, &input));
+        assert_eq!(refused, Err("node_missing".into()));
+        assert_eq!(missing.calls, ["check"]);
 
-        let calls = RefCell::new(Vec::<String>::new());
-        let missing = futures::executor::block_on(checked_target_before_claim(
-            || {
-                calls.borrow_mut().push("check:missing".into());
-                std::future::ready(Err("node_missing".into()))
-            },
-            || {
-                calls.borrow_mut().push("allocate".into());
-                std::future::ready(Ok("claim"))
-            },
-        ));
-        assert_eq!(missing, Err("node_missing".into()));
-        assert_eq!(*calls.borrow(), ["check:missing"]);
-
-        calls.borrow_mut().clear();
-        let present = futures::executor::block_on(checked_target_before_claim(
-            || {
-                calls.borrow_mut().push("check:present".into());
-                std::future::ready(Ok(()))
-            },
-            || {
-                calls.borrow_mut().push("allocate".into());
-                std::future::ready(Ok("claim"))
-            },
-        ));
-        assert_eq!(present, Ok("claim"));
-        assert_eq!(*calls.borrow(), ["check:present", "allocate"]);
+        let mut present = RecordingConfirmedClaim::default();
+        let raised = futures::executor::block_on(raise_confirmed_claim_with(&mut present, &input));
+        assert_eq!(raised, Ok("claim".into()));
+        assert_eq!(present.calls, ["check", "claim", "finish"]);
     }
 
     #[test]
