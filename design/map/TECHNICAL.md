@@ -106,8 +106,9 @@ current, then commits the confirmation marker. The receipt is carried in the
 encodes the separator). A quit between allocating a C1 subject and committing
 its local public-to-physical mapping can leave an unreachable C1 subject
 (Decisions). Not protected (S553 AR1.1): a confirmation retried after a quit, when its
-target was retracted in between, returns `node_missing` instead of the claim id it already
-published. Replay
+target was retracted or cut off from every root in between, returns `node_missing` instead of the claim id it already
+published. Not protected (S555 AR1.1): a confirm and a dismiss of the same draft at the same
+moment (two tabs of its creator) can record the draft as dismissed while its claim is published. Replay
 cannot execute confirmation; a resumed draft remains pending after a quit
 (F-ROL-3). This does not give a role the participant's voice.
 

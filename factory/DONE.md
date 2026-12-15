@@ -397,3 +397,12 @@ Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: e
 - Protects: core (#174), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
 - Done 2026-12-15 (PR #176, rebase d7900dcf; builder Codex, reviewer Claude, 1 round: r1 0/5; adversary not run (no boundaries), user-sim ACCEPTED). Fixes #174; Refs #109, #165 (measured 32 ms to 821 ms after 30 spaces, cause not attributed). Accepted AR1.1 (design/map/TECHNICAL.md, Not protected: a retried confirm after a quit with the target retracted between returns node_missing). Leftovers #177 (test strength), #178 (target no longer reaching a root), #179 (refused draft stays pending), #180 (flaky c4_contracts.py:550).
+
+### S555: deliberation upkeep (#178, #179, #177, #180)
+Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #178. Confirming a draft whose target is still raised but no longer reaches a root is refused like a retracted target (F-MAP-3: such a node is out of the map), and the map is unchanged. A failing live test first (the S553 review's user-sim holds one).
+2. Then #179 (a draft whose confirm was refused can be dropped, or is marked, so Confirm is not offered again and again), #177 (tests that pin the real decision: pure `is_question_root` and `live_raise`, plus a live case in `scripts/c4_contracts.py`), #180 (read `raised` and `before` through the opinion lens).
+- Touches: deliberation `logic/`, `ui-src/`, `scripts/c4_contracts.py`, its tests. Interfaces: an additive C4 call only if #179 needs one.
+- Protects: core (#178), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+- Done 2026-12-15 (PR #182, rebase 2f0538f9; builder Codex, reviewer Claude, 1 round: r1 0/7; adversary not run (no boundaries), user-sim ACCEPTED). Fixes #178 #179 #177; #180 stays open (P1.1: two more reads race). Accepted AR1.1 (design/map/TECHNICAL.md Not protected: confirm and dismiss at once); P1.5 widened the S553 AR1.1 note. Leftovers #183, #184.
