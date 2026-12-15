@@ -4,14 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S553: deliberation upkeep (#174, #109, #165)
-Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: #174. Confirming a draft whose target was retracted must be refused like one whose target was deleted (#168 names both: "retracted or deleted"); `checked_node` in `logic/src/writes.rs`. A failing test first.
-2. Then #109 where cheap ("I disagree that X because Y" attacks X; a claim highlights its lines; the rough panel). #165 is a watch: measure a warm preview's confirmation after about 30 spaces; fix only if the cause is deliberation's own, else write what you measured on the issue.
-- Touches: deliberation `logic/`, `ui-src/`, its tests. Interfaces: none changed.
-- Protects: core (#174), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
-
 ## Sketched
 
 ## Done
