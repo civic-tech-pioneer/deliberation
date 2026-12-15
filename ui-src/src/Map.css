@@ -113,6 +113,9 @@
 
 /* Transcript beside the live map (F-SHW-D7). */
 .map-transcript { border: 1px solid var(--kit-border); border-radius: 12px; padding: 1rem; min-width: 0; }
+.map-transcript-import { margin-block: .75rem 1rem; }
+.map-transcript-import summary { cursor: pointer; font-weight: 600; }
+.map-transcript-import form { margin-top: .75rem; }
 .map-transcript textarea { min-height: 8rem; }
 .map-transcript li { margin-block: .5rem; }
 .map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }

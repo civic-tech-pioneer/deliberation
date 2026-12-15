@@ -35,6 +35,19 @@ test('regress_S343_unlinked_transcript_claim_can_be_opened', () => {
   button.click(); expect(opened).toHaveBeenCalledWith('n1');
 });
 
+test('s548_1_ac1_ac2_f_shw_d7_source_lines_stay_visible_after_import', () => {
+  const opened = vi.fn(); const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [{ turn: 12, speaker: 'Eve', text: 'Costs rise', claims: ['Costs rise'], nodes: ['n1'] }], rejected: [] }]} selected="n1" onImport={async () => {}} onOpen={opened} />, host);
+  const importPanel = host.querySelector('details.map-transcript-import') as HTMLDetailsElement;
+  expect(importPanel.open).toBe(false);
+  expect(importPanel.querySelector('summary')?.textContent).toContain('Import');
+  const source = host.querySelector('#transcript-line-abc123-12') as HTMLElement;
+  expect(source.getAttribute('aria-current')).toBe('location');
+  expect(source.textContent).toContain('Eve, turn 12');
+  (source.querySelector('button') as HTMLButtonElement).click();
+  expect(opened).toHaveBeenCalledWith('n1');
+});
+
 test('ac2_f_trn_5_quote_and_agent_consent_reach_import', async () => {
   // F-TRN-2, F-TRN-5: consent reaches C4 explicitly.
   const imported = vi.fn(async () => {}); const host = document.createElement('div'); document.body.append(host);
