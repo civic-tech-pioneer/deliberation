@@ -69,6 +69,7 @@ interface api {
   record round-view { id: string, number: u32, state: string, steps: list<round-step>, drafts: list<round-draft>, outcome: option<string> }
   round-progress: async func(space: string, question: string) -> result<option<round-view>, string>;
   confirm-round-draft: async func(space: string, question: string, draft: string) -> result<string, string>;
+  dismiss-round-draft: async func(space: string, question: string, draft: string) -> result<_, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.

@@ -455,6 +455,48 @@ pub(crate) async fn confirm_draft(
     Ok(id)
 }
 
+/// A creator may discard a pending role proposal that cannot be confirmed (F-ROL-3).
+pub(crate) async fn dismiss_draft(space: &str, question: &str, draft: &str) -> Result<(), String> {
+    let view = jobs::view(space, question)?;
+    let caller = crate::watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    if caller != view.creator {
+        return Err("not_creator".into());
+    }
+    crate::commit::committed(|| {
+        let mut data = load()?;
+        record_dismissed(&mut data, space, question, draft)?;
+        save(&data)
+    })?;
+    let _ = crate::mods::deliberation::changes::changed(space.into(), question.into()).await;
+    Ok(())
+}
+
+fn record_dismissed(
+    data: &mut Value,
+    space: &str,
+    question: &str,
+    draft: &str,
+) -> Result<(), String> {
+    let row = &mut data["questions"][space][question];
+    if !row["dismissed"][draft].is_null() {
+        return Ok(());
+    }
+    let pending = row["pending"][draft].clone();
+    let target = pending["target"].as_str().ok_or("draft_missing")?;
+    if let Some(rows) = row["outcomes"][target].as_array_mut()
+        && let Some(record) = rows.iter_mut().find(|r| r["draft"].as_str() == Some(draft))
+    {
+        record["outcome"] = json!("drop");
+        record["note"] = json!("dismissed by creator");
+        record["draft"] = Value::Null;
+    }
+    if let Some(pending) = row["pending"].as_object_mut() {
+        pending.remove(draft);
+    }
+    row["dismissed"][draft] = json!(true);
+    Ok(())
+}
+
 /// Records a confirmed round draft and its outcome, once (F-ROL-3).
 fn record_confirmed(
     data: &mut Value,
@@ -1268,6 +1310,21 @@ mod tests {
         assert_eq!(row["pending"][&id]["text"], "Trees cool streets");
         assert_eq!(row["outcomes"]["root"][0]["outcome"], "draft");
         assert!(row["outcomes"]["root"][0]["node"].is_null());
+    }
+
+    #[test]
+    fn s555_2_ac2_f_rol_3_dismissal_removes_only_selected_draft() {
+        let mut data = json!({"questions": {"s": {"q": {
+            "pending": {"d1": {"target": "root"}, "d2": {"target": "root"}},
+            "outcomes": {"root": [{"draft": "d1", "outcome": "draft"},
+                                  {"draft": "d2", "outcome": "draft"}]},
+        }}}});
+        assert_eq!(record_dismissed(&mut data, "s", "q", "d1"), Ok(())); // F-ROL-3
+        let row = &data["questions"]["s"]["q"];
+        assert!(row["pending"]["d1"].is_null());
+        assert!(!row["pending"]["d2"].is_null());
+        assert_eq!(row["outcomes"]["root"][0]["outcome"], "drop");
+        assert_eq!(record_dismissed(&mut data, "s", "q", "d1"), Ok(()));
     }
 
     #[test]

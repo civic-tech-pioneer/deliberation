@@ -142,6 +142,7 @@ export function Glide(props: { value: number; previous?: number; label: string }
 }
 export default function Map(props: { space: string; question: string; state?: string }) {
   const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
+  const [refusedDrafts, setRefusedDrafts] = createSignal<string[]>([]);
   const [dropped, setDropped] = createSignal<string[]>([]);
   const [nodes, setNodes] = createStore<Node[]>([]);
   const [roots, setRoots] = createSignal<Root[]>([]);
@@ -360,6 +361,15 @@ export default function Map(props: { space: string; question: string; state?: st
   const confirmRoundDraft = async (draft: string) => {
     setBusy(true);
     try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); await refresh(); setError(''); }
+    catch (reason) {
+      if (String(reason).includes('node_missing')) setRefusedDrafts(ids => [...ids, draft]);
+      else setError(readableError(reason));
+    }
+    finally { setBusy(false); }
+  };
+  const dismissRoundDraft = async (draft: string) => {
+    setBusy(true);
+    try { await api('dismiss-round-draft', { space: props.space, question: props.question, draft }); await refresh(); setError(''); }
     catch (reason) { setError(readableError(reason)); }
     finally { setBusy(false); }
   };
@@ -402,7 +412,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
       <Show when={value().outcome}><p>{value().outcome}</p></Show>
       <For each={value().steps.filter(step => step.failure)}>{step => <p role="alert">{step.name}: {roundFailure(step.failure!)}</p>}</For>
-      <Show when={value().drafts.length}><h4>Proposals waiting for your confirmation</h4><ul><For each={value().drafts}>{draft => <li><strong>{draft.proposer}</strong> · {draft.polarity === 'attack' ? 'against' : 'for'} {present(draft.node)}: <q>{draft.text}</q> <button disabled={busy()} onClick={() => void confirmRoundDraft(draft.id)}>Confirm proposal</button></li>}</For></ul></Show>
+      <Show when={value().drafts.length}><h4>Proposals waiting for your confirmation</h4><ul><For each={value().drafts}>{draft => <li><strong>{draft.proposer}</strong> · {draft.polarity === 'attack' ? 'against' : 'for'} {present(draft.node)}: <q>{draft.text}</q> <Show when={refusedDrafts().includes(draft.id)} fallback={<button disabled={busy()} onClick={() => void confirmRoundDraft(draft.id)}>Confirm proposal</button>}><span>Target is no longer in this map</span> <button disabled={busy()} onClick={() => void dismissRoundDraft(draft.id)}>Dismiss proposal</button></Show></li>}</For></ul></Show>
     </section>}</Show>
     <Show when={props.state === 'exploring' && !exploration()?.stopped && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
     <LensSwitch {...lens()} onChange={setLens} />

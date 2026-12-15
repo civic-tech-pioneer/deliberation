@@ -294,6 +294,8 @@ into, or the existing node it duplicates or refines; none for `drop`.
 `round-progress` returns the durable run state, issues and only the
 creator's pending role drafts. `confirm-round-draft` checks the creator and
 applies one draft to C1 before recording its confirmed outcome.
+`dismiss-round-draft` checks the creator and durably drops one pending draft,
+so a refused confirmation can be removed without publishing its claim.
 
 The record is `exploration-record` because WIT gives a record and a function one namespace; callers see only its fields.
 `sways` lists every node of the reader's map, by node id. `exploration`

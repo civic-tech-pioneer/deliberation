@@ -197,6 +197,13 @@ impl Guest for Mod {
     ) -> Result<String, String> {
         runner::confirm_draft(&space, &question, &draft).await
     }
+    async fn dismiss_round_draft(
+        space: String,
+        question: String,
+        draft: String,
+    ) -> Result<(), String> {
+        runner::dismiss_draft(&space, &question, &draft).await
+    }
     async fn worklist(
         space: String,
         question: String,
