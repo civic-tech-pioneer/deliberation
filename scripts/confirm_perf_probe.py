@@ -1,4 +1,9 @@
-"""Measure warm confirmation latency across 30 spaces (TECHNICAL 4, F-ROL-3)."""
+"""Measure warm confirmation latency across 30 spaces (TECHNICAL 4, F-ROL-3).
+
+Run from the repository root with ``python3 scripts/confirm_perf_probe.py``.
+The probe starts its own preview, creates 32 spaces, and stops that preview in
+``finally``; do not run it alongside another preview you need to keep.
+"""
 import time
 
 from c4_contracts import answer, deliberation_access, page, page_error, proposer_round
