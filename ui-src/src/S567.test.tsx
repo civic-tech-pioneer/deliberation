@@ -181,7 +181,10 @@ it('p1_1_late_write_failure_does_not_show_under_next_question', async () => {
   let releaseWrite!: () => void;
   const heldWrite = new Promise<void>(resolve => { releaseWrite = resolve; });
   const call = vi.fn(async (name: string, args: { question?: string; node?: string }) => {
-    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
+    if (name === 'api.map') {
+      if (args.question === 'qb') await new Promise(() => {});
+      return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
+    }
     if (name === 'api.inspect') return { ok: detail(args.node!) };
     if (name === 'api.raise-claim') { await heldWrite; return { err: 'old_question_error' }; }
     return { ok: [] };
@@ -199,5 +202,44 @@ it('p1_1_late_write_failure_does_not_show_under_next_question', async () => {
   releaseWrite();
   await tick();
   expect(host.querySelector('.live-map [role=alert]')).toBeNull();
+  dispose();
+});
+
+it('regress_S567_transcript_draft_cleared_after_question_switch', async () => {
+  const call = vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
+  const text = host.querySelector('#transcript-text') as HTMLTextAreaElement;
+  text.value = 'Dana: Alpha only.'; text.dispatchEvent(new Event('input', { bubbles: true }));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.textContent).toContain('Beta claim'));
+  const after = host.querySelector('#transcript-text') as HTMLTextAreaElement;
+  const leftOver = after.value;
+  after.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+  expect(leftOver).toBe('');
+  expect(call).not.toHaveBeenCalledWith('api.import-transcript', expect.objectContaining({ question: 'qb', text: 'Dana: Alpha only.' }));
+  dispose();
+});
+
+it('p2_8_transcript_edge_link_uses_map_endpoints', async () => {
+  const edge = { ...node('edge', 'attack'), kind: 'edge', polarity: 'attack', source: 'a', target: 'b' };
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'qa', nodes: [node('a', 'Park lanes help'), node('b', 'Buses are slow'), edge] } };
+    if (name === 'api.transcript-nodes') return { ok: [{ id: 'edge', text: 'attack', kind: 'edge' }] };
+    if (name === 'api.transcripts') return { ok: [{ id: 't1', lines: [{ turn: 1, speaker: 'Dana', text: 'Park lanes help', claims: [], nodes: ['edge'] }], rejected: [] }] };
+    if (name === 'api.inspect') return { ok: detail('edge') };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question="qa" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-transcript-claims button')?.textContent).toContain('Open argument:'));
+  expect(host.querySelector('.map-transcript-claims button')?.textContent).toBe('Open argument: Park lanes help argues against Buses are slow');
   dispose();
 });
