@@ -100,8 +100,8 @@ def page_error(port, host, name, args):
     return result['err']
 
 
-def refused_demo_after_settled(port, pending_space, pending_question, preview_space):
-    """Wait for the preceding round's state commit before checking a refused preview."""
+def wait_for_round_commit(port, pending_space, pending_question):
+    """Wait until a preceding round's state commit is visible."""
     pending = {'space': pending_space, 'question': pending_question}
     for _ in range(80):
         plan = page(port, 'deliberation', 'api.exploration', pending)
@@ -110,6 +110,11 @@ def refused_demo_after_settled(port, pending_space, pending_question, preview_sp
         time.sleep(0.25)
     else:
         raise AssertionError(('round did not settle', pending, plan))
+
+
+def refused_demo_after_settled(port, pending_space, pending_question, preview_space):
+    """Assert a refused preview after the preceding round has settled."""
+    wait_for_round_commit(port, pending_space, pending_question)
     refusal = page_error(port, 'deliberation', 'api.run-demo', {'space': preview_space})
     assert refusal == 'role_disabled', refusal
 
@@ -726,6 +731,12 @@ def main():
             'space': demo_space, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
+        # The SPACE questions may still have workflow ticks committing after
+        # the reads above. Finish those rounds before run-demo seeds the
+        # recorded preview in the same capability state (#187).
+        for pending_question in (first, second):
+            page(port, 'deliberation', 'api.pause', {'space': SPACE, 'question': pending_question})
+            wait_for_round_commit(port, SPACE, pending_question)
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
         # F-PAG-6: a person may spend time in Attitudes before enabling roles.
         # A refused preview remains readable but cannot start proposer or Jev work.

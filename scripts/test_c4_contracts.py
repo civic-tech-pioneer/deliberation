@@ -2,10 +2,19 @@
 import unittest
 from unittest.mock import patch
 
-from c4_contracts import deliberation_access, require_one, refused_demo_after_settled
+from c4_contracts import deliberation_access, require_one, refused_demo_after_settled, wait_for_round_commit
 
 
 class ContractLookups(unittest.TestCase):
+    def test_ac1_all_prior_rounds_settle_before_first_preview(self):
+        plans = [{'now': 'first-round'}, {'now': None}, {'now': 'second-round'}, {'now': None}]
+        with patch('c4_contracts.page', side_effect=lambda *args: plans.pop(0)) as read, \
+             patch('c4_contracts.time.sleep'):
+            wait_for_round_commit(1, 'live', 'first')
+            wait_for_round_commit(1, 'live', 'second')
+        self.assertEqual([call.args[3]['question'] for call in read.call_args_list],
+                         ['first', 'first', 'second', 'second'])
+
     def test_ac1_waits_for_round_commit_before_refused_demo(self):
         plans = [{'now': 'round-1'}, {'now': None}]
         with patch('c4_contracts.page', side_effect=lambda *args: plans.pop(0)) as read, \
