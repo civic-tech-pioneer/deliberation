@@ -828,7 +828,8 @@ fn pending_proposals(qrow: &Value, target: &str) -> Vec<round::Proposal> {
         .collect()
 }
 
-/// C5's durable key for one role turn in this round.
+/// C5's durable key for one role turn in this round. A sorter replay with a different
+/// proposal set must ask again after a creator's concurrent draft decision (F-EXP-3).
 fn round_request_key(
     space: &str,
     question: &str,
@@ -836,9 +837,19 @@ fn round_request_key(
     round: u64,
     role: &str,
     attempt: u32,
-    _kept: &[usize],
+    kept: &[usize],
 ) -> String {
-    format!("round:{space}:{question}:{node}:{round}:{role}:{attempt}")
+    let base = format!("round:{space}:{question}:{node}:{round}:{role}:{attempt}");
+    if role == "sorter" {
+        let indices = kept
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("{base}:kept:{indices}")
+    } else {
+        base
+    }
 }
 
 /// One step of a round failed: wait, retry, or skip it (F-EXP-8). Returns the wait, or none
