@@ -425,3 +425,13 @@ Upkeep lane. Sketched 2026-12-16 by Deputy Paper, without a spec-check (upkeep: 
 - Protects: flaky CI (#187), core (#188, #109), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
 - Done 2026-12-16 (PR #190, rebase fbc4f9e1; builder Codex, reviewer Claude, 3 rounds + 1 CI answer: r1 1/6, r2 1/4, r3 0/2). Fixes #187 #109 #183; Refs #165, #188 (deferred by ruling A). A person who starts the offline demo while other questions are mid-round gets the demo, a typed refusal or a retryable state_conflict, never a raw 409. Accepted AR2.1. Leftovers #191 #192 #193. ~4 h in flight.
+
+### S563: deliberation upkeep (#192, #191, #193)
+Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #192. `api.open` never surfaces a raw host 409: every exit of `finish_open` ends in the conflict-safe commit (design/map/TECHNICAL.md 4), shown by a live script in the form of `scripts/regress_S558_run_demo_never_raw_409.py`.
+2. #191: one transcript import never exceeds the host's per-socket page-call limit; the issue's red page test passes.
+3. #193 (S558 polish: the demo's state_conflict wording, the run-demo test tightening, r2 P2.1 to P2.4) where cheap.
+- Touches: deliberation `logic/`, `ui-src/`, `scripts/`, their tests. Interfaces: none changed.
+- Protects: core (#192, #191), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+- Done 2026-12-16 (PR #195, rebase 257b2832; builder Codex, reviewer Claude, 2 rounds: r1 2/6, r2 0/7; adversary not run (no boundaries); user-sim REJECTED r2 on two points that predate the slice (P2.1, R2.a), merged with R2.a accepted beside AR2.1). Digest: opening a question never shows a raw host 409, and switching questions no longer shows the previous question's map. Leftovers: #196; host panic upstream: watane#822.

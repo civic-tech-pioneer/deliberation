@@ -6,15 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S563: deliberation upkeep (#192, #191, #193)
-Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: #192. `api.open` never surfaces a raw host 409: every exit of `finish_open` ends in the conflict-safe commit (design/map/TECHNICAL.md 4), shown by a live script in the form of `scripts/regress_S558_run_demo_never_raw_409.py`.
-2. #191: one transcript import never exceeds the host's per-socket page-call limit; the issue's red page test passes.
-3. #193 (S558 polish: the demo's state_conflict wording, the run-demo test tightening, r2 P2.1 to P2.4) where cheap.
-- Touches: deliberation `logic/`, `ui-src/`, `scripts/`, their tests. Interfaces: none changed.
-- Protects: core (#192, #191), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
