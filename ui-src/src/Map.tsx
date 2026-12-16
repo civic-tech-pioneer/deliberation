@@ -192,6 +192,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [takenValue, setTakenValue] = createSignal(500);
   const [takenDrafted, setTakenDrafted] = createSignal('');
   const lensArg = () => ({ ...lens(), dropped: dropped() });
+  const questionKey = () => `${props.space}|${props.question}`;
   let request = 0;
   /** What moved (F-SHW-D1, F-SHW-2): new nodes and large movers keep a text mark for MARK_MS. */
   const MARK_MS = 8000;
@@ -295,7 +296,7 @@ export default function Map(props: { space: string; question: string; state?: st
     return refreshing;
   };
   const inspect = async (id: string) => {
-    const asked = `${props.space}|${props.question}`;
+    const asked = questionKey();
     setSelectedLine(null);
     setSourceNode(null);
     try {
@@ -304,16 +305,24 @@ export default function Map(props: { space: string; question: string; state?: st
         api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null),
         api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => []),
       ]);
-      if (asked !== `${props.space}|${props.question}`) return;
+      if (asked !== questionKey()) return;
       setDetail(nextDetail); setAttitudeTarget(target); setUtterances(lines); setError('');
     }
-    catch (reason) { if (asked === `${props.space}|${props.question}`) setError(readableError(reason)); }
+    catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
+    const asked = questionKey();
     setBusy(true);
-    try { await api(name, { space: props.space, ...args }); if (name === 'stance') setDraftedNode((args as { node: string }).node); await refresh(name === 'stance'); if (detail()) await inspect(detail()!.id); setError(''); }
-    catch (reason) { setError(readableError(reason)); }
-    finally { setBusy(false); }
+    try {
+      await api(name, { space: props.space, ...args });
+      if (asked !== questionKey()) return;
+      if (name === 'stance') setDraftedNode((args as { node: string }).node);
+      await refresh(name === 'stance');
+      if (asked !== questionKey()) return;
+      if (detail()) await inspect(detail()!.id);
+      if (asked === questionKey()) setError('');
+    } catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
+    finally { if (asked === questionKey()) setBusy(false); }
   };
   const present = (id: string, seen = new Set<string>()): string => {
     if (seen.has(id)) return 'Unknown argument';
@@ -360,7 +369,7 @@ export default function Map(props: { space: string; question: string; state?: st
   /** The worklist's needs in words (F-WLS-1); each item is taken in place (F-SHW-5). */
   const needLabel = (kind: string) => kind === 'crux' ? 'Crux without your stance' : kind === 'stance' ? 'Needs a stance' : kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression';
   const openWork = () => workItems().filter(item => liveNodes().some(node => node.id === item.node));
-  const kitRows = createMemo(() => openWork().map(item => [item, { subject: present(item.node), need: needLabel(item.kind), reason: item.detail, priority: Math.round(item.priority * 100) / 100 }] as const));
+  const kitRows = createMemo(() => openWork().map(item => [item, { id: `${questionKey()}:${item.kind}:${item.node}`, subject: present(item.node), need: needLabel(item.kind), reason: item.detail, priority: Math.round(item.priority * 100) / 100 }] as const));
   const kitItems = () => kitRows().map(([, row]) => row);
   let takenPanel: HTMLElement | undefined;
   let detailPanel: HTMLElement | undefined;
@@ -376,29 +385,34 @@ export default function Map(props: { space: string; question: string; state?: st
     queueMicrotask(() => takenPanel?.focus());
   };
   const draftTaken = async (item: WorkItem) => {
+    const asked = questionKey();
     await write('stance', { node: item.node, 'per-mille': takenValue(), basis: stanceBasis(), mode: 'draft' });
-    if (!error()) setTakenDrafted(item.node);
+    if (asked === questionKey() && !error()) setTakenDrafted(item.node);
   };
   const steer = async (node: string, mode: Steer) => {
+    const asked = questionKey();
     setBusy(true);
-    try { await api('steer', { space: props.space, question: props.question, node, mode }); await refresh(); setError(''); }
-    catch (reason) { setError(readableError(reason)); }
-    finally { setBusy(false); }
+    try { await api('steer', { space: props.space, question: props.question, node, mode }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
+    catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
+    finally { if (asked === questionKey()) setBusy(false); }
   };
   const confirmRoundDraft = async (draft: string) => {
+    const asked = questionKey();
     setBusy(true);
-    try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); await refresh(); setError(''); }
+    try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
     catch (reason) {
+      if (asked !== questionKey()) return;
       if (String(reason).includes('node_missing')) setRefusedDrafts(ids => [...ids, draft]);
       else setError(readableError(reason));
     }
-    finally { setBusy(false); }
+    finally { if (asked === questionKey()) setBusy(false); }
   };
   const dismissRoundDraft = async (draft: string) => {
+    const asked = questionKey();
     setBusy(true);
-    try { await api('dismiss-round-draft', { space: props.space, question: props.question, draft }); await refresh(); setError(''); }
-    catch (reason) { setError(readableError(reason)); }
-    finally { setBusy(false); }
+    try { await api('dismiss-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
+    catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
+    finally { if (asked === questionKey()) setBusy(false); }
   };
   /** A node's sway on hover or focus (F-SHW-D4): the answer if it is true and if it is false, and the direction in words. */
   const swayHandlers = (id: string) => ({
@@ -431,7 +445,7 @@ export default function Map(props: { space: string; question: string; state?: st
   </article>}</For></div></Show>;
   let shownQuestion = '';
   createEffect(() => {
-    const key = `${props.space}|${props.question}`;
+    const key = questionKey();
     lens(); dropped();
     request++; // Invalidate the in-flight response before its queued replacement starts.
     if (shownQuestion && shownQuestion !== key) {
@@ -439,6 +453,10 @@ export default function Map(props: { space: string; question: string; state?: st
       setFailures([]); setWorkItems([]); setSummaries({}); setSways({});
       setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
       setTaken(null); setTakenDrafted(''); setFromLine([]); setSelectedLine(null); setSourceNode(null);
+      setDraftedNode(''); setRefusedDrafts([]); setAttitudeTarget(null); setUtterances([]);
+      setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
+      setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion');
+      setBusy(false); setSwayShown(''); setResearchFailed(false);
       setPrior({}); setMovers({}); setArrived({}); setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
       readFor = '';
