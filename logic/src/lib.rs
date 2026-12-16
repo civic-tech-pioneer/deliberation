@@ -76,8 +76,7 @@ impl Guest for Mod {
         question: Option<String>,
         positions: Vec<String>,
     ) -> Result<String, String> {
-        let opened =
-            open::open(&space, subject.as_deref(), question.as_deref(), &positions).await;
+        let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions).await;
         finish_open(&space, opened).await
     }
     async fn open_readings(
