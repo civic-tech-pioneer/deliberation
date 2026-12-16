@@ -120,6 +120,17 @@
 .map-transcript li { margin-block: .5rem; }
 .map-transcript article > ol > li { flex-direction: column; align-items: flex-start; }
 .map-transcript-selected { padding: .5rem; outline: 2px solid currentColor; outline-offset: 4px; }
+.map-transcript-selection { display: block; color: var(--kit-accent); font-size: .78rem; font-weight: 700; }
+.map-transcript-claims { width: 100%; margin-top: .35rem; }
+.map-transcript-claims > span { color: var(--kit-muted); font-size: .82rem; font-weight: 600; }
+.map-transcript-claims ul { margin: .2rem 0 .4rem; padding-left: 1.15rem; }
+.map-transcript-claims li { display: list-item; margin: .2rem 0; overflow-wrap: anywhere; }
+.map-transcript-claims .map-link { text-align: left; }
+.map-detail-source { margin-block: 1rem; padding: .65rem .85rem; border-left: 3px solid var(--kit-accent); background: var(--kit-paper); }
+.map-detail-source h4 { margin: 0 0 .4rem; }
+.map-detail-source ul { margin: 0; }
+.map-detail-source li { display: list-item; margin-block: .35rem; }
+.map-detail-source .map-link[aria-pressed="true"] { font-weight: 700; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
 
 /* Research view for the catalog (TECHNICAL 2, F-SHW-D6). */

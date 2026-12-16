@@ -84,6 +84,28 @@ test('s365_ac1_f_shw_d7_claim_source_opens_and_highlights_its_line', async () =>
   expect(line.classList.contains('map-transcript-selected')).toBe(true); // F-SHW-D7
   await vi.waitFor(() => expect(document.activeElement).toBe(line)); // F-SHW-D7
 });
+test('ac1_detail_source_controls_identify_the_selected_turn', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  const sourceRecord = { ...record, lines: [...record.lines, { turn: 3, speaker: 'Eve', text: 'A again', claims: ['A'], nodes: ['a'] }] };
+  const host = install((name, args) => {
+    if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A')] };
+    if (name === 'api.transcripts') return [sourceRecord];
+    if (name === 'api.utterances') return [
+      { transcript: record.id, turn: 1, speaker: 'Eve', quote: 'A' },
+      { transcript: record.id, turn: 3, speaker: 'Eve', quote: 'A again' },
+    ];
+    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    return [];
+  });
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button.secondary')).not.toBeNull());
+  (host.querySelector('.map-node-card button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-source button')).toHaveLength(2));
+  const buttons = Array.from(host.querySelectorAll('.map-detail-source button')) as HTMLButtonElement[];
+  expect(buttons.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+  buttons[1].click();
+  expect(buttons.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(host.querySelector('#transcript-line-abc123-3')?.getAttribute('aria-current')).toBe('location');
+});
 test('regress_S365_stale_line_highlight_after_inspecting_another_claim', async () => {
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
