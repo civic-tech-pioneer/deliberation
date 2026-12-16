@@ -1,5 +1,4 @@
 //! C4 map writes through C1 in the capability caller voice (TECHNICAL 1, 5).
-use crate::exports::mods::deliberation::api::{Bases, Lens, Voices};
 use crate::mods::attitudes::api::{self, SourceProvenance};
 use crate::watane::host::caller;
 use crate::{BasisKind, Polarity, WriteMode, open, read};
@@ -126,6 +125,7 @@ fn is_question_root(
     Ok(roots.iter().any(|root| root == target))
 }
 
+#[cfg(test)]
 fn live_raise(current: &[api::Attitude]) -> bool {
     !current.is_empty()
 }
@@ -135,27 +135,7 @@ async fn checked_confirmed_target(space: &str, question: &str, target: &str) -> 
     if is_question_root(&open::snapshot(space)?, question, target)? {
         return Ok(());
     }
-    let current = api::current(
-        space.to_owned(),
-        vec![format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY)],
-        Some(vec![open::physical(space, target)?]),
-    )
-    .await?;
-    if !live_raise(&current) {
-        return Err("node_missing".into());
-    }
-    // A live raise alone can be stranded when its last edge to a root was retracted.
-    let map = read::map(
-        space,
-        question,
-        &Lens {
-            voices: Voices::Both,
-            basis: Bases::Both,
-            dropped: vec![],
-        },
-    )
-    .await?;
-    if map.nodes.iter().any(|node| node.id == target) {
+    if read::raised_in_map(space, question, target).await? {
         Ok(())
     } else {
         Err("node_missing".into())
