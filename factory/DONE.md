@@ -415,3 +415,13 @@ Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: e
 - Protects: core (#180), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
 - Done 2026-12-16 (PR #186, rebase 9430dc3e; builder Codex, reviewer Claude, 3 rounds: r1 1/5, r2 1/2, r3 0/0; adversary not run (no boundaries), user-sim ACCEPTED; ~1.4 h in flight). C4 contract reads go through the opinion lens, so CI no longer flakes on a judge assessment between reads; a steered target no longer piles up identical drafts; a sorter rerun after a step conflict asks again instead of replaying a stale verdict. Fixes #180 #184, Refs #183. Leftover #188 (stray sorter item per race). Flake #187 (run-demo 409) still open.
+
+### S558: deliberation upkeep (#187, #188, #109, #183, #165)
+Upkeep lane. Sketched 2026-12-16 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Flake first: #187. The `api.run-demo` check in `scripts/c4_contracts.py` no longer fails with an HTTP 409 now and then; find why the call conflicts (a run still settling, a reused space) and fix the cause, not the retry count.
+2. Core: #188 (a sorter rerun after a step conflict leaves no stray sorter item) and #109 (S343 leftovers: "I disagree that X because Y" attacks X; a claim highlights its lines; the rough panel), each as its issue states.
+3. Then polish where cheap: what is left of #183 (S555 P1.2 to P1.7) and #165 (warm preview confirmation slows to ~900 ms after ~30 spaces).
+- Touches: deliberation `scripts/c4_contracts.py`, `logic/`, `ui-src/`, its tests. Interfaces: none changed.
+- Protects: flaky CI (#187), core (#188, #109), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+- Done 2026-12-16 (PR #190, rebase fbc4f9e1; builder Codex, reviewer Claude, 3 rounds + 1 CI answer: r1 1/6, r2 1/4, r3 0/2). Fixes #187 #109 #183; Refs #165, #188 (deferred by ruling A). A person who starts the offline demo while other questions are mid-round gets the demo, a typed refusal or a retryable state_conflict, never a raw 409. Accepted AR2.1. Leftovers #191 #192 #193. ~4 h in flight.
