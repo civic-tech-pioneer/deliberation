@@ -72,7 +72,7 @@ test('ac2_selected_line_names_and_opens_its_linked_claims', () => {
   expect(line.querySelector('.map-transcript-selection')?.textContent).toContain('Selected transcript line');
   expect(line.querySelector('.map-transcript-claims')?.textContent).toContain('Linked claims');
   const links = Array.from(line.querySelectorAll('.map-transcript-claims button')) as HTMLButtonElement[];
-  expect(links.map(link => link.textContent)).toEqual(['Costs rise', 'Delay hurts']);
+  expect(links.map(link => link.textContent)).toEqual(['Open Costs rise', 'Open Delay hurts']);
   links[1].click(); expect(opened).toHaveBeenCalledWith('n2');
 });
 
