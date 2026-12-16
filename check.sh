@@ -33,6 +33,7 @@ if [ -f wit/world.wit ]; then
   step python3 scripts/ac1_cross_mod_contracts.py
   step python3 scripts/c4_contracts.py
   step python3 scripts/regress_S558_run_demo_never_raw_409.py
+  step python3 scripts/regress_S563_open_never_raw_409.py
 fi
 if [ -f ui-src/package.json ]; then
   ( cd ui-src && step npm ci && step npm run typecheck && step npm test && {
