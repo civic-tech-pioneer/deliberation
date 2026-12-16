@@ -5,6 +5,23 @@ import App from './App';
 
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
 
+it.each([
+  ['state_conflict', /another question was opening|try again/i, false],
+  ['not_granted', /Approve Deliberation/, true],
+])('ac1_ac2_196_p2_4_open_%s_gives_a_useful_action', async (code, wording, needsLink) => {
+  history.replaceState(null, '', '?space=pool');
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [] } : name === 'api.open' ? { err: code } : { ok: [] }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const input = host.querySelector('#question') as HTMLInputElement;
+  input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toMatch(wording));
+  expect(host.querySelector('[role=alert] a')?.getAttribute('href')?.includes('space=pool') ?? false).toBe(needsLink);
+  dispose();
+});
+
 it('F-PAG-5 ac1 keeps the demo map in the URL for Back from Attitudes', async () => {
   window.watane = { call: vi.fn(async (name: string, args: { space?: string }) => {
     if (name === 'api.run-demo') return { ok: 'q-demo' };

@@ -44,6 +44,17 @@ it('F-PAG-6 ac2 shows the Attitudes action when a live open needs a grant', asyn
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
+it('ac1_196_p2_4_live_conflict_asks_to_retry', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const input = host.querySelector('#demo-question') as HTMLInputElement;
+  input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toMatch(/try again/i));
+  dispose();
+});
+
 it('ac1_one_click_replays_through_deliberation_and_opens_live_map', async () => {
   const calls: { name: string; args: unknown }[] = [];
   window.watane = { call: vi.fn(async (name, args) => { calls.push({ name, args }); return { ok: 'q-demo' }; }), on: vi.fn() };

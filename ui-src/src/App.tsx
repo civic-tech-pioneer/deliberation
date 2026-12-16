@@ -37,6 +37,14 @@ export default function App() {
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [loading, setLoading] = createSignal(false);
+  const attitudesUrl = () => {
+    const url = new URL(window.location.href);
+    url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
+    if (!url.hostname.startsWith('attitudes.')) url.hostname = `attitudes.${url.hostname}`;
+    url.pathname = '/';
+    url.search = `?space=${encodeURIComponent(space().trim())}`;
+    return url.toString();
+  };
   const creatorLabel = (creator: string) => creator === 'page' || creator === 'self' ? 'you' : creator.startsWith('agent:') ? `agent (${creator.slice(6)})` : creator;
   const active = () => rows().find(row => row.id === selected());
   const select = (id: string, target = space().trim()) => {
@@ -105,14 +113,14 @@ export default function App() {
         : await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
       await call('govern', { space: loaded(), question: id, budget: { claims: claims(), rounds: rounds() }, roles: null, judges: null, muted: null });
       setQuestion(''); setSubject(''); setPositions(''); setReadings(''); await refresh(); select(id);
-    } catch (reason) { setError(readableError(reason)); }
+    } catch (reason) { setError(String(reason).includes('state_conflict') ? 'Another question was opening at the same time; try again.' : readableError(reason)); }
     finally { setBusy(false); }
   };
   onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>
-    <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
+    <Show when={error()}><p role="alert" class="error">{error()}<Show when={error().includes('Approve Deliberation in Attitudes')}>{' '}<a href={attitudesUrl()}>Open Attitudes for this space</a>.</Show></p></Show>
     <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
     <LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
     <Demo space={loaded()} onOpen={(demoSpace, id) => { if (demoSpace === 'demo') { setClaims(4); setRounds(1); setRoles('proposer\nproposer-2'); setJudges('jev'); setMuted(''); } setSpace(demoSpace); void refresh(demoSpace, id); }} />
