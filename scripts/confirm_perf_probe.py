@@ -72,7 +72,7 @@ def main():
     except BaseException:
         try:
             stop()
-        except subprocess.CalledProcessError as error:
+        except (subprocess.CalledProcessError, OSError) as error:
             print(f'preview stop failed: {error}', file=sys.stderr)
         raise
     else:
