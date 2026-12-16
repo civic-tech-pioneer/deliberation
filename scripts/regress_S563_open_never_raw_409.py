@@ -7,7 +7,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
-from c4_contracts import deliberation_access, page
+from c4_contracts import deliberation_access, page, page_error
 from preview import serve, stop
 
 
@@ -40,6 +40,9 @@ def main():
         port = preview['result']['api'].split(':')[2].split('/')[0]
         spaces = [f'regress-s563-open-{time.time_ns()}-{i}' for i in range(12)]
         for space in spaces:
+            assert page_error(port, 'deliberation', 'api.open', {
+                'space': space, 'subject': None, 'question': 'Grant probe', 'positions': [],
+            }) == 'not_granted'
             access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': space}))
             page(port, 'attitudes', 'owner.approve', {
                 'space': space, 'identity': access['identity'],
