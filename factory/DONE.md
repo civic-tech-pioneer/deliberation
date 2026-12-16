@@ -445,3 +445,13 @@ Upkeep lane. Sketched 2026-12-16 by Deputy Rock, without a spec-check (upkeep: e
 - Protects: core (#196 P2.1, P2.2), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
 - Done 2026-12-16 (PR #198, rebase 6f81c4c6; builder Codex, reviewer Claude; 3 rounds: r1 2/9, r2 1/8 (deputy regrade), r3 0/7; adversary not run (boundaries empty); user-sim REJECTED r3 on the Govern form only, cut to #199; about 14 h in flight). Digest: after a person switches questions on the map, nothing of the previous question shows under the new one: no late Inspect, taken item, transcript selection or transcript draft, and late writes land on their own question. Refs #196, #193. Polish #200.
+
+### S570: deliberation upkeep: the Govern form after a question switch (#199, #188, #200)
+Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first (#199): after a person switches questions, the Govern form's Roles, Judges and Muted show the new question's values, and Save governance never writes the previous question's lists to the new one (the user-sim's red test is in the S567 r3 review comment). As S567 outcome 1: nothing of the previous question shows under the new one.
+2. #188: a sorter rerun after a step conflict leaves no stray sorter item.
+3. Then #200 (P3.2 to P3.7), and what is left of #196 and #193, where cheap.
+- Touches: deliberation `ui-src/src/App.tsx`, `ui-src/src/Map.tsx`, `ui-src/src/Demo.tsx` and their tests, the sorter step's code (#188), `design/map/TECHNICAL.md`. Interfaces: none changed.
+- Protects: core (#199, #188), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+- Done 2026-12-16 (PR #202, rebase 4d4e45f7; builder Codex, reviewer Claude; 2 rounds: r1 1/5, r2 0/2; adversary not run (boundaries empty); user-sim REJECTED r2 on the predating budget only, cut to #204; about 2 h in flight). Digest: after a question switch the Govern form carries nothing of the previous question; it says what the defaults are and that it cannot read the saved lists, a filled box visibly replaces a list, and removing one needs a shown Clear tick. Fixes #199; Refs #200; #188 left under the S558 ruling. Accepted AL1.1 (#203) and the demo-prefill race. Polish #205.
