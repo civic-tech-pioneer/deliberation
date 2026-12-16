@@ -406,3 +406,32 @@ it('s563_f1_2_switching_question_discards_queued_old_map', async () => {
   expect(host.querySelector('.map-new')).toBeNull();
   dispose();
 });
+
+it('s563_f1_2_switching_loaded_question_hides_old_claim_while_next_read_waits', async () => {
+  // F-PAG-5: a selected q1 must disappear as soon as the page selects q2.
+  const node = (question: string) => ({ id: question, text: `Claim of ${question}`, kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true });
+  let releaseQ2!: () => void;
+  const held = new Promise<void>(resolve => { releaseQ2 = resolve; });
+  window.watane = { call: vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') {
+      if (args.question === 'q2') await held;
+      return { ok: { question: args.question, nodes: [node(args.question!)] } };
+    }
+    if (name === 'api.inspect') return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  let switchQuestion!: (question: string) => void;
+  const dispose = render(() => {
+    const [question, setQuestion] = createSignal('q1');
+    switchQuestion = setQuestion;
+    return <Map space="pool" question={question()} />;
+  }, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Claim of q1'));
+  switchQuestion('q2');
+  expect(host.textContent).not.toContain('Claim of q1');
+  releaseQ2();
+  await vi.waitFor(() => expect(host.textContent).toContain('Claim of q2'));
+  expect(host.querySelector('.map-new')).toBeNull();
+  dispose();
+});

@@ -425,7 +425,21 @@ export default function Map(props: { space: string; question: string; state?: st
     <strong><Glide value={edge.credence} previous={prior()[edge.id]} label={`${present(edge.id)} credence`} /></strong> <button class="secondary" onClick={() => void inspect(edge.id)}>Inspect</button>
     <Show when={!seen.has(edge.id) && (argumentsFor(edge.id, 'support').length > 0 || argumentsFor(edge.id, 'attack').length > 0)}><div class="map-replies">{renderCount(edge.id)}{renderEdges(edge.id, 'support', new Set([...seen, edge.id]))}{renderEdges(edge.id, 'attack', new Set([...seen, edge.id]))}</div></Show>
   </article>}</For></div></Show>;
-  createEffect(() => { props.space; props.question; lens(); dropped(); setDetail(null); void refresh(); });
+  let shownQuestion = '';
+  createEffect(() => {
+    const key = `${props.space}|${props.question}`;
+    lens(); dropped();
+    request++; // Invalidate the in-flight response before its queued replacement starts.
+    if (shownQuestion && shownQuestion !== key) {
+      setNodes(reconcile([])); setRoots([]); setResearch([]); setCruxes([]);
+      setFailures([]); setWorkItems([]); setSummaries({}); setSways({});
+      setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
+      readFor = '';
+    }
+    shownQuestion = key;
+    setDetail(null);
+    void refresh();
+  });
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
@@ -461,7 +475,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { await refresh(); } }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
