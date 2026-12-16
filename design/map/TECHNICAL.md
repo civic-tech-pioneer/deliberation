@@ -95,7 +95,8 @@ it reads again and redoes the change, at most three times, then returns
 `state_conflict`; a raw host conflict never reaches a caller.
 Not protected (S558 AR2.1): two `run-demo` calls started at once can return
 `state_conflict`, as with `finish_open`; each caller may retry its preview.
-A conflicting final flush after a successful open can return `state_conflict` after the question was committed; retry then finds it already open and does not start its round (S563 R1.b, accepted).
+A conflicting final flush after a successful open can return `state_conflict` after the question was committed; retry then finds it already open and does not start its round (S563 R1.b, accepted). The creator's next change to the question starts its round through `explore_on` and `continue_round`.
+Not protected (S563 R2.a, accepted): when tabs open questions in one space concurrently, a losing tab's `state_conflict` alert can be cleared by the winner's changed-event refresh. The person can refresh the list and retry opening the question.
 Watane host rc.10 can panic at `async_instance.rs:972` during overlapping calls or plain page loads with running rounds (watane#822, S563 R1.a); this is a host limit.
 
 A role answer is held as a private round draft until the creator confirms it
