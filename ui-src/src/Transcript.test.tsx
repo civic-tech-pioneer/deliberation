@@ -65,6 +65,28 @@ test('s548_r1_p1_2_f_shw_d7_selected_line_marks_only_its_turn', () => {
   expect(host.querySelector('#transcript-line-abc123-13')?.getAttribute('aria-current')).toBe('location');
 });
 
+test('ac2_selected_line_names_and_opens_its_linked_claims', () => {
+  const opened = vi.fn(); const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [{ turn: 4, speaker: 'Eve', text: 'Costs rise', claims: ['Costs rise', 'Delay hurts'], nodes: ['n1', 'n2'] }], rejected: [] }]} selectedLine={{ transcript: 'abc123', turn: 4 }} labels={{ n1: 'Costs rise', n2: 'Delay hurts' }} onImport={async () => {}} onOpen={opened} />, host);
+  const line = host.querySelector('#transcript-line-abc123-4')!;
+  expect(line.querySelector('.map-transcript-selection')?.textContent).toContain('Selected transcript line');
+  expect(line.querySelector('.map-transcript-claims')?.textContent).toContain('Linked claims');
+  const links = Array.from(line.querySelectorAll('.map-transcript-claims button')) as HTMLButtonElement[];
+  expect(links.map(link => link.textContent)).toEqual(['Costs rise', 'Delay hurts']);
+  links[1].click(); expect(opened).toHaveBeenCalledWith('n2');
+});
+
+test('ac1_claim_selection_marks_all_its_source_lines', () => {
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [
+    { turn: 1, speaker: 'Eve', text: null, claims: ['A'], nodes: ['n1'] },
+    { turn: 2, speaker: 'Bob', text: null, claims: ['B'], nodes: ['n2'] },
+    { turn: 3, speaker: 'Eve', text: null, claims: ['A'], nodes: ['n1'] },
+  ], rejected: [] }]} selected="n1" onImport={async () => {}} onOpen={() => {}} />, host);
+  expect(Array.from(host.querySelectorAll('.map-transcript-selection')).map(mark => mark.closest('li')?.id)).toEqual(['transcript-line-abc123-1', 'transcript-line-abc123-3']);
+  expect(Array.from(host.querySelectorAll('.map-transcript-selection')).map(mark => mark.textContent)).toEqual(['Source line for selected claim', 'Source line for selected claim']);
+});
+
 test('s548_r1_p1_3_f_shw_d7_import_confirmation_returns_to_panel_top', async () => {
   const host = document.createElement('div'); document.body.append(host);
   const [records, setRecords] = createSignal<TranscriptRecord[]>([]);
