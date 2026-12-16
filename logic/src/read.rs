@@ -1079,30 +1079,39 @@ mod tests {
 
     #[test]
     fn ac1_raised_graph_membership_requires_path_to_root() {
-        let subjects = [("e1", "s1", "root"), ("cut", "away", "root")]
-            .into_iter()
-            .map(|(id, source, target)| {
-                (
-                    id.to_string(),
-                    open::SubjectEntry {
-                        public_id: id.into(),
-                        physical_id: format!("p-{id}"),
-                        kind: "deliberation.edge".into(),
-                        title: id.into(),
-                        source: Some(source.into()),
-                        target: Some(target.into()),
-                        polarity: Some("support".into()),
-                    },
-                )
-            })
-            .collect();
+        let subjects = [
+            ("e1", "s1", "root"),
+            ("cut", "away", "root"),
+            ("orphan", "retracted-source", "root"),
+        ]
+        .into_iter()
+        .map(|(id, source, target)| {
+            (
+                id.to_string(),
+                open::SubjectEntry {
+                    public_id: id.into(),
+                    physical_id: format!("p-{id}"),
+                    kind: "deliberation.edge".into(),
+                    title: id.into(),
+                    source: Some(source.into()),
+                    target: Some(target.into()),
+                    polarity: Some("support".into()),
+                },
+            )
+        })
+        .collect();
         let roots = vec!["root".to_string()];
-        let raised = ["s1", "e1", "away"].map(String::from).into_iter().collect();
+        let raised = ["s1", "e1", "away", "orphan"]
+            .map(String::from)
+            .into_iter()
+            .collect();
         let active = active_raised_nodes(&subjects, &roots, &raised);
         assert!(active.contains("s1"));
         assert!(active.contains("e1"));
         assert!(!active.contains("away"));
         assert!(!active.contains("cut"));
+        assert!(active.contains("orphan"));
+        assert!(!active.contains("retracted-source")); // its raise was retracted (P1.4)
     }
 
     #[test]

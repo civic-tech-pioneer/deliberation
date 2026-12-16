@@ -1,18 +1,14 @@
 """Measure warm confirmation latency across 30 spaces (TECHNICAL 4, F-ROL-3).
 
 Run from the repository root with ``python3 scripts/confirm_perf_probe.py``.
-The probe starts its own preview, creates 32 spaces, and stops that preview in
-``finally``; do not run it alongside another preview you need to keep.
+``preview.serve()`` reuses a running preview and removes ``ui-src/node_modules``.
+The probe creates 32 spaces and stops the preview in ``finally``, including if
+startup or port discovery fails; do not run it with a preview you need to keep.
 """
 import time
 
 from c4_contracts import answer, deliberation_access, page, page_error, proposer_round
 from preview import serve, stop
-
-
-preview = serve()
-port = preview['result']['api'].split(':')[2].split('/')[0]
-prefix = f's531-perf-{time.time_ns()}'
 
 
 def opened(space):
@@ -57,14 +53,23 @@ def trial(space):
     print(space, 'confirm_ms', round((time.perf_counter() - start) * 1000), 'made', made, flush=True)
 
 
-try:
-    trial(prefix + '-initial')
-    for i in range(30):
-        space = f'{prefix}-fill-{i}'
-        _, qid, _ = opened(space)
-        page(port, 'deliberation', 'api.pause', {'space': space, 'question': qid})
-        if i in (9, 19, 29):
-            print('filled', i + 1, flush=True)
-    trial(prefix + '-after30')
-finally:
-    stop()
+def main():
+    global port
+    try:
+        preview = serve()
+        port = preview['result']['api'].split(':')[2].split('/')[0]
+        prefix = f'confirm-perf-{time.time_ns()}'
+        trial(prefix + '-initial')
+        for i in range(30):
+            space = f'{prefix}-fill-{i}'
+            _, qid, _ = opened(space)
+            page(port, 'deliberation', 'api.pause', {'space': space, 'question': qid})
+            if i in (9, 19, 29):
+                print('filled', i + 1, flush=True)
+        trial(prefix + '-after30')
+    finally:
+        stop()
+
+
+if __name__ == '__main__':
+    main()

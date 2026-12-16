@@ -125,11 +125,6 @@ fn is_question_root(
     Ok(roots.iter().any(|root| root == target))
 }
 
-#[cfg(test)]
-fn live_raise(current: &[api::Attitude]) -> bool {
-    !current.is_empty()
-}
-
 async fn checked_confirmed_target(space: &str, question: &str, target: &str) -> Result<(), String> {
     checked_node(space, target).await?;
     if is_question_root(&open::snapshot(space)?, question, target)? {
@@ -923,29 +918,6 @@ mod tests {
             is_question_root(&snapshot, "missing", "r1"),
             Err("question_missing".into())
         );
-    }
-
-    #[test]
-    fn s555_1_ac1_f_map_3_live_raise_needs_current_history() {
-        assert!(!live_raise(&[]));
-        let current = vec![crate::mods::attitudes::api::Attitude {
-            id: "a".into(),
-            space: "s".into(),
-            author: "alice".into(),
-            voice: "alice".into(),
-            subject: "node".into(),
-            kind: "local/deliberation#deliberation.raise".into(),
-            value: vec![],
-            basis: "".into(),
-            prov: crate::mods::attitudes::api::Provenance {
-                capability: "local/deliberation".into(),
-                space: "s".into(),
-                source: "page".into(),
-            },
-            seq: 1,
-            state: "stated".into(),
-        }];
-        assert!(live_raise(&current));
     }
 
     #[test]

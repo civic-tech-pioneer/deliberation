@@ -93,18 +93,21 @@ test('ac1_detail_source_controls_identify_the_selected_turn', async () => {
     if (name === 'api.utterances') return [
       { transcript: record.id, turn: 1, speaker: 'Eve', quote: 'A' },
       { transcript: record.id, turn: 3, speaker: 'Eve', quote: 'A again' },
+      { transcript: 'other-record', turn: 3, speaker: 'Bob', quote: 'A elsewhere' },
     ];
     if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button.secondary')).not.toBeNull());
   (host.querySelector('.map-node-card button.secondary') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-source button')).toHaveLength(2));
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-source button')).toHaveLength(3));
   const buttons = Array.from(host.querySelectorAll('.map-detail-source button')) as HTMLButtonElement[];
-  expect(buttons.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+  expect(buttons.map(button => button.getAttribute('aria-current'))).toEqual([null, null, null]);
   buttons[1].click();
-  expect(buttons.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(buttons.map(button => button.getAttribute('aria-current'))).toEqual([null, 'location', null]);
   expect(host.querySelector('#transcript-line-abc123-3')?.getAttribute('aria-current')).toBe('location');
+  buttons[2].click();
+  expect(buttons.map(button => button.getAttribute('aria-current'))).toEqual([null, null, 'location']);
 });
 test('regress_S365_stale_line_highlight_after_inspecting_another_claim', async () => {
   const host = install((name, args) => {

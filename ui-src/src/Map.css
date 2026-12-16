@@ -130,7 +130,7 @@
 .map-detail-source h4 { margin: 0 0 .4rem; }
 .map-detail-source ul { margin: 0; }
 .map-detail-source li { display: list-item; margin-block: .35rem; }
-.map-detail-source .map-link[aria-pressed="true"] { font-weight: 700; }
+.map-detail-source .map-link[aria-current="location"] { font-weight: 700; }
 @media (min-width: 900px) { .map-transcript { max-width: 32rem; } }
 
 /* Research view for the catalog (TECHNICAL 2, F-SHW-D6). */

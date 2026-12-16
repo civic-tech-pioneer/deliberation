@@ -1,7 +1,7 @@
 //! Capability-owned recorded demo replay (TECHNICAL 5–6, D-S309).
 use crate::mods::attitudes::api;
 use crate::watane::host::{caller, state};
-use crate::{jobs, open, proposer};
+use crate::{commit, jobs, open, proposer};
 use serde_json::{Value, json};
 
 const STORE: &str = "deliberation-demo-v1";
@@ -21,6 +21,18 @@ fn save(data: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_demo_store".to_string())?;
     state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     Ok(())
+}
+
+/// Flush earlier C1 work, then retry a demo state change on fresh state (F-DEL-7).
+fn commit_demo_state<T>(change: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    commit_demo_state_with(change, &state::commit)
+}
+
+fn commit_demo_state_with<T>(
+    change: impl FnMut() -> Result<T, String>,
+    commit: &dyn Fn() -> Result<(), state::StateError>,
+) -> Result<T, String> {
+    commit::committed_with(change, commit)
 }
 
 async fn has_recorded(space: &str, item: &str, kind: &str, role: &str) -> Result<bool, String> {
@@ -60,7 +72,6 @@ pub(crate) async fn run(space: &str) -> Result<String, String> {
     // C1 decides whether the whole space is eligible for recorded replay.
     let root = open::claim(space, QUESTION).await?;
     let item = open::demo_item(space, &root).await?;
-    let mut progress = load()?;
     let replayed: Result<(), String> = async {
         proposer::declare("proposer").await?;
         proposer::declare_demo_judge().await?;
@@ -106,29 +117,35 @@ pub(crate) async fn run(space: &str) -> Result<String, String> {
         }
         let opened = open::open(space, None, Some(QUESTION), &[]).await?;
         let question = opened.question_id;
-        jobs::initialize_paused(
-            space,
-            &question,
-            &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-        )?;
+        let creator = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+        commit_demo_state(|| jobs::initialize_paused(space, &question, &creator))?;
         return Err(reason);
     }
     let opened = open::open(space, None, Some(QUESTION), &[]).await?;
     let question = opened.question_id;
-    if progress[space][&question]["done"] == true {
+    let creator = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    let done = commit_demo_state(|| {
+        if load()?[space][&question]["done"] == true {
+            return Ok(true);
+        }
+        jobs::initialize(space, &question, &creator)?;
+        Ok(false)
+    })?;
+    if done {
         return Ok(question);
     }
-    jobs::initialize(
-        space,
-        &question,
-        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-    )?;
     let _ = proposer::recorded(space, &question, &root).await?;
-    if jobs::view(space, &question)?.state == "paused" {
-        jobs::resume(space, &question)?;
-    }
-    progress[space][&question]["done"] = json!(true);
-    save(&progress)?;
+    commit_demo_state(|| {
+        let mut progress = load()?;
+        if progress[space][&question]["done"] != true {
+            if jobs::view(space, &question)?.state == "paused" {
+                jobs::resume(space, &question)?;
+            }
+            progress[space][&question]["done"] = json!(true);
+            save(&progress)?;
+        }
+        Ok(())
+    })?;
     let _ = crate::mods::deliberation::changes::changed(space.to_owned(), question.clone()).await;
     Ok(question)
 }
