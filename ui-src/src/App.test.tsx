@@ -5,6 +5,44 @@ import App from './App';
 
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
 
+it('regress_S570_govern_shows_question_lists_after_switch', async () => {
+  const rows = ['Bikes', 'Library'].map((title, index) => ({ id: `q${index + 1}`, subject: `s${index + 1}`, title, roots: [], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }));
+  window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
+  (host.querySelectorAll('button.secondary')[0] as HTMLButtonElement).click();
+  (host.querySelectorAll('button.secondary')[1] as HTMLButtonElement).click();
+  const govern = host.querySelector('section[aria-labelledby=govern-title]') as HTMLElement;
+  const shown = (id: string) => `${(govern.querySelector(`#${id}`) as HTMLTextAreaElement).value} ${govern.textContent}`;
+  expect(shown('roles')).toMatch(/proposer/);
+  expect(shown('judges')).toMatch(/jev/i);
+  dispose();
+});
+
+it('f_pag_3_ac2_cleared_edit_keeps_lists_until_explicit_clear_is_visible', async () => {
+  const rows = [{ id: 'q1', subject: 's1', title: 'Library', roots: [], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }];
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
+  (host.querySelector('button.secondary') as HTMLButtonElement).click();
+  const judges = host.querySelector('#judges') as HTMLTextAreaElement;
+  for (const value of ['caller:bob', '']) { judges.value = value; judges.dispatchEvent(new Event('input', { bubbles: true })); }
+  const save = () => (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  save();
+  await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
+  expect(call).toHaveBeenLastCalledWith('api.govern', expect.objectContaining({ judges: null }));
+  const clear = host.querySelector('#clear-judges') as HTMLInputElement;
+  clear.click();
+  expect(host.textContent).toContain('Save will remove all judges');
+  save();
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.govern')).toHaveLength(2));
+  expect(call).toHaveBeenLastCalledWith('api.govern', expect.objectContaining({ judges: [] }));
+  dispose();
+});
+
 it('ac1_ac2_199_govern_switch_drops_previous_lists_and_preserves_untouched_lists', async () => {
   const rows = ['Bikes', 'Library'].map((title, index) => ({ id: `q${index + 1}`, subject: `s${index + 1}`, title, roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }));
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
