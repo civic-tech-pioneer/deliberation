@@ -100,6 +100,20 @@ def page_error(port, host, name, args):
     return result['err']
 
 
+def refused_demo_after_settled(port, pending_space, pending_question, preview_space):
+    """Wait for the preceding round's state commit before checking a refused preview."""
+    pending = {'space': pending_space, 'question': pending_question}
+    for _ in range(80):
+        plan = page(port, 'deliberation', 'api.exploration', pending)
+        if plan['now'] is None:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError(('round did not settle', pending, plan))
+    refusal = page_error(port, 'deliberation', 'api.run-demo', {'space': preview_space})
+    assert refusal == 'role_disabled', refusal
+
+
 def mcp_error(preview, name, args):
     """Call C4 as the preview agent, not the page creator (#126 P2.2)."""
     mcp = preview['result']['mcp']
@@ -1176,6 +1190,10 @@ def main():
         assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
         # F-EXP-10: the failed role step keeps its typed kind.
         assert all('refused:' in detail for detail in failures), failures
+        # A skipped failure may be visible before the runner commits its final
+        # state. Pause that round and wait for its commit before starting a
+        # recorded preview against the same mod state.
+        page(port, 'deliberation', 'api.pause', {'space': second_space, 'question': second_question})
         # regress_S476_tick_recorded_root_clears_proposer_skips (#146, F-EXP-8).
         # Keep the replay separate from run-demo: run-demo consumes its recording
         # before the timer can tick, while owner.replay leaves it for that tick.
@@ -1185,7 +1203,7 @@ def main():
             'space': recorded_space, 'identity': recorded_access['identity'],
             'reads': recorded_access['declared-reads'], 'writes': recorded_access['declared-writes'],
         })
-        assert page_error(port, 'deliberation', 'api.run-demo', {'space': recorded_space}) == 'role_disabled'
+        refused_demo_after_settled(port, second_space, second_question, recorded_space)
         recorded_row = require_one(page(port, 'deliberation', 'api.list', {'space': recorded_space}),
                                    lambda item: item['title'] == 'Should our street plant shade trees?',
                                    'recorded question')
