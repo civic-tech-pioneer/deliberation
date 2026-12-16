@@ -1,5 +1,5 @@
 /** Transcript import and source lines beside the map (design/TECHNICAL.md sections 4–6). */
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { readableError } from './readableError';
 
 export type TranscriptRecord = { id: string; lines: { turn: number; speaker: string; text: string | null; claims: string[]; nodes: string[] }[]; rejected: { turn: number; reason: string }[] };
@@ -8,13 +8,15 @@ const speakersIn = (text: string) => [...new Set(text.split(/\r?\n/).filter(Bool
   if (line.trimStart().startsWith('{')) { try { return String(JSON.parse(line).speaker ?? ''); } catch { return ''; } }
   return line.split(':', 1)[0].trim();
 }).filter(Boolean))];
-export default function Transcript(props: { records: TranscriptRecord[]; onImport: (text: string, speakers: Mapping[], quotes: boolean, agent: boolean) => Promise<void>; onOpen: (node: string) => void; onShow?: (nodes: string[]) => void; selected?: string; selectedLine?: { transcript: string; turn: number } | null; mapNodes?: string[]; labels?: Record<string, string>; kinds?: Record<string, string> }) {
+export default function Transcript(props: { records: TranscriptRecord[]; onImport: (text: string, speakers: Mapping[], quotes: boolean, agent: boolean) => Promise<void>; onOpen: (node: string) => void; onShow?: (nodes: string[]) => void; selected?: string; selectedLine?: { transcript: string; turn: number } | null; selectionScope?: string; mapNodes?: string[]; labels?: Record<string, string>; kinds?: Record<string, string> }) {
   let panel!: HTMLElement;
   const [text, setText] = createSignal('');
   const [mapping, setMapping] = createSignal<Record<string, string>>({});
   const [quotes, setQuotes] = createSignal(false);
   const [agent, setAgent] = createSignal(false);
   const [chosen, setChosen] = createSignal('');
+  let shownScope = props.selectionScope;
+  createEffect(() => { if (shownScope !== props.selectionScope) { shownScope = props.selectionScope; setChosen(''); } });
   const choose = (key: string, nodes: string[]) => { const next = chosen() === key ? '' : key; setChosen(next); props.onShow?.(next ? nodes : []); };
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');

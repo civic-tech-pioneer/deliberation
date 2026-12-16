@@ -270,8 +270,10 @@ export default function Map(props: { space: string; question: string; state?: st
           catch { return null; }
         })));
       }
-      if (current === request) setSummaries(Object.fromEntries(details.filter((row): row is readonly [string, Detail] => row !== null)));
-      setError('');
+      if (current === request) {
+        setSummaries(Object.fromEntries(details.filter((row): row is readonly [string, Detail] => row !== null)));
+        setError('');
+      }
     } catch (reason) { if (current === request) setError(readableError(reason)); }
   };
   let refreshing: Promise<void> | null = null;
@@ -293,6 +295,7 @@ export default function Map(props: { space: string; question: string; state?: st
     return refreshing;
   };
   const inspect = async (id: string) => {
+    const asked = `${props.space}|${props.question}`;
     setSelectedLine(null);
     setSourceNode(null);
     try {
@@ -301,9 +304,10 @@ export default function Map(props: { space: string; question: string; state?: st
         api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null),
         api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => []),
       ]);
+      if (asked !== `${props.space}|${props.question}`) return;
       setDetail(nextDetail); setAttitudeTarget(target); setUtterances(lines); setError('');
     }
-    catch (reason) { setError(readableError(reason)); }
+    catch (reason) { if (asked === `${props.space}|${props.question}`) setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
     setBusy(true);
@@ -434,6 +438,7 @@ export default function Map(props: { space: string; question: string; state?: st
       setNodes(reconcile([])); setRoots([]); setResearch([]); setCruxes([]);
       setFailures([]); setWorkItems([]); setSummaries({}); setSways({});
       setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
+      setTaken(null); setTakenDrafted(''); setFromLine([]); setSelectedLine(null); setSourceNode(null);
       setPrior({}); setMovers({}); setArrived({}); setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
       readFor = '';
@@ -477,7 +482,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />
+    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} selectionScope={`${props.space}|${props.question}`} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
