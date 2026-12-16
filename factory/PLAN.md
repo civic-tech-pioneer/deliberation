@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S570: deliberation upkeep: the Govern form after a question switch (#199, #188, #200)
+Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first (#199): after a person switches questions, the Govern form's Roles, Judges and Muted show the new question's values, and Save governance never writes the previous question's lists to the new one (the user-sim's red test is in the S567 r3 review comment). As S567 outcome 1: nothing of the previous question shows under the new one.
+2. #188: a sorter rerun after a step conflict leaves no stray sorter item.
+3. Then #200 (P3.2 to P3.7), and what is left of #196 and #193, where cheap.
+- Touches: deliberation `ui-src/src/App.tsx`, `ui-src/src/Map.tsx`, `ui-src/src/Demo.tsx` and their tests, the sorter step's code (#188), `design/map/TECHNICAL.md`. Interfaces: none changed.
+- Protects: core (#199, #188), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -19,6 +28,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-16 (Deputy Scissors) S570 sketched as deliberation upkeep without a spec-check. Undo: cheap.
 - 2026-12-16 (Deputy Paper) S567 r2: regraded P2.1 (transcript draft follows a question switch) from polish to blocking, per sketch outcome 1; fixed in r3. S567 r3: CUT the Govern form reset (user-sim REJECTED P3.1, App.tsx, predates the slice) to #199 (core) and merged with user-sim REJECTED on that point only. Undo: #199.
 - 2026-12-16 (Deputy Scissors) S563 sketched as deliberation upkeep without a spec-check. Undo: cheap.
 - 2026-12-16 (Deputy Scissors) S558 merged on r3 approve (r1 1/6, r2 1/4 stalled -> ruled one focused round on F2.1 only, r3 0/2; user-sim ACCEPTED; adversary not run, boundaries empty). Scope widened from scripts/ to logic/src/demo.rs (TECHNICAL 4: no raw host conflict reaches a caller). Accepted AR2.1 (overlapping run-demo calls get state_conflict; a burst can make every caller lose; retry recovers), recorded in design/map/TECHNICAL.md 4. Follow-ups #192 (api.open same gap, core), #193 (polish), #191 (page-call limit). Undo: reopen as a slice.
