@@ -28,6 +28,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-16 (Deputy Scissors) S570 r1: accepted AL1.1 (the Govern form cannot show saved roles, judges, muted: C4 has no read; follow-up #203) and the demo-prefill race. F1.1 (blank editors drop Jev on one entry) to the builder as blocking. #188 stays under the S558 ruling: my sketch listing it was an error. Undo: #203.
 - 2026-12-16 (Deputy Scissors) S570 sketched as deliberation upkeep without a spec-check. Undo: cheap.
 - 2026-12-16 (Deputy Paper) S567 r2: regraded P2.1 (transcript draft follows a question switch) from polish to blocking, per sketch outcome 1; fixed in r3. S567 r3: CUT the Govern form reset (user-sim REJECTED P3.1, App.tsx, predates the slice) to #199 (core) and merged with user-sim REJECTED on that point only. Undo: #199.
 - 2026-12-16 (Deputy Scissors) S563 sketched as deliberation upkeep without a spec-check. Undo: cheap.
