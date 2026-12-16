@@ -35,7 +35,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
     } catch (reason) {
       const message = String(reason);
       setLiveNeedsAttitudes(message.includes('not_granted') || message.includes('role_disabled') || message.includes('role_missing'));
-      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : `The live demo could not start: ${readableError(message)}`);
+      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : message.includes('state_conflict') ? 'Another question was opening at the same time; try again.' : `The live demo could not start: ${readableError(message)}`);
     } finally { setLiveBusy(false); }
   };
   const [busy, setBusy] = createSignal(false);
