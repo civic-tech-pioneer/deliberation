@@ -136,6 +136,29 @@ pub(crate) async fn run(space: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::watane::host::state::StateError;
+    use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn regress_s558_f1_1_run_demo_retries_jobs_and_progress_after_conflict() {
+        // F-DEL-7: both run-demo state changes must use the same conflict-safe
+        // commit path as other C4 writes; a live round can commit between them.
+        let commits = RefCell::new(vec![Ok(()), Err(StateError::Conflict), Ok(())]);
+        let jobs_updates = Cell::new(0);
+        let progress_updates = Cell::new(0);
+        let result = commit_demo_state_with(
+            || {
+                jobs_updates.set(jobs_updates.get() + 1);
+                progress_updates.set(progress_updates.get() + 1);
+                Ok("demo-question")
+            },
+            &|| commits.borrow_mut().remove(0),
+        );
+        assert_eq!(result, Ok("demo-question"));
+        assert_eq!(jobs_updates.get(), 2);
+        assert_eq!(progress_updates.get(), 2);
+        assert!(commits.borrow().is_empty());
+    }
 
     #[test]
     fn ac1_shipped_proposer_answer_is_the_public_cassette() {
