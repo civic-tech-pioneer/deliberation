@@ -38,6 +38,12 @@ def main():
         preview = serve()
         started = True
         port = preview['result']['api'].split(':')[2].split('/')[0]
+        ungranted = [f'regress-s563-ungranted-{time.time_ns()}-{i}' for i in range(12)]
+        barrier = Barrier(len(ungranted))
+        with ThreadPoolExecutor(max_workers=len(ungranted)) as pool:
+            first = list(pool.map(lambda row: call_open(port, row[1], row[0] % 2 == 0, barrier), enumerate(ungranted)))
+        for space, (status, value) in zip(ungranted, first):
+            assert status == 200 and isinstance(value, dict) and value.get('err') in ('not_granted', 'state_conflict'), (space, status, value)
         spaces = [f'regress-s563-open-{time.time_ns()}-{i}' for i in range(12)]
         for space in spaces:
             assert page_error(port, 'deliberation', 'api.open', {

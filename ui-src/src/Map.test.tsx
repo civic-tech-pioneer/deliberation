@@ -1,6 +1,7 @@
 /** Live map acceptance, owned by design/TECHNICAL.md section 6. @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
+import { createSignal } from 'solid-js';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
@@ -373,4 +374,35 @@ it('F-CRD-7 ac4 tells the reader when research cannot load', async () => {
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-research [role="status"]')?.textContent).toContain('Consensus unavailable'));
+});
+
+
+it('s563_f1_2_switching_question_discards_queued_old_map', async () => {
+  // F-PAG-5: an old request must not populate the new question or mark its nodes New.
+  const node = (question: string) => ({ id: question, text: `Claim of ${question}`, kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true });
+  let releaseQ1: (() => void) | undefined;
+  const q1Held = new Promise<void>(resolve => { releaseQ1 = resolve; });
+  const call = vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') {
+      if (args.question === 'q1') await q1Held;
+      return { ok: { question: args.question, nodes: [node(args.question!)] } };
+    }
+    if (name === 'api.inspect') return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  let switchQuestion!: (question: string) => void;
+  const dispose = render(() => {
+    const [question, setQuestion] = createSignal('q1');
+    switchQuestion = setQuestion;
+    return <Map space="pool" question={question()} />;
+  }, host);
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.map', expect.objectContaining({ question: 'q1' })));
+  switchQuestion('q2');
+  releaseQ1!();
+  await vi.waitFor(() => expect(host.textContent).toContain('Claim of q2'));
+  expect(host.textContent).not.toContain('Claim of q1');
+  expect(host.querySelector('.map-new')).toBeNull();
+  dispose();
 });
