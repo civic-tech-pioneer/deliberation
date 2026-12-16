@@ -7,7 +7,8 @@ import Map from './Map';
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
 const node = (id: string, text: string) => ({ id, text, kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true });
-const detail = (id: string) => ({ id, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] });
+const detail = (id: string, entries: unknown[] = []) => ({ id, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] });
+const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
 it('ac1_196_p2_1_drops_late_inspect_after_question_switch', async () => {
   let aReads = 0;
@@ -70,5 +71,72 @@ it('ac2_196_p2_2_clears_transcript_selection_after_question_switch', async () =>
   setQuestion('qa');
   await vi.waitFor(() => expect(host.querySelector('.map-transcript button[aria-pressed]')).not.toBeNull());
   expect(host.querySelector('.map-transcript button[aria-pressed=true]')).toBeNull();
+  dispose();
+});
+
+it('regress_S567_taken_mark_cleared_after_question_switch', async () => {
+  window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
+    const id = args.question === 'qa' ? 'a' : 'b';
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(id, 'yes')] } };
+    if (name === 'api.worklist') return { ok: [{ kind: 'crux', node: id, priority: 1, detail: 'Check' }] };
+    if (name === 'api.inspect') return { ok: detail(args.node!) };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-worklist li button')).not.toBeNull());
+  (host.querySelector('.map-worklist li button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-worklist [role=status]')?.textContent).toBe('Taken'));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')).toBeNull());
+  await tick();
+  expect(host.querySelector('.map-worklist [role=status]')).toBeNull();
+  dispose();
+});
+
+it('ac2_196_p2_2_clears_stance_draft_note_after_question_switch', async () => {
+  const draft = { kind: 'x.deliberation.stance', state: 'draft', voice: 'self', 'per-mille': 500, source: 'caller:page;' };
+  window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
+    if (name === 'api.inspect') return { ok: detail(args.node!, args.node === 'a' ? [draft] : []) };
+    if (name === 'api.stance') return { ok: null };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
+  const select = host.querySelector('#stance-node') as HTMLSelectElement;
+  select.value = 'a'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  select.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Your stance is pending confirmation'));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.textContent).toContain('Beta claim'));
+  await tick();
+  expect(host.textContent).not.toContain('Your stance is pending confirmation');
+  dispose();
+});
+
+it('claim_target_from_previous_question_is_not_sent_under_next', async () => {
+  const call = vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
+    if (name === 'api.inspect') return { ok: detail('a') };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
+  const target = host.querySelector('#claim-target') as HTMLSelectElement;
+  target.value = 'a'; target.dispatchEvent(new Event('change', { bubbles: true }));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.textContent).toContain('Beta claim'));
+  const text = host.querySelector('#claim-text') as HTMLTextAreaElement;
+  text.value = 'Beta reply'; text.dispatchEvent(new Event('input', { bubbles: true }));
+  text.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.raise-claim', expect.anything()));
+  expect(call).toHaveBeenCalledWith('api.raise-claim', expect.objectContaining({ question: 'qb', target: null }));
   dispose();
 });
