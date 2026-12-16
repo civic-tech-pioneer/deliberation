@@ -435,3 +435,13 @@ Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkee
 - Protects: core (#192, #191), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
 - Done 2026-12-16 (PR #195, rebase 257b2832; builder Codex, reviewer Claude, 2 rounds: r1 2/6, r2 0/7; adversary not run (no boundaries); user-sim REJECTED r2 on two points that predate the slice (P2.1, R2.a), merged with R2.a accepted beside AR2.1). Digest: opening a question never shows a raw host 409, and switching questions no longer shows the previous question's map. Leftovers: #196; host panic upstream: watane#822.
+
+### S567: deliberation upkeep: stale state after a question switch (#196, #193)
+Upkeep lane. Sketched 2026-12-16 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first (#196 P2.1, P2.2): after a person switches questions on the map, nothing of the previous question shows under the new one: a late Inspect does not open, the taken work item and the transcript selection are cleared. The S563 r2 review holds the red test for the late Inspect (it fails at 4a3912b).
+2. Record R2.a (accepted) beside AR2.1 in `design/map/TECHNICAL.md` section 4, and R1.b's recovery (P2.6).
+3. Then #196 P2.3 to P2.5 and P2.7 (watch only), and the rest of #193, where cheap.
+- Touches: deliberation `ui-src/src/Map.tsx`, `ui-src/src/App.tsx` and their tests, `scripts/confirm_perf_probe.py`, `design/map/TECHNICAL.md`. Interfaces: none changed.
+- Protects: core (#196 P2.1, P2.2), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+- Done 2026-12-16 (PR #198, rebase 6f81c4c6; builder Codex, reviewer Claude; 3 rounds: r1 2/9, r2 1/8 (deputy regrade), r3 0/7; adversary not run (boundaries empty); user-sim REJECTED r3 on the Govern form only, cut to #199; about 14 h in flight). Digest: after a person switches questions on the map, nothing of the previous question shows under the new one: no late Inspect, taken item, transcript selection or transcript draft, and late writes land on their own question. Refs #196, #193. Polish #200.
