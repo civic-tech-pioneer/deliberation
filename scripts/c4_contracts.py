@@ -474,16 +474,6 @@ def main():
         shared = {'space': SPACE, 'question': first, 'lens': lens}
         opinion_shared = {**shared, 'lens': {**lens, 'basis': 'opinion'}}
         initial = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': None})
-        # F-CRD-8: named layers and the research read use the same lens.
-        catalog = page(port, 'deliberation', 'api.research', opinion_shared)
-        assert {row['node'] for row in catalog}.issuperset(roots), catalog
-        for layer in ('wlo', 'jnb', 'woe', 'glo', 'euler', 'qe', 'mlp'):
-            layer_answer = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': layer})
-            assert all(row['semantics'] == layer for row in layer_answer), layer_answer
-            assert [row['per-mille'] for row in layer_answer] == [
-                next(reading['per-mille'] for reading in next(item for item in catalog if item['node'] == row['root'])['readings'] if reading['semantics'] == layer)
-                for row in layer_answer
-            ]
         assert page_error(port, 'deliberation', 'api.answer', {**shared, 'semantics': 'unknown-layer'}) == 'unsupported_semantics'
         assert page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': 'dfquad-1'}) == initial
         assert page_error(port, 'deliberation', 'api.govern', {
@@ -561,6 +551,18 @@ def main():
         assert {x['root']: x['per-mille'] for x in after} == {
             roots[0]: 850, roots[1]: 500,
         }, after
+        # F-CRD-8: compare named layers with research only after a stance moves the answer.
+        # The opinion lens keeps this check independent of Jev's assessment.
+        catalog = page(port, 'deliberation', 'api.research', opinion_shared)
+        assert {row['node'] for row in catalog}.issuperset(roots), catalog
+        for layer in ('wlo', 'jnb', 'woe', 'glo', 'euler', 'qe', 'mlp'):
+            layer_answer = page(port, 'deliberation', 'api.answer', {**opinion_shared, 'semantics': layer})
+            assert all(row['semantics'] == layer for row in layer_answer), layer_answer
+            assert any(row['per-mille'] != 500 for row in layer_answer), layer_answer
+            assert [row['per-mille'] for row in layer_answer] == [
+                next(reading['per-mille'] for reading in next(item for item in catalog if item['node'] == row['root'])['readings'] if reading['semantics'] == layer)
+                for row in layer_answer
+            ]
         separate = page(port, 'deliberation', 'api.answer', {**second_opinion, 'semantics': None})
         assert {x['root']: x['per-mille'] for x in separate} == {
             second_roots[0]: 625, second_roots[1]: 500,

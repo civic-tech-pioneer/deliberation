@@ -5,11 +5,13 @@ import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const rootMap = { question: 'q', nodes: [{ id: 'r', text: 'Keep the library open', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] };
+const rootDetail = { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
 
 it('F-PAG-7 F-EXP-8 AF3 recovered role draft stays private until its creator confirms', async () => {
   let pending = true;
   const call = vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: rootMap };
+    if (name === 'api.inspect') return { ok: rootDetail };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
       steps: [{ name: 'proposer', state: 'failed', failure: 'unavailable:service' }],
       drafts: pending ? [{ id: 'd1', node: 'r', proposer: 'proposer-2', text: 'Keep the library open', polarity: 'support' }] : [] } };
@@ -32,6 +34,7 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
     'judge not available [n]: judge-unavailable', 'judge not available [n]: no-account'];
   const call = vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: rootMap };
+    if (name === 'api.inspect') return { ok: rootDetail };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'failed', outcome: null, drafts: [],
       steps: [...failures.map(failure => ({ name: 'proposer', state: 'failed', failure })),
         ...judged.map(failure => ({ name: 'judge', state: 'failed', failure }))] } };
@@ -57,6 +60,7 @@ it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirm
   let dismissed = false;
   const call = vi.fn(async (name: string, args?: { draft?: string }) => {
     if (name === 'api.map') return { ok: rootMap };
+    if (name === 'api.inspect') return { ok: rootDetail };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
       steps: [], drafts: (dismissed ? ['d2'] : ['d1', 'd2']).map(id => ({ id, node: 'r', proposer: 'proposer', text: id, polarity: 'support' })) } };
     if (name === 'api.confirm-round-draft' && args?.draft === 'd1') return { err: 'node_missing' };
@@ -81,6 +85,7 @@ it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirm
 it('S557-2 ac3 F-PAG-7 other confirmation errors keep the draft confirmable', async () => {
   const call = vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: rootMap };
+    if (name === 'api.inspect') return { ok: rootDetail };
     if (name === 'api.round-progress') return { ok: { id: 'q', number: 1, state: 'done', outcome: null,
       steps: [], drafts: [{ id: 'd1', node: 'r', proposer: 'proposer', text: 'Keep the library open', polarity: 'support' }] } };
     if (name === 'api.confirm-round-draft') return { err: 'state_conflict' };
@@ -90,8 +95,9 @@ it('S557-2 ac3 F-PAG-7 other confirmation errors keep the draft confirmable', as
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Confirm proposal'));
+  expect(host.querySelector('.live-map > [role="alert"]')).toBeNull();
   (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('.live-map > [role="alert"]')?.textContent).toBe('State conflict.'));
   expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Confirm proposal'); // #183
 });
 
@@ -106,6 +112,8 @@ it('S557-2 ac3 F-PAG-7 cut-off draft stays dismissible after a reload', async ()
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Dismiss proposal'));
-  expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('for a claim no longer in this map'); // #183
+  const roundText = host.querySelector('[aria-label="Question round"]')?.textContent ?? '';
+  expect(roundText).toContain('for a claim no longer in this map'); // #183
+  expect(roundText.match(/no longer in this map/gi)).toHaveLength(1); // P1.5
   expect(call).not.toHaveBeenCalledWith('api.confirm-round-draft', expect.anything());
 });
