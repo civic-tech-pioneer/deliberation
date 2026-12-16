@@ -110,7 +110,7 @@ export default function App() {
         : await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
       await call('govern', { space: loaded(), question: id, budget: { claims: claims(), rounds: rounds() }, roles: null, judges: null, muted: null });
       setQuestion(''); setSubject(''); setPositions(''); setReadings(''); await refresh(); select(id);
-    } catch (reason) { setError(String(reason).includes('state_conflict') ? 'The question changed while opening; try again.' : readableError(reason), String(reason)); }
+    } catch (reason) { setError(String(reason).includes('state_conflict') ? 'The space changed while your question was opening; try again.' : readableError(reason), String(reason)); }
     finally { setBusy(false); }
   };
   onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });

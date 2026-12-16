@@ -243,3 +243,50 @@ it('p2_8_transcript_edge_link_uses_map_endpoints', async () => {
   expect(host.querySelector('.map-transcript-claims button')?.textContent).toBe('Open argument: Park lanes help argues against Buses are slow');
   dispose();
 });
+
+it('p2_1_transcript_mapping_options_and_status_reset_on_switch', async () => {
+  window.watane = { call: vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.querySelector('#transcript-text')).not.toBeNull());
+  const text = host.querySelector('#transcript-text') as HTMLTextAreaElement;
+  text.value = 'Dana: One claim'; text.dispatchEvent(new Event('input', { bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector('select[aria-label="Map Dana"]')).not.toBeNull());
+  const mapping = host.querySelector('select[aria-label="Map Dana"]') as HTMLSelectElement;
+  mapping.value = 'self'; mapping.dispatchEvent(new Event('change', { bubbles: true }));
+  const checks = host.querySelectorAll('.map-transcript input[type=checkbox]') as NodeListOf<HTMLInputElement>;
+  for (const check of Array.from(checks)) { check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); }
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.textContent).toContain('Claim'));
+  expect((host.querySelector('#transcript-text') as HTMLTextAreaElement).value).toBe('');
+  expect(host.querySelector('select[aria-label="Map Dana"]')).toBeNull();
+  expect(Array.from(host.querySelectorAll('.map-transcript input[type=checkbox]')).every(check => !(check as HTMLInputElement).checked)).toBe(true);
+  const fresh = host.querySelector('#transcript-text') as HTMLTextAreaElement;
+  fresh.value = 'Eve: New claim'; fresh.dispatchEvent(new Event('input', { bubbles: true }));
+  fresh.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(host.querySelector('.map-transcript [role=status]')?.textContent).toContain('Transcript imported.'));
+  setQuestion('qa');
+  await tick();
+  expect(host.querySelector('.map-transcript [role=status]')).toBeNull();
+  dispose();
+});
+
+it('p2_2_switch_fetches_the_new_question_map_once', async () => {
+  const call = vi.fn(async (name: string, args: { question?: string }) => name === 'api.map'
+    ? { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } }
+    : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(call.mock.calls.some(([name, args]) => name === 'api.map' && args.question === 'qa')).toBe(true));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(call.mock.calls.some(([name, args]) => name === 'api.map' && args.question === 'qb')).toBe(true));
+  await tick();
+  expect(call.mock.calls.filter(([name, args]) => name === 'api.map' && args.question === 'qb')).toHaveLength(1);
+  dispose();
+});

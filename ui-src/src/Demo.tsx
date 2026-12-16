@@ -38,7 +38,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       setLiveFailed(true);
       const message = String(reason);
       setLiveNeedsAttitudes(message.includes('not_granted') || message.includes('role_disabled') || message.includes('role_missing'));
-      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : message.includes('state_conflict') ? 'The question changed while the live demo was opening; try again.' : `The live demo could not start: ${readableError(message)}`);
+      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : message.includes('state_conflict') ? 'The demo space changed while your question was opening; try again.' : `The live demo could not start: ${readableError(message)}`);
     } finally { setLiveBusy(false); }
   };
   const [busy, setBusy] = createSignal(false);
@@ -75,7 +75,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
     <p>After starting, follow the Exploration and What needs attention sections in the map below.</p>
     <label for="demo-question">Your question</label><input id="demo-question" value={question()} onInput={event => setQuestion(event.currentTarget.value)} />
     <button class="primary" disabled={liveBusy() || !props.space} onClick={() => void startLive()}>Explore live</button>
-    <Show when={liveStatus()}><p role={liveFailed() ? 'alert' : 'status'}>{liveStatus()} <Show when={liveNeedsAttitudes()}><a href={attitudesUrl('demo')}>Open Attitudes for this space</a></Show></p></Show>
+    <Show when={liveStatus()}><p role={liveFailed() ? 'alert' : 'status'}>{liveStatus()}<Show when={liveNeedsAttitudes()}>{' '}<a href={attitudesUrl('demo')}>Open Attitudes for this space</a></Show></p></Show>
   </section><section aria-label="Offline preview" class="demo-preview">
     <h2>Offline preview</h2>
     <p>Start a question about shade trees in a separate preview space. Its proposer and judge answers are recorded; your live questions stay separate.</p>
