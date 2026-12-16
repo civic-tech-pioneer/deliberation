@@ -434,6 +434,8 @@ export default function Map(props: { space: string; question: string; state?: st
       setNodes(reconcile([])); setRoots([]); setResearch([]); setCruxes([]);
       setFailures([]); setWorkItems([]); setSummaries({}); setSways({});
       setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
+      setPrior({}); setMovers({}); setArrived({}); setError('');
+      markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
       readFor = '';
     }
     shownQuestion = key;

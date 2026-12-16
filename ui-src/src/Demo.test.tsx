@@ -64,6 +64,15 @@ it('ac2_refusals_name_first_use_grants_and_roles', async () => {
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Enable proposer-claim and demo-judge-claim'));
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Attitudes');
+  expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo-preview');
+});
+
+it('s563_p1_2_role_missing_links_to_preview_space', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'role_missing' })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo-preview'));
 });
 
 it('regress_S309_first_use_not_granted_has_attitudes_action', async () => {

@@ -95,6 +95,8 @@ it reads again and redoes the change, at most three times, then returns
 `state_conflict`; a raw host conflict never reaches a caller.
 Not protected (S558 AR2.1): two `run-demo` calls started at once can return
 `state_conflict`, as with `finish_open`; each caller may retry its preview.
+A conflicting final flush after a successful open can return `state_conflict` after the question was committed; retry then finds it already open and does not start its round (S563 R1.b, accepted).
+Watane host rc.10 can panic at `async_instance.rs:972` during overlapping calls or plain page loads with running rounds (watane#822, S563 R1.a); this is a host limit.
 
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the
@@ -517,7 +519,10 @@ it claims (attitudes `F-APP-5`).
   section 5 says.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. Timer ticks may emit `changed`
-  even when no entry was written, causing extra re-reads. C1 marks every
+  even when no entry was written, causing extra re-reads. The page coalesces
+  changed events into one refresh at a time and reads answers and node details
+  in batches of eight to stay below the host's 32 page calls per socket.
+  C1 marks every
   confirmed draft `agent-assisted:`, so a page-authored draft and an
   agent-authored draft share the same label after confirmation. The kit
   shows `agent:local/deliberation` on a person's row when the capability
