@@ -74,6 +74,8 @@ def main():
             assert isinstance(value, dict) and ('ok' in value or 'err' in value), (space, value)
             if space in live:
                 assert value.get('err') in ('live_attitudes_present', 'state_conflict'), (space, value)
+            else:
+                assert isinstance(value.get('ok'), str) or value.get('err') in ('state_conflict', 'role_disabled'), (space, value)
         print('regress_S558_run_demo_never_raw_409: passed')
     finally:
         if started:
