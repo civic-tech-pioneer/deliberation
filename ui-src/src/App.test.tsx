@@ -5,6 +5,28 @@ import App from './App';
 
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
 
+it('ac1_ac2_199_govern_switch_drops_previous_lists_and_preserves_untouched_lists', async () => {
+  const rows = ['Bikes', 'Library'].map((title, index) => ({ id: `q${index + 1}`, subject: `s${index + 1}`, title, roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }));
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
+  const select = (index: number) => (host.querySelectorAll('button.secondary')[index] as HTMLButtonElement).click();
+  const edit = (id: string, value: string) => {
+    const field = host.querySelector(`#${id}`) as HTMLTextAreaElement;
+    field.value = value; field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  select(0);
+  edit('roles', 'sorter'); edit('judges', 'caller:bike-judge'); edit('muted', 'agent:bikes-only');
+  select(1);
+  for (const id of ['roles', 'judges', 'muted']) expect((host.querySelector(`#${id}`) as HTMLTextAreaElement).value).toBe('');
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
+  expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q2', roles: null, judges: null, muted: null }));
+  dispose();
+});
+
 it.each([
   ['state_conflict', /^The space changed while your question was opening; try again\.$/, false],
   ['not_granted', /Approve Deliberation/, true],
