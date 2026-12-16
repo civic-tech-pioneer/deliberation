@@ -2,7 +2,7 @@
 import { createSignal, Show } from 'solid-js';
 import { readableError } from './readableError';
 
-const attitudesUrl = (space: string) => {
+export const attitudesUrl = (space: string) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
   if (!url.hostname.startsWith('attitudes.')) url.hostname = `attitudes.${url.hostname}`;
@@ -15,6 +15,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
   const [question, setQuestion] = createSignal('');
   const [liveBusy, setLiveBusy] = createSignal(false);
   const [liveStatus, setLiveStatus] = createSignal('');
+  const [liveFailed, setLiveFailed] = createSignal(false);
   const [liveNeedsAttitudes, setLiveNeedsAttitudes] = createSignal(false);
   const startLive = async () => {
     const typed = (document.getElementById('demo-question') as HTMLInputElement | null)?.value.trim() || question().trim();
@@ -22,6 +23,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
     setQuestion(typed);
     setLiveBusy(true);
     setLiveStatus('Opening your question in the demo space…');
+    setLiveFailed(false);
     setLiveNeedsAttitudes(false);
     try {
       const opened = await window.watane.call('api.open', { space: 'demo', subject: null, question: typed, positions: [] });
@@ -33,9 +35,10 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       props.onOpen('demo', id);
       setLiveStatus('');
     } catch (reason) {
+      setLiveFailed(true);
       const message = String(reason);
       setLiveNeedsAttitudes(message.includes('not_granted') || message.includes('role_disabled') || message.includes('role_missing'));
-      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : message.includes('state_conflict') ? 'Another question was opening at the same time; try again.' : `The live demo could not start: ${readableError(message)}`);
+      setLiveStatus(message.includes('not_granted') ? 'Approve Deliberation for the demo space in Attitudes, then try again.' : message.includes('role_disabled') || message.includes('role_missing') ? 'Enable both proposer roles in Attitudes, then try again.' : message.includes('state_conflict') ? 'The question changed while the live demo was opening; try again.' : `The live demo could not start: ${readableError(message)}`);
     } finally { setLiveBusy(false); }
   };
   const [busy, setBusy] = createSignal(false);
@@ -72,7 +75,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
     <p>After starting, follow the Exploration and What needs attention sections in the map below.</p>
     <label for="demo-question">Your question</label><input id="demo-question" value={question()} onInput={event => setQuestion(event.currentTarget.value)} />
     <button class="primary" disabled={liveBusy() || !props.space} onClick={() => void startLive()}>Explore live</button>
-    <Show when={liveStatus()}><p role="status">{liveStatus()} <Show when={liveNeedsAttitudes()}><a href={attitudesUrl('demo')}>Open Attitudes for this space</a></Show></p></Show>
+    <Show when={liveStatus()}><p role={liveFailed() ? 'alert' : 'status'}>{liveStatus()} <Show when={liveNeedsAttitudes()}><a href={attitudesUrl('demo')}>Open Attitudes for this space</a></Show></p></Show>
   </section><section aria-label="Offline preview" class="demo-preview">
     <h2>Offline preview</h2>
     <p>Start a question about shade trees in a separate preview space. Its proposer and judge answers are recorded; your live questions stay separate.</p>

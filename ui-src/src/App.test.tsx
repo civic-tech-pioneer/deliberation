@@ -18,7 +18,34 @@ it.each([
   input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
   host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toMatch(wording));
-  expect(host.querySelector('[role=alert] a')?.getAttribute('href')?.includes('space=pool') ?? false).toBe(needsLink);
+  const expectedHref = `${window.location.protocol}//attitudes.${window.location.host}/?space=pool`;
+  expect(host.querySelector('[role=alert] a')?.getAttribute('href') ?? null).toBe(needsLink ? expectedHref : null);
+  dispose();
+});
+
+it('p1_4_list_grant_refusal_links_to_attitudes', async () => {
+  history.replaceState(null, '', '?space=pool');
+  window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('[role=alert] a')?.getAttribute('href')).toBe(`${window.location.protocol}//attitudes.${window.location.host}/?space=pool`));
+  dispose();
+});
+
+it.each(['role_disabled', 'role_missing'])('p1_4_govern_%s_links_to_attitudes', async code => {
+  history.replaceState(null, '', '?space=pool');
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] };
+    if (name === 'api.govern') return { err: code };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert] a')?.getAttribute('href')).toBe(`${window.location.protocol}//attitudes.${window.location.host}/?space=pool`));
   dispose();
 });
 

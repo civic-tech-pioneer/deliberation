@@ -2,7 +2,7 @@
 import { createSignal, For, onMount, Show } from 'solid-js';
 import { LensSwitch, type Lens, Subject } from './kit';
 import Map from './Map';
-import Demo from './Demo';
+import Demo, { attitudesUrl } from './Demo';
 import { readableError } from './readableError';
 
 type Result<T> = { ok: T } | { err: string };
@@ -34,17 +34,14 @@ export default function App() {
   const [roles, setRoles] = createSignal('proposer');
   const [judges, setJudges] = createSignal('jev');
   const [muted, setMuted] = createSignal('');
-  const [error, setError] = createSignal('');
+  const [error, setErrorSignal] = createSignal('');
+  const [needsAttitudes, setNeedsAttitudes] = createSignal(false);
+  const setError = (message: string, code = '') => {
+    setErrorSignal(message);
+    setNeedsAttitudes(['not_granted', 'role_disabled', 'role_missing'].some(refusal => code.includes(refusal)));
+  };
   const [busy, setBusy] = createSignal(false);
   const [loading, setLoading] = createSignal(false);
-  const attitudesUrl = () => {
-    const url = new URL(window.location.href);
-    url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
-    if (!url.hostname.startsWith('attitudes.')) url.hostname = `attitudes.${url.hostname}`;
-    url.pathname = '/';
-    url.search = `?space=${encodeURIComponent(space().trim())}`;
-    return url.toString();
-  };
   const creatorLabel = (creator: string) => creator === 'page' || creator === 'self' ? 'you' : creator.startsWith('agent:') ? `agent (${creator.slice(6)})` : creator;
   const active = () => rows().find(row => row.id === selected());
   const select = (id: string, target = space().trim()) => {
@@ -73,7 +70,7 @@ export default function App() {
       }
       if (target === space().trim()) setAnswers(Object.fromEntries(values));
       setError('');
-    } catch (reason) { setError(readableError(reason)); }
+    } catch (reason) { setError(readableError(reason), String(reason)); }
     finally { setLoading(false); }
   };
   let refreshing: Promise<void> | null = null;
@@ -95,7 +92,7 @@ export default function App() {
     if (name === 'govern' && !validBudget()) { setError('Choose a valid claim and round budget.'); return; }
     setBusy(true);
     try { await call(name, { space: loaded(), ...args }); await refresh(); }
-    catch (reason) { setError(readableError(reason)); }
+    catch (reason) { setError(String(reason).includes('role_missing') ? 'Enable this role in Attitudes, then try again.' : readableError(reason), String(reason)); }
     finally { setBusy(false); }
   };
   const open = async (event: SubmitEvent) => {
@@ -113,14 +110,14 @@ export default function App() {
         : await call<string>('open', { space: loaded(), subject: picked || null, question: typed || null, positions: split(positions()) });
       await call('govern', { space: loaded(), question: id, budget: { claims: claims(), rounds: rounds() }, roles: null, judges: null, muted: null });
       setQuestion(''); setSubject(''); setPositions(''); setReadings(''); await refresh(); select(id);
-    } catch (reason) { setError(String(reason).includes('state_conflict') ? 'Another question was opening at the same time; try again.' : readableError(reason)); }
+    } catch (reason) { setError(String(reason).includes('state_conflict') ? 'The question changed while opening; try again.' : readableError(reason), String(reason)); }
     finally { setBusy(false); }
   };
   onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh(); }); });
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>
-    <Show when={error()}><p role="alert" class="error">{error()}<Show when={error().includes('Approve Deliberation in Attitudes')}>{' '}<a href={attitudesUrl()}>Open Attitudes for this space</a>.</Show></p></Show>
+    <Show when={error()}><p role="alert" class="error">{error()}<Show when={needsAttitudes()}>{' '}<a href={attitudesUrl(space().trim())}>Open Attitudes for this space</a>.</Show></p></Show>
     <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
     <LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
     <Demo space={loaded()} onOpen={(demoSpace, id) => { if (demoSpace === 'demo') { setClaims(4); setRounds(1); setRoles('proposer\nproposer-2'); setJudges('jev'); setMuted(''); } setSpace(demoSpace); void refresh(demoSpace, id); }} />
