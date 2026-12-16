@@ -100,25 +100,6 @@ def page_error(port, host, name, args):
     return result['err']
 
 
-def wait_for_round_commit(port, pending_space, pending_question):
-    """Wait until a preceding round's state commit is visible."""
-    pending = {'space': pending_space, 'question': pending_question}
-    for _ in range(80):
-        plan = page(port, 'deliberation', 'api.exploration', pending)
-        if plan['now'] is None:
-            break
-        time.sleep(0.25)
-    else:
-        raise AssertionError(('round did not settle', pending, plan))
-
-
-def refused_demo_after_settled(port, pending_space, pending_question, preview_space):
-    """Assert a refused preview after the preceding round has settled."""
-    wait_for_round_commit(port, pending_space, pending_question)
-    refusal = page_error(port, 'deliberation', 'api.run-demo', {'space': preview_space})
-    assert refusal == 'role_disabled', refusal
-
-
 def mcp_error(preview, name, args):
     """Call C4 as the preview agent, not the page creator (#126 P2.2)."""
     mcp = preview['result']['mcp']
@@ -731,12 +712,7 @@ def main():
             'space': demo_space, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
-        # The SPACE questions may still have workflow ticks committing after
-        # the reads above. Finish those rounds before run-demo seeds the
-        # recorded preview in the same capability state (#187).
-        for pending_question in (first, second):
-            page(port, 'deliberation', 'api.pause', {'space': SPACE, 'question': pending_question})
-            wait_for_round_commit(port, SPACE, pending_question)
+        # #187: leave the SPACE rounds live; run-demo must own its commit conflicts.
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': demo_space}) == 'role_disabled'
         # F-PAG-6: a person may spend time in Attitudes before enabling roles.
         # A refused preview remains readable but cannot start proposer or Jev work.
@@ -1185,11 +1161,28 @@ def main():
             'space': second_space, 'subject': None,
             'question': 'Should our town add bus lanes?', 'positions': [],
         })
+        # Prepare a fresh preview before starting the round, then call run-demo
+        # while that round is active. No wait or pause hides a competing commit.
+        recorded_space = f's476-recorded-{int(time.time())}'
+        recorded_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': recorded_space}))
+        page(port, 'attitudes', 'owner.approve', {
+            'space': recorded_space, 'identity': recorded_access['identity'],
+            'reads': recorded_access['declared-reads'], 'writes': recorded_access['declared-writes'],
+        })
         page(port, 'deliberation', 'api.govern', {
             'space': second_space, 'question': second_question,
             'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'],
             'judges': ['jev'], 'muted': [],
         })
+        for _ in range(80):
+            active = page(port, 'deliberation', 'api.exploration', {
+                'space': second_space, 'question': second_question,
+            })
+            if active['now'] is not None:
+                break
+            time.sleep(.25)
+        assert active['now'] is not None, active
+        assert page_error(port, 'deliberation', 'api.run-demo', {'space': recorded_space}) == 'role_disabled'
         failures = []
         for _ in range(30):
             failures = [item['detail'] for item in page(port, 'deliberation', 'api.worklist', {
@@ -1201,20 +1194,9 @@ def main():
         assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
         # F-EXP-10: the failed role step keeps its typed kind.
         assert all('refused:' in detail for detail in failures), failures
-        # A skipped failure may be visible before the runner commits its final
-        # state. Pause that round and wait for its commit before starting a
-        # recorded preview against the same mod state.
-        page(port, 'deliberation', 'api.pause', {'space': second_space, 'question': second_question})
         # regress_S476_tick_recorded_root_clears_proposer_skips (#146, F-EXP-8).
         # Keep the replay separate from run-demo: run-demo consumes its recording
         # before the timer can tick, while owner.replay leaves it for that tick.
-        recorded_space = f's476-recorded-{int(time.time())}'
-        recorded_access = deliberation_access(page(port, 'attitudes', 'owner.access', {'space': recorded_space}))
-        page(port, 'attitudes', 'owner.approve', {
-            'space': recorded_space, 'identity': recorded_access['identity'],
-            'reads': recorded_access['declared-reads'], 'writes': recorded_access['declared-writes'],
-        })
-        refused_demo_after_settled(port, second_space, second_question, recorded_space)
         recorded_row = require_one(page(port, 'deliberation', 'api.list', {'space': recorded_space}),
                                    lambda item: item['title'] == 'Should our street plant shade trees?',
                                    'recorded question')

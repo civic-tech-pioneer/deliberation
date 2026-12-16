@@ -76,6 +76,16 @@ test('ac2_selected_line_names_and_opens_its_linked_claims', () => {
   links[1].click(); expect(opened).toHaveBeenCalledWith('n2');
 });
 
+test('p1_1_p1_3_edge_ids_do_not_shift_claim_labels_and_edges_are_named', () => {
+  const host = document.createElement('div'); document.body.append(host);
+  dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [{ turn: 1, speaker: 'Eve', text: null,
+    claims: ['A', 'B'], nodes: ['claim-a', 'edge-a-b', 'claim-b'] }], rejected: [] }]}
+    labels={{ 'claim-a': 'A', 'claim-b': 'B' }} kinds={{ 'claim-a': 'claim', 'edge-a-b': 'edge', 'claim-b': 'claim' }}
+    onImport={async () => {}} onOpen={() => {}} />, host);
+  const labels = Array.from(host.querySelectorAll('.map-transcript-claims button'), button => button.textContent);
+  expect(labels).toEqual(['Open A', 'Open argument: unnamed link', 'Open B']);
+});
+
 test('ac1_claim_selection_marks_all_its_source_lines', () => {
   const host = document.createElement('div'); document.body.append(host);
   dispose = render(() => <Transcript records={[{ id: 'abc123', lines: [

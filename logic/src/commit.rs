@@ -16,7 +16,7 @@ pub(crate) fn committed<T>(change: impl FnMut() -> Result<T, String>) -> Result<
     committed_with(change, &state::commit)
 }
 
-fn committed_with<T>(
+pub(crate) fn committed_with<T>(
     mut change: impl FnMut() -> Result<T, String>,
     commit: &dyn Fn() -> Result<(), StateError>,
 ) -> Result<T, String> {
