@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S558: deliberation upkeep (#187, #188, #109, #183, #165)
+Upkeep lane. Sketched 2026-12-16 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Flake first: #187. The `api.run-demo` check in `scripts/c4_contracts.py` no longer fails with an HTTP 409 now and then; find why the call conflicts (a run still settling, a reused space) and fix the cause, not the retry count.
+2. Core: #188 (a sorter rerun after a step conflict leaves no stray sorter item) and #109 (S343 leftovers: "I disagree that X because Y" attacks X; a claim highlights its lines; the rough panel), each as its issue states.
+3. Then polish where cheap: what is left of #183 (S555 P1.2 to P1.7) and #165 (warm preview confirmation slows to ~900 ms after ~30 spaces).
+- Touches: deliberation `scripts/c4_contracts.py`, `logic/`, `ui-src/`, its tests. Interfaces: none changed.
+- Protects: flaky CI (#187), core (#188, #109), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
