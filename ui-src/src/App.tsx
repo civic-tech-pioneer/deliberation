@@ -34,9 +34,9 @@ export default function App() {
   const [roles, setRoles] = createSignal('');
   const [judges, setJudges] = createSignal('');
   const [muted, setMuted] = createSignal('');
-  const [rolesEdited, setRolesEdited] = createSignal(false);
-  const [judgesEdited, setJudgesEdited] = createSignal(false);
-  const [mutedEdited, setMutedEdited] = createSignal(false);
+  const [clearRoles, setClearRoles] = createSignal(false);
+  const [clearJudges, setClearJudges] = createSignal(false);
+  const [clearMuted, setClearMuted] = createSignal(false);
   const [error, setErrorSignal] = createSignal('');
   const [needsAttitudes, setNeedsAttitudes] = createSignal(false);
   const setError = (message: string, code = '') => {
@@ -50,7 +50,7 @@ export default function App() {
   const select = (id: string, target = space().trim()) => {
     if (id !== selected() || target !== loaded()) {
       setRoles(''); setJudges(''); setMuted('');
-      setRolesEdited(false); setJudgesEdited(false); setMutedEdited(false);
+      setClearRoles(false); setClearJudges(false); setClearMuted(false);
     }
     setSelected(id);
     const url = new URL(window.location.href);
@@ -133,12 +133,28 @@ export default function App() {
       void refresh(demoSpace, id).then(() => {
         if (demoSpace === 'demo' && loaded() === demoSpace && selected() === id) {
           setRoles('proposer\nproposer-2'); setJudges('jev'); setMuted('');
-          setRolesEdited(false); setJudgesEdited(false); setMutedEdited(false);
+          setClearRoles(false); setClearJudges(false); setClearMuted(false);
         }
       });
     }} />
     <section aria-labelledby="list-title"><h2 id="list-title">Questions in this space</h2><Show when={rows().length === 0 && !loading()}><p class="empty">No deliberations here yet.</p></Show><ul><For each={rows()}>{row => <li><article><h3>{row.title}</h3><details><summary>Question subject ID</summary><Subject id={row.subject} title={row.title} /></details><p>State: {row.state} · Creator: {creatorLabel(row.creator)}</p><p>Answer: {answers()[row.id]?.length ? answers()[row.id].map(answer => `${Math.round(answer['per-mille'] / 10)}%`).join(' · ') : 'Pending'}</p><button class="secondary" onClick={() => { setError(''); select(row.id); setClaims(row.budget.claims); setRounds(row.budget.rounds); }}>Inspect and govern</button></article></li>}</For></ul></section>
     <section aria-labelledby="open-title"><h2 id="open-title">Open a deliberation</h2><form onSubmit={event => void open(event)}><p>Enter a typed question or a subject ID whose kind you approved for Deliberation in Attitudes.</p><label for="question">Question</label><input id="question" value={question()} onInput={event => { setQuestion(event.currentTarget.value); setError(''); }} /><label for="known-subject">Previously approved subjects</label><select id="known-subject" value={subject()} onChange={event => { setSubject(event.currentTarget.value); setError(''); }}><option value="">Choose a known subject</option><For each={rows()}>{row => <option value={row.subject}>{row.title}</option>}</For></select><label for="subject">Other approved subject ID</label><input id="subject" value={subject()} onInput={event => { setSubject(event.currentTarget.value); setError(''); }} /><label for="positions">Positions (one per line, up to five)</label><textarea id="positions" value={positions()} onInput={event => { setPositions(event.currentTarget.value); setError(''); }} /><label for="readings">Readings (one per line, up to three, instead of positions)</label><textarea id="readings" value={readings()} onInput={event => { setReadings(event.currentTarget.value); setError(''); }} /><fieldset><legend>Budget</legend><label for="claims">Claims</label><input id="claims" type="number" min="1" value={claims()} onInput={event => { setClaims(Number(event.currentTarget.value)); setError(''); }} /><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" value={rounds()} onInput={event => { setRounds(Number(event.currentTarget.value)); setError(''); }} /></fieldset><button disabled={busy() || loaded() !== space().trim()} type="submit">Open question</button></form></section>
-    <Show when={active()}>{row => <><section aria-labelledby="govern-title"><h2 id="govern-title">Govern {row().title}</h2><p>State: {row().state} · Budget: {row().budget.claims} claims, {row().budget.rounds} {row().budget.rounds === 1 ? 'round' : 'rounds'}</p><fieldset><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={claims()} onInput={event => setClaims(Number(event.currentTarget.value))} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={rounds()} onInput={event => setRounds(Number(event.currentTarget.value))} /></fieldset><p>Enter a list to change it. An untouched list keeps its current setting; clear an edited list to remove its entries.</p><label for="roles">Roles (one per line)</label><textarea id="roles" value={roles()} onInput={event => { setRoles(event.currentTarget.value); setRolesEdited(true); }} /><label for="judges">Judges (one per line)</label><textarea id="judges" value={judges()} onInput={event => { setJudges(event.currentTarget.value); setJudgesEdited(true); }} /><label for="muted">Muted voices (one per line)</label><textarea id="muted" value={muted()} onInput={event => { setMuted(event.currentTarget.value); setMutedEdited(true); }} /><div class="actions"><button disabled={busy()} onClick={() => void act('govern', { question: row().id, budget: { claims: claims(), rounds: rounds() }, roles: rolesEdited() ? split(roles()) : null, judges: judgesEdited() ? split(judges()) : null, muted: mutedEdited() ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div></section><Map space={loaded()} question={row().id} state={row().state} /></>}</Show>
+    <Show when={active()}>{row => <><section aria-labelledby="govern-title">
+      <h2 id="govern-title">Govern {row().title}</h2>
+      <p>State: {row().state} · Budget: {row().budget.claims} claims, {row().budget.rounds} {row().budget.rounds === 1 ? 'round' : 'rounds'}</p>
+      <fieldset><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={claims()} onInput={event => setClaims(Number(event.currentTarget.value))} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={rounds()} onInput={event => setRounds(Number(event.currentTarget.value))} /></fieldset>
+      <p>New questions start with proposer and Jev. This page cannot read this question’s saved roles, judges or muted voices. Empty boxes keep their saved lists.</p>
+      <p>Enter the complete replacement list, one entry per line. A filled box replaces the current list when you save.</p>
+      <label for="roles">Roles (one per line)</label><textarea id="roles" value={roles()} onInput={event => { setRoles(event.currentTarget.value); setClearRoles(false); }} />
+      <label for="clear-roles"><input id="clear-roles" type="checkbox" checked={clearRoles()} onChange={event => { setClearRoles(event.currentTarget.checked); if (event.currentTarget.checked) setRoles(''); }} /> Clear roles</label>
+      <Show when={clearRoles()}><p>Save will remove all roles.</p></Show>
+      <label for="judges">Judges (one per line)</label><textarea id="judges" value={judges()} onInput={event => { setJudges(event.currentTarget.value); setClearJudges(false); }} />
+      <label for="clear-judges"><input id="clear-judges" type="checkbox" checked={clearJudges()} onChange={event => { setClearJudges(event.currentTarget.checked); if (event.currentTarget.checked) setJudges(''); }} /> Clear judges</label>
+      <Show when={clearJudges()}><p>Save will remove all judges.</p></Show>
+      <label for="muted">Muted voices (one per line)</label><textarea id="muted" value={muted()} onInput={event => { setMuted(event.currentTarget.value); setClearMuted(false); }} />
+      <label for="clear-muted"><input id="clear-muted" type="checkbox" checked={clearMuted()} onChange={event => { setClearMuted(event.currentTarget.checked); if (event.currentTarget.checked) setMuted(''); }} /> Clear muted voices</label>
+      <Show when={clearMuted()}><p>Save will remove all muted voices.</p></Show>
+      <div class="actions"><button disabled={busy()} onClick={() => void act('govern', { question: row().id, budget: { claims: claims(), rounds: rounds() }, roles: clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
+    </section><Map space={loaded()} question={row().id} state={row().state} /></>}</Show>
   </main>;
 }

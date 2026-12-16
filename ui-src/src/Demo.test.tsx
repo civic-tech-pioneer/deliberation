@@ -59,6 +59,22 @@ it('ac1_200_p3_6_only_current_demo_failure_is_announced', async () => {
   dispose();
 });
 
+it('p1_3_live_attempt_clears_previous_preview_failure', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const button = (label: string) => Array.from(host.querySelectorAll('button')).find(item => item.textContent === label) as HTMLButtonElement;
+  button('Start offline preview').click();
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Offline preview"] [role=alert]')).not.toBeNull());
+  const input = host.querySelector('#demo-question') as HTMLInputElement;
+  input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  button('Explore live').click();
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Live demo"] [role=alert]')).not.toBeNull());
+  expect(host.querySelector('[aria-label="Offline preview"] [role=alert]')).toBeNull();
+  expect(host.querySelectorAll('[role=alert]')).toHaveLength(1);
+  dispose();
+});
+
 it('ac1_196_p2_4_live_conflict_asks_to_retry', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);

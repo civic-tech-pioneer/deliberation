@@ -38,10 +38,12 @@ it('ac2_200_p3_2_drops_late_inspect_error_after_question_switch', async () => {
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   let aReads = 0;
+  let bReads = 0;
   const call = vi.fn(async (name: string, args: { question?: string; node?: string }) => {
-    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
     if (name === 'api.inspect') {
       if (args.node === 'a' && ++aReads === 2) { await held; return { err: 'old_question_error' }; }
+      if (args.node === 'b') bReads += 1;
       return { ok: detail(args.node!) };
     }
     return { ok: [] };
@@ -54,7 +56,8 @@ it('ac2_200_p3_2_drops_late_inspect_error_after_question_switch', async () => {
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(aReads).toBe(2));
   setQuestion('qb');
-  await vi.waitFor(() => expect(host.textContent).toContain('Claim'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Beta claim'));
+  await vi.waitFor(() => expect(bReads).toBeGreaterThan(0));
   release(); await tick();
   expect(host.querySelector('.live-map [role=alert]')).toBeNull();
   dispose();
