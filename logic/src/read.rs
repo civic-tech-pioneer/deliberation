@@ -166,30 +166,7 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         .filter(|s| raised_physical.contains(s.physical_id.as_str()))
         .map(|s| s.public_id.clone())
         .collect::<BTreeSet<_>>();
-    let mut active = row.root_ids.iter().cloned().collect::<BTreeSet<_>>();
-    loop {
-        let before = active.len();
-        for edge in subjects
-            .values()
-            .filter(|s| s.kind == "deliberation.edge" && raised.contains(&s.public_id))
-        {
-            if edge
-                .target
-                .as_ref()
-                .is_some_and(|target| active.contains(target))
-            {
-                active.insert(edge.public_id.clone());
-                if let Some(source) = &edge.source
-                    && (raised.contains(source) || row.root_ids.contains(source))
-                {
-                    active.insert(source.clone());
-                }
-            }
-        }
-        if active.len() == before {
-            break;
-        }
-    }
+    let active = active_raised_nodes(&subjects, &row.root_ids, &raised);
     let mut arguments = Vec::new();
     for id in &active {
         if let Some(edge) = subjects.get(id).filter(|s| s.kind == "deliberation.edge")
@@ -250,6 +227,38 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         arguments,
         report,
     })
+}
+
+fn active_raised_nodes(
+    subjects: &BTreeMap<String, open::SubjectEntry>,
+    roots: &[String],
+    raised: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut active = roots.iter().cloned().collect::<BTreeSet<_>>();
+    loop {
+        let before = active.len();
+        for edge in subjects
+            .values()
+            .filter(|s| s.kind == "deliberation.edge" && raised.contains(&s.public_id))
+        {
+            if edge
+                .target
+                .as_ref()
+                .is_some_and(|target| active.contains(target))
+            {
+                active.insert(edge.public_id.clone());
+                if let Some(source) = &edge.source
+                    && (raised.contains(source) || roots.contains(source))
+                {
+                    active.insert(source.clone());
+                }
+            }
+        }
+        if active.len() == before {
+            break;
+        }
+    }
+    active
 }
 
 pub(crate) fn list(space: &str) -> Result<Vec<DeliberationRecord>, String> {
@@ -520,6 +529,42 @@ pub(crate) async fn in_map(space: &str, question: &str, node: &str) -> Result<bo
         dropped: vec![],
     };
     Ok(node_in_map(&computed(space, question, &lens).await?, node))
+}
+
+/// Raised graph membership without stances, drafts, or credence (F-ROL-3).
+pub(crate) async fn raised_in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
+    open::declare().await?;
+    let snapshot = open::snapshot(space)?;
+    let row = snapshot
+        .questions
+        .iter()
+        .find(|row| row.question_id == question)
+        .ok_or("question_missing")?;
+    let subjects: BTreeMap<_, _> = snapshot
+        .subjects
+        .into_iter()
+        .map(|subject| (subject.public_id.clone(), subject))
+        .collect();
+    let physical_ids = subjects
+        .values()
+        .map(|subject| subject.physical_id.clone())
+        .collect();
+    let current = api::current(
+        space.to_owned(),
+        vec![owned_kind("deliberation.raise")],
+        Some(physical_ids),
+    )
+    .await?;
+    let raised_physical = current
+        .iter()
+        .map(|attitude| attitude.subject.as_str())
+        .collect::<BTreeSet<_>>();
+    let raised = subjects
+        .values()
+        .filter(|subject| raised_physical.contains(subject.physical_id.as_str()))
+        .map(|subject| subject.public_id.clone())
+        .collect();
+    Ok(active_raised_nodes(&subjects, &row.root_ids, &raised).contains(node))
 }
 
 /// The decision of [`in_map`]: the node is in the question's active set (F-MAP-1).
@@ -1030,6 +1075,34 @@ mod tests {
         assert!(node_in_map(&data, "root"));
         assert!(!node_in_map(&data, "away"));
         assert!(!node_in_map(&data, "missing"));
+    }
+
+    #[test]
+    fn ac1_raised_graph_membership_requires_path_to_root() {
+        let subjects = [("e1", "s1", "root"), ("cut", "away", "root")]
+            .into_iter()
+            .map(|(id, source, target)| {
+                (
+                    id.to_string(),
+                    open::SubjectEntry {
+                        public_id: id.into(),
+                        physical_id: format!("p-{id}"),
+                        kind: "deliberation.edge".into(),
+                        title: id.into(),
+                        source: Some(source.into()),
+                        target: Some(target.into()),
+                        polarity: Some("support".into()),
+                    },
+                )
+            })
+            .collect();
+        let roots = vec!["root".to_string()];
+        let raised = ["s1", "e1", "away"].map(String::from).into_iter().collect();
+        let active = active_raised_nodes(&subjects, &roots, &raised);
+        assert!(active.contains("s1"));
+        assert!(active.contains("e1"));
+        assert!(!active.contains("away"));
+        assert!(!active.contains("cut"));
     }
 
     #[test]
