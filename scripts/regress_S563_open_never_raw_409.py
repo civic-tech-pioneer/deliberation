@@ -32,6 +32,17 @@ def call_open(port, space, readings, barrier):
         return error.code, error.read().decode()
 
 
+def accepted_host_trap(status, value):
+    """R1.a: the host's known overlapping-call trap is not a raw mod conflict."""
+    if status != 422 or not isinstance(value, str):
+        return False
+    try:
+        body = json.loads(value)
+    except ValueError:
+        return False
+    return body == {'error': {'code': 'trap', 'message': 'the mod instance ended before its call returned'}}
+
+
 def main():
     started = False
     try:
@@ -42,8 +53,13 @@ def main():
         barrier = Barrier(len(ungranted))
         with ThreadPoolExecutor(max_workers=len(ungranted)) as pool:
             first = list(pool.map(lambda row: call_open(port, row[1], row[0] % 2 == 0, barrier), enumerate(ungranted)))
+        traps = 0
         for space, (status, value) in zip(ungranted, first):
+            if accepted_host_trap(status, value):
+                traps += 1
+                continue
             assert status == 200 and isinstance(value, dict) and value.get('err') in ('not_granted', 'state_conflict'), (space, status, value)
+        assert traps < len(first), 'no typed ungranted open result was observed'
         spaces = [f'regress-s563-open-{time.time_ns()}-{i}' for i in range(12)]
         for space in spaces:
             assert page_error(port, 'deliberation', 'api.open', {
@@ -58,10 +74,14 @@ def main():
         with ThreadPoolExecutor(max_workers=len(spaces)) as pool:
             results = list(pool.map(lambda row: call_open(port, row[1], row[0] % 2 == 0, barrier), enumerate(spaces)))
         for space, (status, value) in zip(spaces, results):
+            if accepted_host_trap(status, value):
+                traps += 1
+                continue
             assert status == 200, (space, status, value)
             assert isinstance(value, dict) and ('ok' in value or 'err' in value), (space, value)
             assert isinstance(value.get('ok', value.get('err')), str), (space, value)
-        print('regress_S563_open_never_raw_409: passed')
+        assert any(status == 200 for status, _ in results), 'no typed granted open result was observed'
+        print(f'regress_S563_open_never_raw_409: passed ({traps} accepted host traps)')
     finally:
         if started:
             stop()
