@@ -44,6 +44,21 @@ it('F-PAG-6 ac2 shows the Attitudes action when a live open needs a grant', asyn
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
+it('ac1_200_p3_6_only_current_demo_failure_is_announced', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  const input = host.querySelector('#demo-question') as HTMLInputElement;
+  input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  const button = (label: string) => Array.from(host.querySelectorAll('button')).find(item => item.textContent === label) as HTMLButtonElement;
+  button('Explore live').click();
+  await vi.waitFor(() => expect(host.querySelectorAll('[role=alert]')).toHaveLength(1));
+  button('Start offline preview').click();
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Offline preview"] [role=alert]')).not.toBeNull());
+  expect(host.querySelectorAll('[role=alert]')).toHaveLength(1);
+  dispose();
+});
+
 it('ac1_196_p2_4_live_conflict_asks_to_retry', async () => {
   window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
