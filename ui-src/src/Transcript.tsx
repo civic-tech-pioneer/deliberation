@@ -1,5 +1,5 @@
 /** Transcript import and source lines beside the map (design/TECHNICAL.md sections 4–6). */
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js';
 import { readableError } from './readableError';
 
 export type TranscriptRecord = { id: string; lines: { turn: number; speaker: string; text: string | null; claims: string[]; nodes: string[] }[]; rejected: { turn: number; reason: string }[] };
@@ -15,8 +15,7 @@ export default function Transcript(props: { records: TranscriptRecord[]; onImpor
   const [quotes, setQuotes] = createSignal(false);
   const [agent, setAgent] = createSignal(false);
   const [chosen, setChosen] = createSignal('');
-  let shownScope = props.selectionScope;
-  createEffect(() => { if (shownScope !== props.selectionScope) { shownScope = props.selectionScope; setChosen(''); } });
+  createEffect(on(() => props.selectionScope, () => setChosen(''), { defer: true }));
   const choose = (key: string, nodes: string[]) => { const next = chosen() === key ? '' : key; setChosen(next); props.onShow?.(next ? nodes : []); };
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');

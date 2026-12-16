@@ -455,7 +455,8 @@ export default function Map(props: { space: string; question: string; state?: st
       setTaken(null); setTakenDrafted(''); setFromLine([]); setSelectedLine(null); setSourceNode(null);
       setDraftedNode(''); setRefusedDrafts([]); setAttitudeTarget(null); setUtterances([]);
       setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
-      setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion');
+      setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setTakenValue(500);
+      setDropped([]);
       setBusy(false); setSwayShown(''); setResearchFailed(false);
       setPrior({}); setMovers({}); setArrived({}); setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
@@ -489,7 +490,7 @@ export default function Map(props: { space: string; question: string; state?: st
         <div class="map-research-table"><table><thead><tr><th scope="col">Semantics</th><th scope="col">Credence</th></tr></thead><tbody><For each={row.readings}>{reading => <tr><th scope="row">{{ 'dfquad-1': 'DF-QuAD', wlo: 'WLO', jnb: 'JNB', woe: 'WOE', glo: 'GLO', euler: 'Euler', qe: 'QE', mlp: 'MLP' }[reading.semantics] ?? reading.semantics}</th><td>{reading['per-mille'] === null ? 'Unavailable' : percent(reading['per-mille'])}</td></tr>}</For></tbody></table></div>
       </article>}</For>
     </details>
-    <div class="map-board"><div class="map-side"><div class="map-worklist"><Worklist items={kitItems()} onTake={take} /><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
+    <div class="map-board"><div class="map-side"><div class="map-worklist"><For each={[questionKey()]}>{() => <Worklist items={kitItems()} onTake={take} />}</For><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
         <Show when={item().kind === 'confirm'} fallback={<>

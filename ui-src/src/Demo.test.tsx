@@ -38,8 +38,8 @@ it('F-PAG-6 ac2 shows the Attitudes action when a live open needs a grant', asyn
   const field = host.querySelector('#demo-question') as HTMLInputElement;
   field.value = 'Should we plant trees?'; field.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Approve Deliberation'));
-  expect(host.querySelector('[role="status"] a')?.getAttribute('href')).toContain('space=demo');
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Approve Deliberation'));
+  expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('space=demo');
 });
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
@@ -51,7 +51,7 @@ it('ac1_196_p2_4_live_conflict_asks_to_retry', async () => {
   const input = host.querySelector('#demo-question') as HTMLInputElement;
   input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Explore live') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toMatch(/try again/i));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toMatch(/try again/i));
   dispose();
 });
 
