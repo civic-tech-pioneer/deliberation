@@ -38,6 +38,13 @@ use mods::deliberation::changes;
 struct Mod;
 
 async fn finish_open(space: &str, opened: open::Opened) -> Result<String, String> {
+    let result = finish_open_inner(space, opened).await;
+    // Declarations and round start can fail after C1 or identity writes. Flush every exit.
+    commit::committed(|| Ok(()))?;
+    result
+}
+
+async fn finish_open_inner(space: &str, opened: open::Opened) -> Result<String, String> {
     if opened.created {
         proposer::declare("proposer").await?;
         proposer::declare_demo_judge().await?;
