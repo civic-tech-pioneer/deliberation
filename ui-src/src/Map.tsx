@@ -203,7 +203,7 @@ export default function Map(props: { space: string; question: string; state?: st
     const timer = setTimeout(() => { markTimers.delete(timer); set(current => { const next = { ...current }; for (const [id, value] of ids) if (next[id] === value) delete next[id]; return next; }); }, MARK_MS);
     markTimers.add(timer);
   };
-  const refresh = async (afterWrite = false) => {
+  const refreshNow = async (afterWrite = false) => {
     const current = ++request;
     setResearchFailed(false);
     try {
@@ -262,13 +262,35 @@ export default function Map(props: { space: string; question: string; state?: st
       if (current !== request) return;
       setTranscripts(Array.isArray(transcriptRows) ? transcriptRows : []);
       setTranscriptNodes(Array.isArray(importedNodes) ? importedNodes : []);
-      const details = await Promise.all(map.nodes.map(async node => {
-        try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
-        catch { return null; }
-      }));
+      const details: (readonly [string, Detail] | null)[] = [];
+      // A large map must also stay below the host's 32 calls per socket.
+      for (let index = 0; index < map.nodes.length && current === request; index += 8) {
+        details.push(...await Promise.all(map.nodes.slice(index, index + 8).map(async node => {
+          try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
+          catch { return null; }
+        })));
+      }
       if (current === request) setSummaries(Object.fromEntries(details.filter((row): row is readonly [string, Detail] => row !== null)));
       setError('');
     } catch (reason) { if (current === request) setError(readableError(reason)); }
+  };
+  let refreshing: Promise<void> | null = null;
+  let refreshQueued = false;
+  let queuedAfterWrite = false;
+  const refresh = (afterWrite = false): Promise<void> => {
+    refreshQueued = true;
+    queuedAfterWrite ||= afterWrite;
+    if (!refreshing) {
+      refreshing = (async () => {
+        while (refreshQueued) {
+          refreshQueued = false;
+          const nextAfterWrite = queuedAfterWrite;
+          queuedAfterWrite = false;
+          await refreshNow(nextAfterWrite);
+        }
+      })().finally(() => { refreshing = null; });
+    }
+    return refreshing;
   };
   const inspect = async (id: string) => {
     setSelectedLine(null);

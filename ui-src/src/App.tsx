@@ -50,7 +50,7 @@ export default function App() {
   const lensArg = () => ({ ...lens(), dropped: [] as string[] });
   const split = (value: string) => value.split(/\r?\n/).map(part => part.trim()).filter(Boolean);
   const validBudget = () => [claims(), rounds()].every(value => Number.isInteger(value) && value >= 1 && value <= 0xffffffff);
-  const refresh = async (target = space().trim(), pick = '') => {
+  const refreshNow = async (target = space().trim(), pick = '') => {
     if (!target) { setError('Enter a space.'); return; }
     setLoading(true);
     try {
@@ -64,6 +64,21 @@ export default function App() {
       setError('');
     } catch (reason) { setError(readableError(reason)); }
     finally { setLoading(false); }
+  };
+  let refreshing: Promise<void> | null = null;
+  let queued: { target: string; pick: string } | null = null;
+  const refresh = (target = space().trim(), pick = ''): Promise<void> => {
+    queued = { target, pick };
+    if (!refreshing) {
+      refreshing = (async () => {
+        while (queued) {
+          const next = queued;
+          queued = null;
+          await refreshNow(next.target, next.pick);
+        }
+      })().finally(() => { refreshing = null; });
+    }
+    return refreshing;
   };
   const act = async (name: string, args: object) => {
     if (name === 'govern' && !validBudget()) { setError('Choose a valid claim and round budget.'); return; }
