@@ -2,10 +2,11 @@
 
 Run from the repository root with ``python3 scripts/confirm_perf_probe.py``.
 ``preview.serve()`` reuses a running preview and removes ``ui-src/node_modules``.
-The probe creates 32 spaces. Stopping the preview also deletes its data;
-do not run it with a preview you need to keep.
+The probe creates 32 spaces and stops the preview even if startup fails.
+Stopping also deletes its data; do not run it with a preview you need to keep.
 """
 import subprocess
+import sys
 import time
 
 from c4_contracts import answer, deliberation_access, page, page_error, proposer_round
@@ -56,10 +57,8 @@ def trial(space):
 
 def main():
     global port
-    started = False
     try:
         preview = serve()
-        started = True
         port = preview['result']['api'].split(':')[2].split('/')[0]
         prefix = f'confirm-perf-{time.time_ns()}'
         trial(prefix + '-initial')
@@ -71,15 +70,13 @@ def main():
                 print('filled', i + 1, flush=True)
         trial(prefix + '-after30')
     except BaseException:
-        if started:
-            try:
-                stop()
-            except subprocess.CalledProcessError:
-                pass  # Keep the original probe failure.
+        try:
+            stop()
+        except subprocess.CalledProcessError as error:
+            print(f'preview stop failed: {error}', file=sys.stderr)
         raise
     else:
-        if started:
-            stop()
+        stop()
 
 
 if __name__ == '__main__':
