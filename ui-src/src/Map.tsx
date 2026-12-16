@@ -456,7 +456,6 @@ export default function Map(props: { space: string; question: string; state?: st
       setDraftedNode(''); setRefusedDrafts([]); setAttitudeTarget(null); setUtterances([]);
       setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
       setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setTakenValue(500);
-      setDropped([]);
       setBusy(false); setSwayShown(''); setResearchFailed(false);
       setPrior({}); setMovers({}); setArrived({}); setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
@@ -501,7 +500,7 @@ export default function Map(props: { space: string; question: string; state?: st
         </>}><p>Drafts count only after you confirm them on the attitudes page.</p><a href={attitudesUrl(props.space)}>Confirm in Attitudes</a> <button class="secondary" onClick={() => setTaken(null)}>Close</button></Show>
       </section>}</Show></div>
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
-    <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, node.text]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} selectionScope={`${props.space}|${props.question}`} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />
+    <For each={[questionKey()]}>{() => <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, present(node.id)]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />}</For>
     </div>
     <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>

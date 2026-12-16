@@ -6,7 +6,7 @@ import App from './App';
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
 
 it.each([
-  ['state_conflict', /another question was opening|try again/i, false],
+  ['state_conflict', /^The space changed while your question was opening; try again\.$/, false],
   ['not_granted', /Approve Deliberation/, true],
 ])('ac1_ac2_196_p2_4_open_%s_gives_a_useful_action', async (code, wording, needsLink) => {
   history.replaceState(null, '', '?space=pool');
@@ -45,6 +45,7 @@ it.each(['role_disabled', 'role_missing'])('p1_4_govern_%s_links_to_attitudes', 
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Enable this role in Attitudes, then try again.'));
   await vi.waitFor(() => expect(host.querySelector('[role=alert] a')?.getAttribute('href')).toBe(`${window.location.protocol}//attitudes.${window.location.host}/?space=pool`));
   dispose();
 });
