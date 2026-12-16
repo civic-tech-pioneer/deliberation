@@ -281,6 +281,7 @@ pub(crate) struct Action {
 
 pub(crate) const KEPT: &str = "kept: a person raised or took a stance on it";
 pub(crate) const REJECTED_BEFORE: &str = "rejected before";
+pub(crate) const PENDING_BEFORE: &str = "already proposed, awaiting confirmation";
 pub(crate) const ARGUES_SOURCE: &str = "argues the source, not the link";
 const UNKNOWN_NODE: &str = "the sorter named a node that is not in the map";
 

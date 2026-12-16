@@ -769,6 +769,48 @@ fn prefiltered(
     (kept, dropped)
 }
 
+/// Distinguish a proposal awaiting confirmation from one the sorter rejected (P1.1).
+fn prefiltered_pending(
+    proposals: &[(round::Proposal, String)],
+    rejected: &[String],
+    pending: &[String],
+    target: &round::Target,
+) -> (Vec<usize>, BTreeMap<usize, round::Action>) {
+    let already = rejected
+        .iter()
+        .cloned()
+        .chain(pending.iter().cloned())
+        .collect::<Vec<_>>();
+    let (kept, mut dropped) = prefiltered(proposals, &already, target);
+    for (index, action) in &mut dropped {
+        let key = identity::canonical_text(&proposals[*index].0.text);
+        if action.note == round::REJECTED_BEFORE
+            && !rejected
+                .iter()
+                .any(|text| identity::canonical_text(text) == key)
+            && pending
+                .iter()
+                .any(|text| identity::canonical_text(text) == key)
+        {
+            action.note = round::PENDING_BEFORE.into();
+        }
+    }
+    (kept, dropped)
+}
+
+/// The sorter must keep the original proposal indices across creator draft actions (F-EXP-3).
+fn frozen_kept(state: &Value, fallback: Vec<usize>, count: usize) -> Result<Vec<usize>, String> {
+    if state["sorter_kept"].is_null() {
+        return Ok(fallback);
+    }
+    let kept: Vec<usize> = serde_json::from_value(state["sorter_kept"].clone())
+        .map_err(|_| "corrupt_runner_store".to_string())?;
+    if kept.iter().any(|index| *index >= count) || kept.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err("corrupt_runner_store".into());
+    }
+    Ok(kept)
+}
+
 /// Still-private proposals for this target count as earlier work in a later round (#184).
 fn pending_proposals(qrow: &Value, target: &str) -> Vec<round::Proposal> {
     qrow["pending"]
@@ -830,12 +872,9 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
         let proposals = proposals_of(&state);
         let rejected = texts(&qrow["rejected"][&node]);
         let pending = pending_proposals(&qrow, &node);
-        let already = rejected
-            .iter()
-            .cloned()
-            .chain(pending.iter().map(|p| p.text.clone()))
-            .collect::<Vec<_>>();
-        let (kept, _) = prefiltered(&proposals, &already, &target);
+        let pending_texts = pending.iter().map(|p| p.text.clone()).collect::<Vec<_>>();
+        let (current_kept, _) = prefiltered_pending(&proposals, &rejected, &pending_texts, &target);
+        let kept = frozen_kept(&state, current_kept, proposals.len())?;
         let sorting = turn >= proposers.len();
         if sorting && (state["sorter"] != true || state["sorted"] == true || kept.is_empty()) {
             finish_round(data, ctx).await?;
@@ -854,6 +893,10 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
             None => {
                 let n = state["n"].as_u64().unwrap_or(1);
                 let body = if sorting {
+                    // This snapshot belongs to the sorter item, not the current pending set.
+                    let round = &mut data["questions"][space][question]["round"];
+                    round["sorter_kept"] = json!(kept);
+                    round["sorter_pending"] = json!(pending_texts);
                     let chosen = kept
                         .iter()
                         .map(|i| proposals[*i].0.clone())
@@ -1109,16 +1152,16 @@ async fn finish_round(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<(), String
     let proposals = proposals_of(&state);
     let qrow = &data["questions"][space][question];
     let rejected = texts(&qrow["rejected"][&node]);
-    let already = rejected
-        .iter()
-        .cloned()
-        .chain(
-            pending_proposals(qrow, &node)
-                .iter()
-                .map(|p| p.text.clone()),
-        )
-        .collect::<Vec<_>>();
-    let (kept, mut actions) = prefiltered(&proposals, &already, &target);
+    let pending = if state["sorter_pending"].is_array() {
+        texts(&state["sorter_pending"])
+    } else {
+        pending_proposals(qrow, &node)
+            .iter()
+            .map(|p| p.text.clone())
+            .collect()
+    };
+    let (current_kept, mut actions) = prefiltered_pending(&proposals, &rejected, &pending, &target);
+    let kept = frozen_kept(&state, current_kept, proposals.len())?;
     let sorted = state["answer"]
         .as_str()
         .and_then(|answer| round::parse_sorted(answer.as_bytes(), kept.len()).ok())
@@ -1157,7 +1200,10 @@ async fn finish_round(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<(), String
         let Some(action) = actions.get(&index) else {
             continue;
         };
-        if action.outcome == round::Outcome::Drop && action.note != round::REJECTED_BEFORE {
+        if action.outcome == round::Outcome::Drop
+            && action.note != round::REJECTED_BEFORE
+            && action.note != round::PENDING_BEFORE
+        {
             let list = &mut data["questions"][space][question]["rejected"][&node];
             if !list.is_array() {
                 *list = json!([]);
@@ -1375,6 +1421,25 @@ mod tests {
             prefiltered(&proposed, &[pending[0].text.clone()], &target).0,
             Vec::<usize>::new()
         );
+    }
+
+    #[test]
+    fn s557_r1_p1_1_pending_repeat_has_its_own_drop_note() {
+        let proposal = round::Proposal {
+            by: "proposer".into(),
+            text: "Already pending".into(),
+            polarity: "support".into(),
+        };
+        let (kept, dropped) = prefiltered_pending(
+            &[(proposal, "result".into())],
+            &[],
+            &["already pending.".into()],
+            &round::Target::Claim {
+                text: "Root".into(),
+            },
+        );
+        assert!(kept.is_empty());
+        assert_eq!(dropped[&0].note, round::PENDING_BEFORE);
     }
 
     #[test]
