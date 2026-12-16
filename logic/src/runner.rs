@@ -828,6 +828,19 @@ fn pending_proposals(qrow: &Value, target: &str) -> Vec<round::Proposal> {
         .collect()
 }
 
+/// C5's durable key for one role turn in this round.
+fn round_request_key(
+    space: &str,
+    question: &str,
+    node: &str,
+    round: u64,
+    role: &str,
+    attempt: u32,
+    _kept: &[usize],
+) -> String {
+    format!("round:{space}:{question}:{node}:{round}:{role}:{attempt}")
+}
+
 /// One step of a round failed: wait, retry, or skip it (F-EXP-8). Returns the wait, or none
 /// when the step is skipped and the round goes on.
 fn step_failed(data: &mut Value, ctx: &RoundCtx<'_>, label: &str, cause: &str) -> Option<u64> {
@@ -917,7 +930,7 @@ async fn advance(data: &mut Value, ctx: &RoundCtx<'_>) -> Result<Option<u64>, St
         };
         let n = state["n"].as_u64().unwrap_or(1);
         let attempt = attempts(&qrow["proposer"]);
-        let key = format!("round:{space}:{question}:{node}:{n}:{by}:{attempt}");
+        let key = round_request_key(space, question, &node, n, &by, attempt, &kept);
         let answer = proposer::run(space, role, &item, &key)
             .await
             .and_then(|(value, result)| {
@@ -1482,6 +1495,7 @@ mod tests {
         );
         assert_eq!(kept, vec![1]);
         row["round"]["sorter_kept"] = json!(kept);
+        row["round"]["sorter_pending"] = json!([pending[0].text.clone()]);
         row["pending"]
             .as_object_mut()
             .expect("pending drafts")
@@ -1491,6 +1505,49 @@ mod tests {
         let row = &data["questions"]["s"]["q"];
         assert!(row["pending"]["round:2:root:0"].is_null()); // F1.1: sorter did not see this proposal
         assert_eq!(row["pending"]["round:2:root:1"]["text"], "New reason"); // F-EXP-3
+        assert_eq!(row["outcomes"]["root"][0]["note"], round::PENDING_BEFORE); // P2.1
+        assert_eq!(row["rejected"]["root"], json!([])); // P2.1
+    }
+
+    #[test]
+    fn regress_s557_sorter_verdict_follows_replayed_snapshot() {
+        // A creator dismisses a draft while the sorter turn is in flight. Its step conflicts,
+        // so advance reruns with a new kept set. The C5 key must change with that view (F2.1).
+        let mut row = json!({
+            "pending":{"d":{"target":"root","proposer":"proposer","text":"Already pending","polarity":"support"}},
+            "rejected":{"root":[]},
+            "round":{"proposals":[
+                {"by":"proposer","text":"Already pending","polarity":"support","result":"r0"},
+                {"by":"proposer-2","text":"New reason","polarity":"support","result":"r1"}
+            ]}
+        });
+        let target = round::Target::Claim {
+            text: "Root".into(),
+        };
+        let kept = |row: &Value| {
+            let pending = pending_proposals(row, "root");
+            prefiltered_pending(
+                &proposals_of(&row["round"]),
+                &[],
+                &pending.iter().map(|p| p.text.clone()).collect::<Vec<_>>(),
+                &target,
+            )
+            .0
+        };
+        let before = kept(&row);
+        assert_eq!(before, vec![1]);
+        row["pending"].as_object_mut().expect("pending").remove("d");
+        let after = kept(&row);
+        assert_eq!(after, vec![0, 1]);
+        assert_ne!(
+            round_request_key("s", "q", "root", 2, "sorter", 0, &before),
+            round_request_key("s", "q", "root", 2, "sorter", 0, &after),
+            "a replay must not return the verdict for a different sorter proposal set",
+        );
+        assert_eq!(
+            round_request_key("s", "q", "root", 2, "proposer", 0, &before),
+            round_request_key("s", "q", "root", 2, "proposer", 0, &after),
+        );
     }
 
     #[test]
