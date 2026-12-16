@@ -97,7 +97,7 @@ Not protected (S558 AR2.1, accepted): two `run-demo` calls started at once can r
 `state_conflict`, as with `finish_open`; each caller may retry its preview.
 Not protected (S563 R1.b, accepted): a conflicting final flush after a successful open can return `state_conflict` after the question was committed; retry then finds it already open and does not start its round. The creator's next `govern`, `resume`, `steer` or raise on the question starts its round through `explore_on` and `continue_round`; the page's retry of open does so because it governs after opening.
 Not protected (S563 R2.a, accepted): when tabs open questions in one space concurrently, a losing tab's `state_conflict` alert can be cleared by the winner's changed-event list refresh. The person can refresh the list and retry opening the question.
-Watane host rc.10 can panic at `async_instance.rs:972` during overlapping calls or plain page loads with running rounds (watane#822, S563 R1.a); this is a host limit.
+Watane host rc.10 can panic at `async_instance.rs:972` during overlapping calls or plain page loads with running rounds (watane#822, S563 R1.a); this is a host limit. `scripts/regress_S563_open_never_raw_409.py` accepts that exact HTTP 422 trap while still rejecting a raw 409.
 
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the

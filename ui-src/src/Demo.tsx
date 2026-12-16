@@ -18,6 +18,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
   const [liveFailed, setLiveFailed] = createSignal(false);
   const [liveNeedsAttitudes, setLiveNeedsAttitudes] = createSignal(false);
   const startLive = async () => {
+    setError(''); setNeedsAttitudes(false);
     const typed = (document.getElementById('demo-question') as HTMLInputElement | null)?.value.trim() || question().trim();
     if (!typed) { setLiveStatus('Type a question to explore.'); return; }
     setQuestion(typed);
@@ -46,6 +47,7 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
   const [needsAttitudes, setNeedsAttitudes] = createSignal(false);
   const [previewSpace, setPreviewSpace] = createSignal('demo-preview');
   const start = async () => {
+    setLiveStatus(''); setLiveFailed(false); setLiveNeedsAttitudes(false);
     setBusy(true);
     try {
       const target = previewSpace().trim();

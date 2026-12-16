@@ -34,6 +34,32 @@ it('ac1_196_p2_1_drops_late_inspect_after_question_switch', async () => {
   dispose();
 });
 
+it('ac2_200_p3_2_drops_late_inspect_error_after_question_switch', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let aReads = 0;
+  const call = vi.fn(async (name: string, args: { question?: string; node?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
+    if (name === 'api.inspect') {
+      if (args.node === 'a' && ++aReads === 2) { await held; return { err: 'old_question_error' }; }
+      return { ok: detail(args.node!) };
+    }
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const [question, setQuestion] = createSignal('qa');
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(aReads).toBe(2));
+  setQuestion('qb');
+  await vi.waitFor(() => expect(host.textContent).toContain('Claim'));
+  release(); await tick();
+  expect(host.querySelector('.live-map [role=alert]')).toBeNull();
+  dispose();
+});
+
 it('ac2_196_p2_2_clears_taken_work_after_question_switch', async () => {
   window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
