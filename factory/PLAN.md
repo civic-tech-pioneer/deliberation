@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S567: deliberation upkeep: stale state after a question switch (#196, #193)
+Upkeep lane. Sketched 2026-12-16 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first (#196 P2.1, P2.2): after a person switches questions on the map, nothing of the previous question shows under the new one: a late Inspect does not open, the taken work item and the transcript selection are cleared. The S563 r2 review holds the red test for the late Inspect (it fails at 4a3912b).
+2. Record R2.a (accepted) beside AR2.1 in `design/map/TECHNICAL.md` section 4, and R1.b's recovery (P2.6).
+3. Then #196 P2.3 to P2.5 and P2.7 (watch only), and the rest of #193, where cheap.
+- Touches: deliberation `ui-src/src/Map.tsx`, `ui-src/src/App.tsx` and their tests, `scripts/confirm_perf_probe.py`, `design/map/TECHNICAL.md`. Interfaces: none changed.
+- Protects: core (#196 P2.1, P2.2), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
