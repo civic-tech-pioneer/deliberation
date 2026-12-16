@@ -59,7 +59,10 @@ export default function App() {
       setRows(listed);
       select(listed.some(row => row.id === (pick || selected())) ? (pick || selected()) : '', target);
       setLoaded(target);
-      const values = await Promise.all(listed.map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const));
+      const values: (readonly [string, Answer[]])[] = [];
+      for (let index = 0; index < listed.length; index += 8) {
+        values.push(...await Promise.all(listed.slice(index, index + 8).map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const)));
+      }
       if (target === space().trim()) setAnswers(Object.fromEntries(values));
       setError('');
     } catch (reason) { setError(readableError(reason)); }

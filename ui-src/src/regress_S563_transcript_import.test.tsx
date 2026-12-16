@@ -41,6 +41,7 @@ it('regress_S558_transcript_import_refreshes_within_host_page_call_limit', async
   input.value = 'Eve: We should plant trees.'; input.dispatchEvent(new Event('input', { bubbles: true }));
   (host.querySelector('.map-transcript button[type=submit]') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.textContent).toContain('Transcript imported.'));
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.transcripts').length).toBeGreaterThan(1));
   expect(refused).toBe(0);
   expect(peak).toBeLessThanOrEqual(32);
   dispose();
