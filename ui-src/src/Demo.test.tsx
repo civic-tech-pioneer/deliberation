@@ -83,3 +83,12 @@ it('regress_S309_live_attitudes_are_not_fixed_by_attitudes_link', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('already has live attitudes'));
   expect(host.querySelector('[role="alert"] a')).toBeNull();
 });
+
+it('s563_ac1_state_conflict_asks_to_retry_without_attitudes_link', async () => {
+  window.watane = { call: vi.fn(async () => ({ err: 'state_conflict' })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Demo space="own" onOpen={vi.fn()} />, host);
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again'));
+  expect(host.querySelector('[role="alert"] a')).toBeNull();
+});

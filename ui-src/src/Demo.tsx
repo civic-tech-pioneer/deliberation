@@ -54,9 +54,11 @@ export default function Demo(props: { space: string; onOpen: (space: string, que
       props.onOpen(target, result.ok as string);
     } catch (reason) {
       const message = String(reason);
-      setNeedsAttitudes(!message.includes('live_attitudes_present'));
+      setNeedsAttitudes(message.includes('not_granted') || message.includes('role_disabled') || message.includes('role_missing'));
       setError(message.includes('not_granted')
         ? 'Approve Deliberation for the preview space in Attitudes, then try again.'
+        : message.includes('state_conflict')
+          ? 'Another preview was starting at the same time; try again.'
         : message.includes('live_attitudes_present')
           ? 'This space already has live attitudes, so recorded replay cannot start here. Enter a new empty preview space and try again.'
         : message.includes('role_disabled') || message.includes('role_missing')
