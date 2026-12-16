@@ -6,6 +6,15 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S563: deliberation upkeep (#192, #191, #193)
+Upkeep lane. Sketched 2026-12-16 by Deputy Scissors, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #192. `api.open` never surfaces a raw host 409: every exit of `finish_open` ends in the conflict-safe commit (design/map/TECHNICAL.md 4), shown by a live script in the form of `scripts/regress_S558_run_demo_never_raw_409.py`.
+2. #191: one transcript import never exceeds the host's per-socket page-call limit; the issue's red page test passes.
+3. #193 (S558 polish: the demo's state_conflict wording, the run-demo test tightening, r2 P2.1 to P2.4) where cheap.
+- Touches: deliberation `logic/`, `ui-src/`, `scripts/`, their tests. Interfaces: none changed.
+- Protects: core (#192, #191), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -19,6 +28,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-16 (Deputy Scissors) S563 sketched as deliberation upkeep without a spec-check. Undo: cheap.
 - 2026-12-16 (Deputy Scissors) S558 merged on r3 approve (r1 1/6, r2 1/4 stalled -> ruled one focused round on F2.1 only, r3 0/2; user-sim ACCEPTED; adversary not run, boundaries empty). Scope widened from scripts/ to logic/src/demo.rs (TECHNICAL 4: no raw host conflict reaches a caller). Accepted AR2.1 (overlapping run-demo calls get state_conflict; a burst can make every caller lose; retry recovers), recorded in design/map/TECHNICAL.md 4. Follow-ups #192 (api.open same gap, core), #193 (polish), #191 (page-call limit). Undo: reopen as a slice.
 - 2026-12-16 (Deputy Paper, rung 1) S558 BLOCKED 8764a390: option A. #188 (stray sorter item after a runner-state conflict) stays open until attitudes' C1 offers a recoverable or retractable subject operation; C1 unchanged. Same root as S527 AR1.1. Undo: a deliberation fix and orphan cleanup once C1 has the operation.
 - 2026-12-14 (Deputy Scissors) S527 merged on r2 approve (r1 1/5, r2 0/6; adversary not run: boundaries empty; user-sim ACCEPTED, 28 and 42 live kills). Accepted AR1.1: a quit between C1 subject allocation and the mapping commit leaves an invisible orphan subject (fix needs a new C1 operation; recorded in TECHNICAL 4). Polish to #161-#165.
