@@ -4,14 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S557: deliberation upkeep (#180, #183, #184)
-Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: #180. Every pair of `api.answer` reads in `scripts/c4_contracts.py` that compares values across a judge assessment reads through the opinion lens (the S555 review names `:517` and `:566`; check the rest), so CI no longer flakes on Jev's assessment landing between reads.
-2. Then #183 (S555 polish P1.2-P1.7) and #184 (a target steered to expand piles up identical pending drafts) where cheap.
-- Touches: deliberation `scripts/c4_contracts.py`, `logic/`, `ui-src/`, its tests. Interfaces: none changed.
-- Protects: core (#180), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
-
 ## Sketched
 
 ## Done

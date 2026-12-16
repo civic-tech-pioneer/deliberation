@@ -406,3 +406,12 @@ Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: e
 - Protects: core (#178), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
 - Done 2026-12-15 (PR #182, rebase 2f0538f9; builder Codex, reviewer Claude, 1 round: r1 0/7; adversary not run (no boundaries), user-sim ACCEPTED). Fixes #178 #179 #177; #180 stays open (P1.1: two more reads race). Accepted AR1.1 (design/map/TECHNICAL.md Not protected: confirm and dismiss at once); P1.5 widened the S553 AR1.1 note. Leftovers #183, #184.
+
+### S557: deliberation upkeep (#180, #183, #184)
+Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #180. Every pair of `api.answer` reads in `scripts/c4_contracts.py` that compares values across a judge assessment reads through the opinion lens (the S555 review names `:517` and `:566`; check the rest), so CI no longer flakes on Jev's assessment landing between reads.
+2. Then #183 (S555 polish P1.2-P1.7) and #184 (a target steered to expand piles up identical pending drafts) where cheap.
+- Touches: deliberation `scripts/c4_contracts.py`, `logic/`, `ui-src/`, its tests. Interfaces: none changed.
+- Protects: core (#180), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+- Done 2026-12-16 (PR #186, rebase 9430dc3e; builder Codex, reviewer Claude, 3 rounds: r1 1/5, r2 1/2, r3 0/0; adversary not run (no boundaries), user-sim ACCEPTED; ~1.4 h in flight). C4 contract reads go through the opinion lens, so CI no longer flakes on a judge assessment between reads; a steered target no longer piles up identical drafts; a sorter rerun after a step conflict asks again instead of replaying a stale verdict. Fixes #180 #184, Refs #183. Leftover #188 (stray sorter item per race). Flake #187 (run-demo 409) still open.
