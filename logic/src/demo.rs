@@ -65,6 +65,14 @@ async fn has_live_attitudes(space: &str) -> Result<bool, String> {
 }
 
 pub(crate) async fn run(space: &str) -> Result<String, String> {
+    let result = replay(space).await;
+    // C1 work may have left local identity writes pending on any refusal or
+    // error path. Flush them before the host commits this call (F-DEL-7).
+    commit::committed(|| Ok(()))?;
+    result
+}
+
+async fn replay(space: &str) -> Result<String, String> {
     if space.trim().is_empty() {
         return Err("invalid_space".into());
     }

@@ -93,6 +93,8 @@ stop, archive, steer, raise, round-draft confirmation) commits that change on
 its own through `state.commit`. After a `conflict` with a round step's commit
 it reads again and redoes the change, at most three times, then returns
 `state_conflict`; a raw host conflict never reaches a caller.
+Not protected (S558 AR2.1): two `run-demo` calls started at once can return
+`state_conflict`, as with `finish_open`; each caller may retry its preview.
 
 A role answer is held as a private round draft until the creator confirms it
 through an additive C4 call. The round status exposes the pending draft, the
