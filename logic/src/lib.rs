@@ -37,8 +37,11 @@ use mods::deliberation::changes;
 
 struct Mod;
 
-async fn finish_open(space: &str, opened: open::Opened) -> Result<String, String> {
-    let result = finish_open_inner(space, opened).await;
+async fn finish_open(space: &str, opened: Result<open::Opened, String>) -> Result<String, String> {
+    let result = match opened {
+        Ok(opened) => finish_open_inner(space, opened).await,
+        Err(error) => Err(error),
+    };
     // Declarations and round start can fail after C1 or identity writes. Flush every exit.
     commit::committed(|| Ok(()))?;
     result
@@ -74,7 +77,7 @@ impl Guest for Mod {
         positions: Vec<String>,
     ) -> Result<String, String> {
         let opened =
-            open::open(&space, subject.as_deref(), question.as_deref(), &positions).await?;
+            open::open(&space, subject.as_deref(), question.as_deref(), &positions).await;
         finish_open(&space, opened).await
     }
     async fn open_readings(
@@ -84,7 +87,7 @@ impl Guest for Mod {
         readings: Vec<String>,
     ) -> Result<String, String> {
         let opened =
-            open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings).await?;
+            open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings).await;
         finish_open(&space, opened).await
     }
     async fn govern(
