@@ -20,6 +20,32 @@ fn provenance(request_id: &str, participant: &str) -> SourceProvenance {
     }
 }
 
+const CLAIM_ROLE: &str = "judge-claim";
+const EDGE_ROLE: &str = "judge-edge";
+
+fn role_for_kind(kind: &str) -> Result<&'static str, String> {
+    match kind {
+        "deliberation.claim" => Ok(CLAIM_ROLE),
+        "deliberation.edge" => Ok(EDGE_ROLE),
+        _ => Err("invalid_judge_item_kind".into()),
+    }
+}
+
+/// The owner enables both roles in Attitudes for this space before judging.
+pub(crate) async fn declare_roles() -> Result<(), String> {
+    open::declare().await?;
+    for (name, kind) in [(CLAIM_ROLE, "deliberation.claim"), (EDGE_ROLE, "deliberation.edge")] {
+        api::declare_role(
+            name.into(), "jev".into(),
+            format!("{}#deliberation.worklist", crate::CAPABILITY_IDENTITY),
+            format!("{}#{kind}", crate::CAPABILITY_IDENTITY),
+            format!("{}#deliberation.impression", crate::CAPABILITY_IDENTITY),
+            "assessment".into(), "stated".into(),
+        ).await?;
+    }
+    Ok(())
+}
+
 fn score(verdict: &Verdict) -> u16 {
     let value = verdict.score.unwrap_or(0.5);
     let value = if value.is_finite() { value } else { 0.5 };
