@@ -6,6 +6,16 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S583: several judges on one question, each in its own voice (initiative collective-stack, part P28)
+Sketched 2026-12-18 (Deputy Scissors). Initiative part: collective-stack / P28, ready 2026-12-18 (ledger https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md, story ST13, contract C1-JV; builds on attitudes P27, done in attitudes S582, #209, 668e1c6e). Fixes #96 (F-JDG-4). Builder Codex, reviewer Claude; the adversary runs on the caller-to-label mapping (one caller must not state under another's judge voice). Spec-check skipped: the survey read design/map/TECHNICAL.md 39-49 and ~434-450 and attitudes design/store/TECHNICAL.md 3, 5, 7 on origin/main; the first task brings TECHNICAL to C1-JV before code.
+Story ST13, verbatim: "Alice's question has several judges, Jev and two outside agents; deliberation's page shows each judge's impression under its own voice, judge disagreement counts each judge once, and muting one judge hides only that one". Demo: deliberation's live-map page on a real install.
+1. Alice's question has Jev and two outside callers as judges: the page shows each judge's impression under its own voice, and a later judge's impression stands beside an earlier one instead of replacing it.
+2. Alice mutes one judge: only that judge's impressions leave her view; the others stay.
+3. Judge disagreement (F-CRD-6) counts each judge voice once.
+4. deliberation maps each caller identity to its own judge label and refuses a caller that tries to state under a label it does not own; a question with only Jev, and stored impressions from before this slice, keep reading as they do today.
+- Touches: `logic/src/judge.rs`, `logic/src/writes.rs` (the outside impression path), `logic/src/read.rs` (judge reads and disagreement), the role declaration it needs, `wit/deps/attitudes/attitudes.wit` (vendor C1-JV from attitudes main), `ui-src/` (judge voices and mute), `design/map/TECHNICAL.md` (39-49, judges), `design/map/FUNCTIONAL.md` only if F-JDG-4's wording needs it, tests.
+- Constraints: build on attitudes' real `relay-role-labelled` (attitudes main, 668e1c6e); no fake. The voice form and label grammar are attitudes' (design/store/TECHNICAL.md 3, 5): parse voices by that structure, never by position from the end. If the labelled relay needs a role or enable step that today's judges lack, settle it in the first task from attitudes' spec and say how in TECHNICAL; a needed C1 change goes back to the deputy, not into a workaround. Polish #203 may ride along if the Govern form needs to show judges anyway.
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -19,6 +29,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-18 (Deputy Scissors) S583 sketched without its own spec-check (the survey read the owning sections; the first task aligns TECHNICAL). Undo: cheap.
 - 2026-12-16 (Deputy Scissors) S570 r2: CUT the Govern budget not following the selected question (user-sim F1, F2; App.tsx:131, :140 predate the slice) to #204 (core) and merged with user-sim REJECTED on those points only, as S567 r3 did for #199. Undo: #204.
 - 2026-12-16 (Deputy Scissors) S570 r1: accepted AL1.1 (the Govern form cannot show saved roles, judges, muted: C4 has no read; follow-up #203) and the demo-prefill race. F1.1 (blank editors drop Jev on one entry) to the builder as blocking. #188 stays under the S558 ruling: my sketch listing it was an error. Undo: #203.
 - 2026-12-16 (Deputy Scissors) S570 sketched as deliberation upkeep without a spec-check. Undo: cheap.
