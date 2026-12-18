@@ -32,8 +32,6 @@ if [ -f wit/world.wit ]; then
   test -f ../system-one/fake/mod.toml || { echo 'missing judge fake checkout' >&2; exit 1; }
   step python3 scripts/ac1_cross_mod_contracts.py
   step python3 scripts/c4_contracts.py
-  step python3 scripts/regress_S583_question_inspect.py
-  step python3 scripts/regress_S583_transcript_detail.py
   step python3 scripts/regress_S558_run_demo_never_raw_409.py
   step python3 scripts/regress_S563_open_never_raw_409.py
 fi

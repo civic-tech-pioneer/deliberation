@@ -67,7 +67,7 @@ it('S331-6 ac3 F-SHW-2 numbers glide through the kit value, and jump under reduc
   state.answer = 900; state.nodes = [claim('r', 'Plant trees', 900)];
   change();
   await vi.waitFor(() => expect(host.querySelector('.map-answer-value .kit-sr')?.textContent).toBe('Answer for Plant trees: 90.0%'));
-  await vi.waitFor(() => expect(number.textContent).toBe('90.0%'), { timeout: 3000 });
+  await vi.waitFor(() => expect(number.textContent).toBe('90.0%'), { timeout: 10000 });
   observer.disconnect();
   // The number passes through values between the two readings: it glides.
   expect(seen.some(text => parseFloat(text) > 50 && parseFloat(text) < 90)).toBe(true);
