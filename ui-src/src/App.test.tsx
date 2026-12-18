@@ -19,6 +19,73 @@ it('regress_S570_govern_shows_question_lists_after_switch', async () => {
   expect(shown('judges')).toMatch(/jev/i);
   dispose();
 });
++it('regress_S586_changed_event_keeps_edited_box_enabled', async () => {
+  const saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] };
+  let pending = false;
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const handlers: ((event: { type: string }) => void)[] = [];
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's-q1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] } : name === 'api.governance' ? (pending ? new Promise(() => {}) : { ok: saved }) : { ok: [] });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('7'));
+  const box = host.querySelector('#govern-claims') as HTMLInputElement;
+  box.value = '9'; box.dispatchEvent(new Event('input', { bubbles: true }));
+  pending = true;
+  const reads = call.mock.calls.filter(([name]) => name === 'api.governance').length;
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.governance').length).toBeGreaterThan(reads));
+  expect(box.matches(':disabled')).toBe(false);
+  expect((host.querySelector('#muted') as HTMLTextAreaElement).matches(':disabled')).toBe(false);
+  dispose();
+});
+
+it('regress_S586_save_keeps_other_tab_rounds', async () => {
+  let saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] as string[] };
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const handlers: ((event: { type: string }) => void)[] = [];
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's-q1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] } : name === 'api.governance' ? { ok: saved } : { ok: [] });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
+  await vi.waitFor(() => expect((host.querySelector('#govern-rounds') as HTMLInputElement).value).toBe('2'));
+  const claims = host.querySelector('#govern-claims') as HTMLInputElement;
+  claims.value = '20'; claims.dispatchEvent(new Event('input', { bubbles: true }));
+  saved = { ...saved, budget: { claims: 7, rounds: 4 } };
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Saved governance changed while you were editing'));
+  await vi.waitFor(() => expect(save().disabled).toBe(false));
+  save().click();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const writes = call.mock.calls.filter(([name]) => name === 'api.govern').map(([, args]) => (args as { budget: { rounds: number } }).budget);
+  expect(writes.filter(budget => budget.rounds === 2)).toEqual([]);
+  dispose();
+});
+
+it('regress_S586_failed_reread_keeps_save_usable', async () => {
+  const saved = { budget: { claims: 60, rounds: 1 }, roles: ['proposer'], judges: ['jev'], muted: [] };
+  let limited = false;
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const handlers: ((event: { type: string }) => void)[] = [];
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's-q1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] };
+    if (name === 'api.governance') { if (limited) throw Object.assign(new Error('too many page calls'), { name: 'WataneError' }); return { ok: saved }; }
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
+  await vi.waitFor(() => expect(save().disabled).toBe(false));
+  limited = true;
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(host.textContent).toContain('too many page calls'));
+  limited = false;
+  await vi.waitFor(() => expect(save().disabled).toBe(false), { timeout: 3000 });
+  dispose();
+});
 
 it('f_pag_3_ac2_cleared_edit_keeps_lists_until_explicit_clear_is_visible', async () => {
   const rows = [{ id: 'q1', subject: 's1', title: 'Library', roots: [], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }];
