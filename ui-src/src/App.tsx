@@ -9,6 +9,7 @@ type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { space?: string; question?: string } }) => void) => void };
 declare global { interface Window { watane: Watane } }
 type Budget = { claims: number; rounds: number };
+type Governance = { budget: Budget; roles: string[]; judges: string[]; muted: string[] };
 type Record = { id: string; subject: string; title: string; roots: string[]; creator: string; state: string; budget: Budget };
 type Answer = { root: string; 'per-mille': number; settled: boolean };
 const call = async <T,>(name: string, args: unknown): Promise<T> => {
@@ -31,6 +32,9 @@ export default function App() {
   const [readings, setReadings] = createSignal('');
   const [claims, setClaims] = createSignal(60);
   const [rounds, setRounds] = createSignal(1);
+  const [governClaims, setGovernClaims] = createSignal(60);
+  const [governRounds, setGovernRounds] = createSignal(1);
+  const [governLoading, setGovernLoading] = createSignal(false);
   const [roles, setRoles] = createSignal('');
   const [judges, setJudges] = createSignal('');
   const [muted, setMuted] = createSignal('');
@@ -47,10 +51,24 @@ export default function App() {
   const [loading, setLoading] = createSignal(false);
   const creatorLabel = (creator: string) => creator === 'page' || creator === 'self' ? 'you' : creator.startsWith('agent:') ? `agent (${creator.slice(6)})` : creator;
   const active = () => rows().find(row => row.id === selected());
+  let governanceRequest = 0;
   const select = (id: string, target = space().trim()) => {
-    if (id !== selected() || target !== loaded()) {
+    const changed = id !== selected() || target !== loaded();
+    if (changed) {
       setRoles(''); setJudges(''); setMuted('');
       setClearRoles(false); setClearJudges(false); setClearMuted(false);
+      const row = rows().find(value => value.id === id);
+      setGovernClaims(row?.budget.claims ?? 60); setGovernRounds(row?.budget.rounds ?? 1);
+      const request = ++governanceRequest;
+      setGovernLoading(Boolean(id));
+      if (id) void call<Governance>('governance', { space: target, question: id }).then(saved => {
+        if (request !== governanceRequest || selected() !== id || space().trim() !== target) return;
+        if (!Array.isArray(saved.roles) || !Array.isArray(saved.judges) || !Array.isArray(saved.muted)) return;
+        setGovernClaims(saved.budget.claims); setGovernRounds(saved.budget.rounds);
+        setRoles(saved.roles.join('\n')); setJudges(saved.judges.join('\n')); setMuted(saved.muted.join('\n'));
+      }).catch(reason => {
+        if (request === governanceRequest && selected() === id) setError(readableError(reason), String(reason));
+      }).finally(() => { if (request === governanceRequest) setGovernLoading(false); });
     }
     setSelected(id);
     const url = new URL(window.location.href);
@@ -61,7 +79,7 @@ export default function App() {
   };
   const lensArg = () => ({ ...lens(), dropped: [] as string[] });
   const split = (value: string) => value.split(/\r?\n/).map(part => part.trim()).filter(Boolean);
-  const validBudget = () => [claims(), rounds()].every(value => Number.isInteger(value) && value >= 1 && value <= 0xffffffff);
+  const validBudget = (budget: Budget) => [budget.claims, budget.rounds].every(value => Number.isInteger(value) && value >= 1 && value <= 0xffffffff);
   const refreshNow = async (target = space().trim(), pick = '') => {
     if (!target) { setError('Enter a space.'); return; }
     setLoading(true);
@@ -76,7 +94,7 @@ export default function App() {
         values.push(...await Promise.all(listed.slice(index, index + 8).map(async row => [row.id, await call<Answer[]>('answer', { space: target, question: row.id, lens: lensArg(), semantics: null })] as const)));
       }
       if (target === space().trim()) setAnswers(Object.fromEntries(values));
-      setError('');
+      if (!error().includes('while your question was opening')) setError('');
     } catch (reason) { setError(readableError(reason), String(reason)); }
     finally { setLoading(false); }
   };
@@ -96,7 +114,7 @@ export default function App() {
     return refreshing;
   };
   const act = async (name: string, args: object) => {
-    if (name === 'govern' && !validBudget()) { setError('Choose a valid claim and round budget.'); return; }
+    if (name === 'govern' && !validBudget({ claims: governClaims(), rounds: governRounds() })) { setError('Choose a valid claim and round budget.'); return; }
     setBusy(true);
     try { await call(name, { space: loaded(), ...args }); await refresh(); }
     catch (reason) { setError(String(reason).includes('role_missing') ? 'Enable this role in Attitudes, then try again.' : readableError(reason), String(reason)); }
@@ -109,7 +127,7 @@ export default function App() {
     if (split(positions()).length > 5) { setError('Use at most five positions.'); return; }
     if (split(positions()).length && split(readings()).length) { setError('Choose positions or readings, not both.'); return; }
     if (split(readings()).length > 3) { setError('Use at most three readings.'); return; }
-    if (!validBudget()) { setError('Choose a valid claim and round budget.'); return; }
+    if (!validBudget({ claims: claims(), rounds: rounds() })) { setError('Choose a valid claim and round budget.'); return; }
     setBusy(true);
     try {
       const id = split(readings()).length
@@ -128,22 +146,16 @@ export default function App() {
     <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
     <LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
     <Demo space={loaded()} onOpen={(demoSpace, id) => {
-      if (demoSpace === 'demo') { setClaims(4); setRounds(1); }
       setSpace(demoSpace);
-      void refresh(demoSpace, id).then(() => {
-        if (demoSpace === 'demo' && loaded() === demoSpace && selected() === id) {
-          setRoles('proposer\nproposer-2'); setJudges('jev'); setMuted('');
-          setClearRoles(false); setClearJudges(false); setClearMuted(false);
-        }
-      });
+      void refresh(demoSpace, id);
     }} />
-    <section aria-labelledby="list-title"><h2 id="list-title">Questions in this space</h2><Show when={rows().length === 0 && !loading()}><p class="empty">No deliberations here yet.</p></Show><ul><For each={rows()}>{row => <li><article><h3>{row.title}</h3><details><summary>Question subject ID</summary><Subject id={row.subject} title={row.title} /></details><p>State: {row.state} · Creator: {creatorLabel(row.creator)}</p><p>Answer: {answers()[row.id]?.length ? answers()[row.id].map(answer => `${Math.round(answer['per-mille'] / 10)}%`).join(' · ') : 'Pending'}</p><button class="secondary" onClick={() => { setError(''); select(row.id); setClaims(row.budget.claims); setRounds(row.budget.rounds); }}>Inspect and govern</button></article></li>}</For></ul></section>
+    <section aria-labelledby="list-title"><h2 id="list-title">Questions in this space</h2><Show when={rows().length === 0 && !loading()}><p class="empty">No deliberations here yet.</p></Show><ul><For each={rows()}>{row => <li><article><h3>{row.title}</h3><details><summary>Question subject ID</summary><Subject id={row.subject} title={row.title} /></details><p>State: {row.state} · Creator: {creatorLabel(row.creator)}</p><p>Answer: {answers()[row.id]?.length ? answers()[row.id].map(answer => `${Math.round(answer['per-mille'] / 10)}%`).join(' · ') : 'Pending'}</p><button class="secondary" onClick={() => { setError(''); select(row.id); }}>Inspect and govern</button></article></li>}</For></ul></section>
     <section aria-labelledby="open-title"><h2 id="open-title">Open a deliberation</h2><form onSubmit={event => void open(event)}><p>Enter a typed question or a subject ID whose kind you approved for Deliberation in Attitudes.</p><label for="question">Question</label><input id="question" value={question()} onInput={event => { setQuestion(event.currentTarget.value); setError(''); }} /><label for="known-subject">Previously approved subjects</label><select id="known-subject" value={subject()} onChange={event => { setSubject(event.currentTarget.value); setError(''); }}><option value="">Choose a known subject</option><For each={rows()}>{row => <option value={row.subject}>{row.title}</option>}</For></select><label for="subject">Other approved subject ID</label><input id="subject" value={subject()} onInput={event => { setSubject(event.currentTarget.value); setError(''); }} /><label for="positions">Positions (one per line, up to five)</label><textarea id="positions" value={positions()} onInput={event => { setPositions(event.currentTarget.value); setError(''); }} /><label for="readings">Readings (one per line, up to three, instead of positions)</label><textarea id="readings" value={readings()} onInput={event => { setReadings(event.currentTarget.value); setError(''); }} /><fieldset><legend>Budget</legend><label for="claims">Claims</label><input id="claims" type="number" min="1" value={claims()} onInput={event => { setClaims(Number(event.currentTarget.value)); setError(''); }} /><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" value={rounds()} onInput={event => { setRounds(Number(event.currentTarget.value)); setError(''); }} /></fieldset><button disabled={busy() || loaded() !== space().trim()} type="submit">Open question</button></form></section>
     <Show when={active()}>{row => <><section aria-labelledby="govern-title">
       <h2 id="govern-title">Govern {row().title}</h2>
       <p>State: {row().state} · Budget: {row().budget.claims} claims, {row().budget.rounds} {row().budget.rounds === 1 ? 'round' : 'rounds'}</p>
-      <fieldset><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={claims()} onInput={event => setClaims(Number(event.currentTarget.value))} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={rounds()} onInput={event => setRounds(Number(event.currentTarget.value))} /></fieldset>
-      <p>New questions start with proposer and Jev. Enable the judge-claim and judge-edge roles in Attitudes for this space to allow live judge impressions. Those roles let every outside caller listed as a judge relay under them. This page cannot read this question’s saved roles, judges or muted voices. Empty boxes keep their saved lists.</p>
+      <fieldset><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={governClaims()} onInput={event => setGovernClaims(Number(event.currentTarget.value))} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={governRounds()} onInput={event => setGovernRounds(Number(event.currentTarget.value))} /></fieldset>
+      <p>Questions opened here start with proposer and Jev. Enable the judge-claim and judge-edge roles in Attitudes for this space to allow live judge impressions. For older spaces, save governance once before enabling; a missing declaration returns role_missing. Those roles let every outside caller listed as a judge relay under them. This form shows the saved roles, judges and muted voices for this question. An emptied box keeps its saved list unless you check Clear.</p>
       <p>Enter the complete replacement list, one entry per line. A filled box replaces the current list when you save.</p>
       <label for="roles">Roles (one per line)</label><textarea id="roles" value={roles()} onInput={event => { setRoles(event.currentTarget.value); setClearRoles(false); }} />
       <label for="clear-roles"><input id="clear-roles" type="checkbox" checked={clearRoles()} onChange={event => { setClearRoles(event.currentTarget.checked); if (event.currentTarget.checked) setRoles(''); }} /> Clear roles</label>
@@ -154,7 +166,7 @@ export default function App() {
       <label for="muted">Muted voices (one per line)</label><textarea id="muted" value={muted()} onInput={event => { setMuted(event.currentTarget.value); setClearMuted(false); }} />
       <label for="clear-muted"><input id="clear-muted" type="checkbox" checked={clearMuted()} onChange={event => { setClearMuted(event.currentTarget.checked); if (event.currentTarget.checked) setMuted(''); }} /> Clear muted voices</label>
       <Show when={clearMuted()}><p>Save will remove all muted voices.</p></Show>
-      <div class="actions"><button disabled={busy()} onClick={() => void act('govern', { question: row().id, budget: { claims: claims(), rounds: rounds() }, roles: clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
+      <div class="actions"><button disabled={busy() || governLoading()} onClick={() => void act('govern', { question: row().id, budget: { claims: governClaims(), rounds: governRounds() }, roles: clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
     </section><Map space={loaded()} question={row().id} state={row().state} /></>}</Show>
   </main>;
 }
