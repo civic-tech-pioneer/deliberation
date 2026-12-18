@@ -88,7 +88,7 @@ const judgeLabel = (entry: Entry, space: string) => {
   }
   const outside = outsideJudge(source);
   if (outside) return `judge (${outside.caller}) for ${forWhom(outside.participant)}`;
-  if (source.startsWith('judge:jev;')) {
+  if (source.startsWith('judge:jev;') || source.includes(';judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
     return `judge (Jev) for ${participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant'}`;
   }
@@ -106,7 +106,7 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (source === 'recorded') return 'Recorded demo replay';
   const outside = outsideJudge(source);
   if (outside) return `Judged by ${outside.caller} for a participant${outside.model ? ` · model ${decodeURIComponent(outside.model)}` : ''}${outside.outside ? ' · outside my knowledge (counts one half)' : ''}`;
-  if (source.startsWith('judge:jev;')) return 'Jev judged for a participant';
+  if (source.startsWith('judge:jev;') || source.includes(';judge:jev;')) return 'Jev judged for a participant';
   if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
   if (source === 'self' && entry.voice === 'self') return 'Your own entry';
   if (source.startsWith('agent-assisted:')) return 'Agent-assisted draft confirmed in Attitudes';

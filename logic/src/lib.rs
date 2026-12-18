@@ -52,6 +52,7 @@ async fn finish_open_inner(space: &str, opened: open::Opened) -> Result<String, 
         proposer::declare("proposer").await?;
         proposer::declare_demo_judge().await?;
         proposer::declare_rounds().await?;
+        judge::declare_roles().await?;
         let creator = watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
         commit::committed(|| jobs::initialize(space, &opened.question_id, &creator))?;
         durable::start_own_round(space, &opened.question_id).await?;
@@ -108,6 +109,7 @@ impl Guest for Mod {
             )
         })?;
         proposer::declare_rounds().await?;
+        judge::declare_roles().await?;
         explore_on(&space, &question).await?;
         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
         Ok(())
