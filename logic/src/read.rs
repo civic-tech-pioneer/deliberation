@@ -67,7 +67,53 @@ fn impression_judge(source: &str) -> &str {
         .unwrap_or("jev")
 }
 
+/// Parse only C1's labelled relay form, with the role immediately after the
+/// capability identity's two segments (attitudes TECHNICAL 3, 5).
+fn labelled_judge(voice: &str) -> Option<&str> {
+    let prefix = format!("agent:{}/", crate::CAPABILITY_IDENTITY);
+    let rest = voice.strip_prefix(&prefix)?;
+    let mut parts = rest.split('/');
+    let role = parts.next()?;
+    let profile = parts.next()?;
+    let marker = parts.next()?;
+    let label = parts.next()?;
+    (matches!(role, "judge-claim" | "judge-edge")
+        && profile == "jev"
+        && marker == "judge"
+        && !label.is_empty()
+        && parts.next().is_none())
+    .then_some(label)
+}
+
+fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> {
+    if let Some(label) = labelled_judge(&attitude.voice) {
+        if label == "jev" && judges.iter().any(|judge| judge == "jev") {
+            return Some("jev".into());
+        }
+        return judges
+            .iter()
+            .find(|judge| {
+                judge
+                    .strip_prefix("caller:")
+                    .is_some_and(|identity| crate::judge::label_for_caller(identity) == label)
+            })
+            .cloned();
+    }
+    if attitude
+        .voice
+        .starts_with(&format!("agent:{}/", crate::CAPABILITY_IDENTITY))
+    {
+        return None;
+    }
+    let judge = impression_judge(&attitude.prov.source);
+    judges
+        .iter()
+        .any(|enabled| enabled == judge)
+        .then(|| judge.into())
+}
+
 /// An impression counts only while its judge runs on the question (F-DEL-5, F-ROL-1).
+#[cfg(test)]
 fn judge_enabled(source: &str, judges: &[String]) -> bool {
     let judge = impression_judge(source);
     judges.iter().any(|enabled| enabled == judge)
@@ -90,7 +136,7 @@ fn counted_stances(
             if !active.contains(&node) || !attitude_lens(a, &node, lens) {
                 return None;
             }
-            if a.kind == impression_kind && !judge_enabled(&a.prov.source, judges) {
+            if a.kind == impression_kind && judge_for_attitude(a, judges).is_none() {
                 return None;
             }
             Some(answer::Stance {
@@ -724,6 +770,7 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
     let Some(data) = data else {
         return inspect_transcript(space, node).await;
     };
+    let governance = jobs::view(space, &data.question)?;
     let physical = open::physical(space, node)?;
     let entries = data
         .current
@@ -735,14 +782,34 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
                     || a.kind == owned_kind("deliberation.stance")
                     || a.kind == owned_kind("deliberation.impression"))
         })
-        .map(|a| AttitudeEntry {
-            author: a.author.clone(),
-            voice: a.voice.clone(),
-            kind: a.kind.clone(),
-            per_mille: decode(&a.value).unwrap_or(500),
-            basis: a.basis.clone(),
-            state: a.state.clone(),
-            provenance: format!("{}:{}:{}", a.prov.capability, a.prov.space, a.prov.source),
+        .filter(|a| {
+            let is_impression = a.kind == owned_kind("deliberation.impression");
+            !is_impression
+                || (judge_for_attitude(a, &governance.judges).is_some()
+                    && !lens.dropped.contains(&a.voice)
+                    && !governance.muted.contains(&a.voice))
+        })
+        .map(|a| {
+            let source = if a.kind == owned_kind("deliberation.impression")
+                && a.prov.source.starts_with("relay:")
+                && let Some(judge) = judge_for_attitude(a, &governance.judges)
+            {
+                format!(
+                    "resolved-from-governance;operation:impression;judge:{judge};participant:{};{}",
+                    governance.creator, a.prov.source
+                )
+            } else {
+                a.prov.source.clone()
+            };
+            AttitudeEntry {
+                author: a.author.clone(),
+                voice: a.voice.clone(),
+                kind: a.kind.clone(),
+                per_mille: decode(&a.value).unwrap_or(500),
+                basis: a.basis.clone(),
+                state: a.state.clone(),
+                provenance: format!("{}:{}:{}", a.prov.capability, a.prov.space, source),
+            }
         })
         .collect();
     let arguments = data
@@ -1259,6 +1326,50 @@ mod tests {
         });
         assert_eq!((sway.if_true, sway.if_false, sway.voi), (750, 0, 0.0));
         assert_eq!(sway.root, "r");
+    }
+
+    #[test]
+    fn s583_ac1_f_jdg_4_labelled_voices_are_separate_and_muted_independently() {
+        let label_a = crate::judge::label_for_caller("local/alpha");
+        let label_b = crate::judge::label_for_caller("local/beta");
+        let voice = |label: &str| {
+            format!(
+                "agent:{}/judge-claim/jev/judge/{label}",
+                crate::CAPABILITY_IDENTITY
+            )
+        };
+        let mut a = s369_attitude("deliberation.impression", "p-root", 900);
+        a.voice = voice(&label_a);
+        a.prov.source = "relay:outside:a".into();
+        let mut b = s369_attitude("deliberation.impression", "p-root", 100);
+        b.voice = voice(&label_b);
+        b.prov.source = "relay:outside:b".into();
+        let judges = ["caller:local/alpha".into(), "caller:local/beta".into()];
+        let active = BTreeSet::from(["root".into()]);
+        let count = |lens: &Lens| {
+            counted_stances(
+                &[a.clone(), b.clone()],
+                &owned_kind("deliberation.stance"),
+                &owned_kind("deliberation.impression"),
+                &active,
+                lens,
+                &judges,
+                |_| Some("root".into()),
+            )
+        };
+        assert_eq!(count(&s369_both()).len(), 2); // F-JDG-4: same node, two current voices.
+        let mut muted = s369_both();
+        muted.dropped.push(a.voice.clone());
+        assert_eq!(
+            count(&muted)
+                .iter()
+                .map(|row| row.per_mille)
+                .collect::<Vec<_>>(),
+            vec![100]
+        );
+        assert_eq!(judge_for_attitude(&a, &["caller:local/beta".into()]), None);
+        assert_eq!(labelled_judge(&voice("jev")), Some("jev"));
+        assert_eq!(labelled_judge(&format!("{}/extra", voice("jev"))), None);
     }
 
     #[test]

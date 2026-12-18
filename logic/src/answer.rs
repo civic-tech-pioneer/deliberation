@@ -123,48 +123,64 @@ pub fn compute(
         })
         .collect();
     let nodes = credence::solve(&bases, arguments);
-    let without_judge = judge_voice.map(|voice| {
-        let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
-        for stance in stances {
-            if !(stance.voice == voice && stance.impression)
-                && let Some(weight) = lens.weight(stance)
-            {
-                grouped
-                    .entry(&stance.node)
-                    .or_default()
-                    .push((stance.per_mille, weight));
+    let judge_voices: BTreeSet<&str> = judge_voice
+        .into_iter()
+        .flat_map(|base| {
+            stances
+                .iter()
+                .filter(move |stance| {
+                    stance.impression
+                        && (stance.voice == base
+                            || stance.voice.starts_with(&format!("{base}/judge-")))
+                        && lens.weight(stance).is_some()
+                })
+                .map(|stance| stance.voice.as_str())
+        })
+        .collect();
+    let without_judge: BTreeMap<&str, BTreeMap<String, Credence>> = judge_voices
+        .iter()
+        .map(|voice| {
+            let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
+            for stance in stances {
+                if !(stance.voice == *voice && stance.impression)
+                    && let Some(weight) = lens.weight(stance)
+                {
+                    grouped
+                        .entry(&stance.node)
+                        .or_default()
+                        .push((stance.per_mille, weight));
+                }
             }
-        }
-        let bases: BTreeMap<String, f64> = node_ids
-            .iter()
-            .map(|id| {
-                (
-                    id.clone(),
-                    credence::base(grouped.get(id.as_str()).map_or(&[], Vec::as_slice)),
-                )
-            })
-            .collect();
-        credence::solve(&bases, arguments)
-    });
+            let bases: BTreeMap<String, f64> = node_ids
+                .iter()
+                .map(|id| {
+                    (
+                        id.clone(),
+                        credence::base(grouped.get(id.as_str()).map_or(&[], Vec::as_slice)),
+                    )
+                })
+                .collect();
+            (*voice, credence::solve(&bases, arguments))
+        })
+        .collect();
     let roots = roots
         .iter()
         .filter_map(|root| {
             let node = nodes.get(root)?;
-            let judge_disagrees =
-                judge_voice
-                    .zip(without_judge.as_ref())
-                    .is_some_and(|(voice, other)| {
-                        let judge = stances.iter().find(|stance| {
-                            stance.node == *root
-                                && stance.voice == voice
-                                && stance.impression
-                                && lens.weight(stance).is_some()
-                        });
-                        judge.zip(other.get(root)).is_some_and(|(judge, other)| {
-                            (judge.per_mille > 500 && other.value < 0.5)
-                                || (judge.per_mille < 500 && other.value > 0.5)
-                        })
-                    });
+            let judge_disagrees = judge_voices.iter().any(|voice| {
+                let judge = stances.iter().find(|stance| {
+                    stance.node == *root
+                        && stance.voice == *voice
+                        && stance.impression
+                        && lens.weight(stance).is_some()
+                });
+                judge
+                    .zip(without_judge.get(voice).and_then(|nodes| nodes.get(root)))
+                    .is_some_and(|(judge, other)| {
+                        (judge.per_mille > 500 && other.value < 0.5)
+                            || (judge.per_mille < 500 && other.value > 0.5)
+                    })
+            });
             Some(RootAnswer {
                 root: root.clone(),
                 per_mille: credence::per_mille(node.value),
@@ -195,6 +211,26 @@ mod tests {
             per_mille: value,
             impression,
         }
+    }
+
+    #[test]
+    fn s583_ac2_f_crd_6_each_judge_voice_compares_once_and_muting_is_local() {
+        let ids = BTreeSet::from(["root".into()]);
+        let base = "agent:local/deliberation";
+        let high = format!("{base}/judge-claim/jev/judge/jev");
+        let low = format!("{base}/judge-claim/jev/judge/caller");
+        let stances = [
+            stance("root", "self", BasisSelection::Opinion, 100, false),
+            stance("root", &high, BasisSelection::Assessment, 900, true),
+            stance("root", &low, BasisSelection::Assessment, 100, true),
+        ];
+        let all = compute(&ids, &ids, &[], &stances, &Lens::default(), Some(base));
+        assert!(all.roots[0].judge_disagrees); // F-CRD-6: high judge differs from other voices.
+        let mut muted = Lens::default();
+        muted.dropped_voices.insert(high);
+        let kept = compute(&ids, &ids, &[], &stances, &muted, Some(base));
+        assert!(!kept.roots[0].judge_disagrees);
+        assert_eq!(kept.roots[0].per_mille, 100);
     }
 
     #[test]

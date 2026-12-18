@@ -151,13 +151,15 @@ def main():
         # change the snapshot between the before and after reads.
         page(port, 'deliberation', 'api.pause', {'space': SPACE, 'question': later})
         roles = page(port, 'attitudes', 'api.roles', {'space': SPACE})
-        assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim'} <= {role['name'] for role in roles}, roles
+        assert {'proposer-claim', 'proposer-edge', 'demo-judge-claim', 'judge-claim', 'judge-edge'} <= {role['name'] for role in roles}, roles
         # F-ROL-1: declaration fields constrain what each role can read and write.
         kind = lambda suffix: f'local/deliberation#deliberation.{suffix}'
         for name, profile, item_kind, output_kind, basis in [
             ('proposer-claim', 'proposer', 'claim', 'raise', 'opinion'),
             ('proposer-edge', 'proposer', 'edge', 'raise', 'opinion'),
             ('demo-judge-claim', 'jev', 'claim', 'impression', 'assessment'),
+            ('judge-claim', 'jev', 'claim', 'impression', 'assessment'),
+            ('judge-edge', 'jev', 'edge', 'impression', 'assessment'),
             ('proposer-round', 'proposer', 'worklist', 'raise', 'opinion'),
             ('proposer-2-round', 'proposer-2', 'worklist', 'raise', 'opinion'),
             ('sorter-round', 'sorter', 'worklist', 'raise', 'opinion'),
@@ -167,6 +169,10 @@ def main():
             assert role['profile'] == profile and role['worklist'] == kind('worklist'), role
             assert role['item-kind'] == kind(item_kind) and role['output-kind'] == kind(output_kind), role
             assert role['basis'] == basis and role['mode'] == 'stated', role
+        for name in ['judge-claim', 'judge-edge']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': SPACE, 'identity': row['identity'], 'name': name, 'enabled': True,
+            })
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 2 and any(record['id'] == first for record in records)
         original = require_one(records, lambda record: record['id'] == first, 'original question')
@@ -588,7 +594,7 @@ def main():
         # this node land first, so that it cannot replace the caller's impressions below.
         for _ in range(80):
             jev_entries = [e for e in page(port, 'deliberation', 'api.inspect', {
-                'space': SPACE, 'node': no, 'lens': lens})['entries'] if 'judge:jev;request:' in e['provenance']]
+                'space': SPACE, 'node': no, 'lens': lens})['entries'] if 'judge:jev;' in e['provenance']]
             if jev_entries:
                 break
             time.sleep(0.25)
@@ -607,16 +613,16 @@ def main():
         # F-USE-1, F-JDG-1: the impression through C4 is stored as an assessment naming its judge.
         page(port, 'deliberation', 'api.impression', impression)
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
-        judged = require_one(detail['entries'], lambda e: e['kind'].endswith('deliberation.impression'), 'outside impression')
+        judged = require_one(detail['entries'], lambda e: 'judge:caller:page;' in e['provenance'], 'outside impression')
         assert judged['basis'] == 'assessment' and judged['per-mille'] == 900, judged
-        assert 'judge:caller:page;participant:page;model:scripted-1' in judged['provenance'], judged
+        assert 'judge:caller:page;participant:page;relay:outside:' in judged['provenance'], judged
         # F-JDG-2: an impression is an assessment; a lens of opinions only leaves it out.
         assert no_answer() == 900
         assert no_answer(basis='assessment') == 900
         assert no_answer(basis='opinion') == 500
         def f_del_5_muted_voice_drops_and_restores_answer():
             # F-DEL-5: this live read fails if governance's mute is ignored.
-            govern_judges(None, ['agent:local/deliberation'])
+            govern_judges(None, [judged['voice']])
             assert no_answer() == 500
             assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
                                lambda x: x['id'] == no, 'No node')['credence'] == 500
@@ -791,6 +797,10 @@ def main():
             'reads': role_access['declared-reads'], 'writes': role_access['declared-writes'],
         })
         role_question = page(port, 'deliberation', 'api.open', role_args)
+        for name in ['judge-claim', 'judge-edge']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': role_space, 'identity': row['identity'], 'name': name, 'enabled': True,
+            })
         role_record = require_one(page(port, 'deliberation', 'api.list', {'space': role_space}), lambda x: x['id'] == role_question, 'role question')
         role_item = page(port, 'deliberation', 'api.demo-item', {
             'space': role_space, 'node': role_record['roots'][0],
@@ -1090,7 +1100,7 @@ def main():
         off_root = require_one(page(port, 'deliberation', 'api.list', {'space': off_space}),
                                lambda item: item['id'] == off_id, 'judge-off question')['roots'][0]
         off_detail = page(port, 'deliberation', 'api.inspect', {'space': off_space, 'node': off_root, 'lens': lens})
-        assert not any('judge:jev;request:' in item['provenance'] for item in off_detail['entries']), off_detail
+        assert not any('judge:jev;' in item['provenance'] for item in off_detail['entries']), off_detail
         on_id = page(port, 'deliberation', 'api.open', {
             'space': off_space, 'subject': None,
             'question': 'Should the judge now run?', 'positions': [],
