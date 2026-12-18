@@ -19,7 +19,7 @@ it('regress_S570_govern_shows_question_lists_after_switch', async () => {
   expect(shown('judges')).toMatch(/jev/i);
   dispose();
 });
-+it('regress_S586_changed_event_keeps_edited_box_enabled', async () => {
+it('regress_S586_changed_event_keeps_edited_box_enabled', async () => {
   const saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] };
   let pending = false;
   history.replaceState(null, '', '/?space=default&question=q1');
@@ -64,6 +64,85 @@ it('regress_S586_save_keeps_other_tab_rounds', async () => {
   dispose();
 });
 
+it('regress_S586_failed_reread_save_keeps_other_tab_budget', async () => {
+  let saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] as string[] };
+  let failRead = false;
+  const handlers: ((event: { type: string }) => void)[] = [];
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const call = vi.fn(async (name: string, args?: { budget?: { claims: number; rounds: number } | null }) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] };
+    if (name === 'api.governance') return failRead ? { err: 'too many page calls' } : { ok: saved };
+    if (name === 'api.govern' && args?.budget) saved = { ...saved, budget: args.budget };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
+  (host.querySelector('#roles') as HTMLTextAreaElement).value = 'sorter';
+  (host.querySelector('#roles') as HTMLTextAreaElement).dispatchEvent(new Event('input', { bubbles: true }));
+  saved = { ...saved, budget: { claims: 9, rounds: 4 } };
+  failRead = true;
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Could not load saved governance'));
+  save().click();
+  await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
+  expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ budget: null, roles: ['sorter'] }));
+  expect(saved.budget).toEqual({ claims: 9, rounds: 4 });
+  dispose();
+});
+
+it('regress_S586_save_waits_for_changed_reread', async () => {
+  const saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] };
+  let release: ((value: { ok: typeof saved }) => void) | undefined;
+  let reads = 0;
+  const handlers: ((event: { type: string }) => void)[] = [];
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] };
+    if (name === 'api.governance') { reads++; return reads === 1 ? { ok: saved } : new Promise<{ ok: typeof saved }>(resolve => { release = resolve; }); }
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
+  (host.querySelector('#roles') as HTMLTextAreaElement).value = 'sorter';
+  (host.querySelector('#roles') as HTMLTextAreaElement).dispatchEvent(new Event('input', { bubbles: true }));
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(reads).toBe(2));
+  expect(save().disabled).toBe(true);
+  save().click();
+  expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(false);
+  release?.({ ok: saved });
+  await vi.waitFor(() => expect(save().disabled).toBe(false));
+  dispose();
+});
+
+it('regress_S589_first_successful_read_after_failure_is_not_an_outside_change', async () => {
+  const saved = { budget: { claims: 7, rounds: 2 }, roles: ['proposer'], judges: ['jev'], muted: [] };
+  let first = true;
+  const handlers: ((event: { type: string }) => void)[] = [];
+  history.replaceState(null, '', '/?space=default&question=q1');
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [{ id: 'q1', subject: 's1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] };
+    if (name === 'api.governance') { if (first) { first = false; return { err: 'too many page calls' }; } return { ok: saved }; }
+    return { ok: null };
+  }), on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Could not load saved governance'));
+  const roles = host.querySelector('#roles') as HTMLTextAreaElement;
+  roles.value = 'sorter'; roles.dispatchEvent(new Event('input', { bubbles: true }));
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect((host.querySelector('#judges') as HTMLTextAreaElement).value).toBe('jev'));
+  expect(host.textContent).not.toContain('Saved governance changed while you were editing');
+  expect(roles.value).toBe('sorter');
+  dispose();
+});
+
 it('regress_S586_failed_reread_keeps_save_usable', async () => {
   const saved = { budget: { claims: 60, rounds: 1 }, roles: ['proposer'], judges: ['jev'], muted: [] };
   let limited = false;
@@ -82,7 +161,7 @@ it('regress_S586_failed_reread_keeps_save_usable', async () => {
   await vi.waitFor(() => expect(save().disabled).toBe(false));
   limited = true;
   handlers.forEach(handler => handler({ type: 'changed' }));
-  await vi.waitFor(() => expect(host.textContent).toContain('too many page calls'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Too many page calls at once'));
   limited = false;
   await vi.waitFor(() => expect(save().disabled).toBe(false), { timeout: 3000 });
   dispose();
@@ -582,7 +661,7 @@ it('s586_f_pag_3_selected_question_shows_saved_governance_and_saves_it', async (
   expect((host.querySelector('#claims') as HTMLInputElement).value).toBe('60');
   expect((host.querySelector('#rounds') as HTMLInputElement).value).toBe('1');
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q2', budget: { claims: 7, rounds: 3 }, roles: null, judges: null, muted: null })));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q2', budget: null, roles: null, judges: null, muted: null })));
   dispose();
 });
 
@@ -648,7 +727,7 @@ it('s586_f_pag_3_offline_preview_uses_its_own_saved_governance', async () => {
   expect((host.querySelector('#govern-rounds') as HTMLInputElement).value).toBe('1');
   expect((host.querySelector('#claims') as HTMLInputElement).value).toBe('60');
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ space: 'demo-preview', question: preview.id, budget: preview.budget })));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ space: 'demo-preview', question: preview.id, budget: null })));
   dispose();
 });
 
@@ -701,6 +780,6 @@ it('regress_S586_govern_form_follows_outside_governance_change', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('Saved governance changed while you were editing'));
   await vi.waitFor(() => expect(save().disabled).toBe(false));
   save().click();
-  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ budget: { claims: 20, rounds: 1 }, roles: null, judges: null, muted: ['agent:local'] })));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ budget: null, roles: null, judges: null, muted: ['agent:local'] })));
   dispose();
 });

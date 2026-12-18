@@ -3,6 +3,7 @@ export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
   const proposer = message.match(/^(proposer(?:-2)?) skipped:/)?.[1];
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
+  if (message.includes('too many page calls')) return 'Too many page calls at once. Wait a moment and try again.';
   if (message.includes('transcript_mapping_changed')) return 'This transcript was already imported with a different speaker mapping. Its map was not changed.';
   if (message.includes('transcript_agent_consent_changed')) return 'This transcript was already imported with a different agent choice. Its map was not changed.';
   if (message.includes('transcript_quote_consent_changed')) return 'Quote permission changed. Stored quotes were removed if you turned it off; the map was not changed.';
