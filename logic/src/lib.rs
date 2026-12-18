@@ -26,10 +26,10 @@ mod writes;
 
 use exports::mods::attitudes::changes::Guest as AttitudesChangedGuest;
 use exports::mods::deliberation::api::{
-    AttitudeTarget, BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord, Guest, Lens,
-    MapView, NodeDetail, NodeSway, Polarity, ProposalRecord, ResearchNode, RootCredence,
-    SpeakerMapping, SteerMode, TranscriptNode, TranscriptRecord, UtteranceRecord, WorkItem,
-    WriteMode,
+    AttitudeTarget, BasisKind, Budget, Crux, DeliberationRecord, ExplorationRecord,
+    GovernanceRecord, Guest, Lens, MapView, NodeDetail, NodeSway, Polarity, ProposalRecord,
+    ResearchNode, RootCredence, SpeakerMapping, SteerMode, TranscriptNode, TranscriptRecord,
+    UtteranceRecord, WorkItem, WriteMode,
 };
 use exports::watane::host::timer_sink::Guest as TimerGuest;
 use exports::watane::workflow::workflow::Guest as WorkflowGuest;
@@ -89,6 +89,15 @@ impl Guest for Mod {
         let opened =
             open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings).await;
         finish_open(&space, opened).await
+    }
+    async fn governance(space: String, question: String) -> Result<GovernanceRecord, String> {
+        let saved = jobs::view(&space, &question)?;
+        Ok(GovernanceRecord {
+            budget: saved.budget,
+            roles: saved.roles,
+            judges: saved.judges,
+            muted: saved.muted,
+        })
     }
     async fn govern(
         space: String,

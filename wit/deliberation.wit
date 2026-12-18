@@ -9,6 +9,7 @@ interface api {
   enum bases { opinion, assessment, both }
   record lens { voices: voices, basis: bases, dropped: list<string> }
   record budget { claims: u32, rounds: u32 }
+  record governance-record { budget: budget, roles: list<string>, judges: list<string>, muted: list<string> }
   record deliberation-record { id: string, subject: string, title: string, roots: list<string>, creator: string, state: string, budget: budget }
   record map-node { id: string, text: string, kind: string, polarity: option<polarity>, source: option<string>, target: option<string>, credence: u16, settled: bool, raised: bool }
   record map-view { question: string, nodes: list<map-node> }
@@ -24,6 +25,7 @@ interface api {
   open: async func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
   open-readings: async func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
   govern: async func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+  governance: async func(space: string, question: string) -> result<governance-record, string>;
   pause: async func(space: string, question: string) -> result<_, string>;
   resume: async func(space: string, question: string) -> result<_, string>;
   stop: async func(space: string, question: string) -> result<_, string>;
