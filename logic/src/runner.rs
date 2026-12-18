@@ -1379,14 +1379,7 @@ pub(crate) async fn tick(space: &str, question: &str) -> Result<Option<u64>, Str
                 space,
                 question,
                 &node.id,
-                judge::ask(
-                    space,
-                    &node.id,
-                    &governance.creator,
-                    crate::CAPABILITY_IDENTITY,
-                    &request,
-                )
-                .await,
+                judge::ask(space, &node.id, crate::CAPABILITY_IDENTITY, &request).await,
             ) {
                 schedule(wait);
             }

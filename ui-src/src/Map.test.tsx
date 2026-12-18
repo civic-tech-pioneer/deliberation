@@ -480,9 +480,9 @@ it('s586_f_pag_4_transcript_only_detail_explains_missing_impressions_and_shared_
   dispose();
 });
 
-it('regress_S586_raise_from_this_question_is_not_marked_as_another', async () => {
+it.each([['', false], [';question:q1', false], [';question:q2', true]])('regress_S586_raise_provenance_marks_only_another_question_%s', async (suffix, marked) => {
   const node = { id: 'c', text: 'Oaks live for centuries', kind: 'claim', polarity: 'support', source: 'c', target: 'yes', credence: 500, settled: true, raised: true };
-  const entry = { author: 'self', basis: 'opinion', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, provenance: 'local/deliberation:default:caller:page;operation:raise-claim', state: 'stated', voice: 'agent:local/deliberation' };
+  const entry = { author: 'self', basis: 'opinion', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, provenance: `local/deliberation:default:caller:page;operation:raise-claim${suffix}`, state: 'stated', voice: 'agent:local/deliberation' };
   const call = vi.fn(async (name: string, args: { question?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node] } };
     if (name === 'api.inspect' || name === 'api.inspect-question') return { ok: { id: 'c', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
@@ -494,6 +494,6 @@ it('regress_S586_raise_from_this_question_is_not_marked_as_another', async () =>
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
-  expect(host.querySelector('.map-detail')!.textContent).not.toMatch(/another question/);
+  expect(host.querySelector('.map-detail')!.textContent?.includes('another question')).toBe(marked);
   dispose();
 });

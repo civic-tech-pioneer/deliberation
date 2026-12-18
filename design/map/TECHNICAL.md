@@ -345,6 +345,7 @@ C1 raises, stances and impressions with author, voice, basis, state and provenan
 Raises are for VoiceMark attribution and retraction controls, not percentages.
 C1 has no history read, so `inspect` returns current entries only, and the
 page says so. The map uses `inspect-question` so detail applies that question's judges and mutes; the legacy unscoped `inspect` shows only impressions allowed by every question containing the node.
+For a relay shown by unscoped `inspect` across several questions, resolved provenance uses `participant:multiple-questions`, which the page labels as participants in multiple questions. New direct C4 raises record `question:<id>` in provenance; the page marks a raise from another question only when that id differs from the selected question. Older and other raises without this field have no cross-question marker.
 Transcript-only detail shows the node's raises and stances with provenance, but no impressions.
 `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
