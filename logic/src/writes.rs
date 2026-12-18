@@ -34,10 +34,16 @@ fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> S
     provenance
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the raise's question is recorded with its source"
-)]
+fn raise_source(source: &str, kind: &str, question: Option<&str>) -> String {
+    let mut source = source.to_owned();
+    if kind == RAISE
+        && let Some(question) = question
+    {
+        source.push_str(&format!(";question:{}", escape(question)));
+    }
+    source
+}
+
 async fn write(
     space: &str,
     node: &str,
@@ -45,20 +51,24 @@ async fn write(
     value: Vec<u8>,
     basis: &str,
     mode: WriteMode,
-    provenance_details: (&str, Option<&str>),
-    question: Option<&str>,
+    provenance_details: (Details<'_>, Option<&str>),
 ) -> Result<String, String> {
-    let mut source = provenance_source(
-        provenance_details.0,
+    let (details, question) = provenance_details;
+    let source = provenance_source(
+        details.0,
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-        provenance_details.1,
+        details.1,
     );
-    if kind == RAISE
-        && let Some(question) = question
-    {
-        source.push_str(&format!(";question:{}", escape(question)));
-    }
-    store(space, node, kind, value, basis, mode, source).await
+    store(
+        space,
+        node,
+        kind,
+        value,
+        basis,
+        mode,
+        raise_source(&source, kind, question),
+    )
+    .await
 }
 
 async fn store(
@@ -536,8 +546,7 @@ pub(crate) async fn raise_claim_with(
         vec![],
         "opinion",
         mode,
-        claim_details,
-        Some(question),
+        (claim_details, Some(question)),
     )
     .await?;
     if let (Some(target), Some(polarity)) = (target, polarity) {
@@ -576,8 +585,7 @@ pub(crate) async fn raise_edge_with(
         vec![],
         "opinion",
         mode,
-        details,
-        Some(question),
+        (details, Some(question)),
     )
     .await?;
     Ok(edge)
@@ -616,8 +624,7 @@ pub(crate) async fn stance_with(
         per_mille.to_le_bytes().to_vec(),
         basis,
         mode,
-        details,
-        None,
+        (details, None),
     )
     .await
 }
@@ -793,6 +800,17 @@ mod tests {
             provenance_source("raise-claim", "host", Some("a;b")),
             provenance_source("raise-claim", "host", Some("a%3Bb"))
         );
+    }
+
+    #[test]
+    fn regress_s586_raise_source_names_escaped_question_only_for_raises() {
+        let source = "caller:page;operation:raise-claim";
+        assert_eq!(
+            raise_source(source, RAISE, Some("q;%")),
+            "caller:page;operation:raise-claim;question:q%3B%25"
+        );
+        assert_eq!(raise_source(source, RAISE, None), source);
+        assert_eq!(raise_source(source, STANCE, Some("q;%")), source);
     }
 
     #[test]

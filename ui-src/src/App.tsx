@@ -36,9 +36,11 @@ export default function App() {
   const [governClaims, setGovernClaims] = createSignal(60);
   const [governRounds, setGovernRounds] = createSignal(1);
   const [governLoading, setGovernLoading] = createSignal(false);
+  const [governLoaded, setGovernLoaded] = createSignal(false);
   const [governError, setGovernError] = createSignal('');
   const [governChanged, setGovernChanged] = createSignal(false);
-  const [editedBudget, setEditedBudget] = createSignal(false);
+  const [editedClaims, setEditedClaims] = createSignal(false);
+  const [editedRounds, setEditedRounds] = createSignal(false);
   const [editedRoles, setEditedRoles] = createSignal(false);
   const [editedJudges, setEditedJudges] = createSignal(false);
   const [editedMuted, setEditedMuted] = createSignal(false);
@@ -60,24 +62,31 @@ export default function App() {
   const active = () => rows().find(row => row.id === selected());
   let governanceRequest = 0;
   let lastGovernance: Governance | null = null;
-  const governDirty = () => editedBudget() || editedRoles() || editedJudges() || editedMuted();
+  const governDirty = () => editedClaims() || editedRounds() || editedRoles() || editedJudges() || editedMuted();
   const readGovernance = (id: string, target: string, changed = false) => {
     const request = ++governanceRequest;
-    setGovernLoading(true);
+    if (!changed) setGovernLoading(true);
     void call<Governance>('governance', { space: target, question: id }).then(value => {
       if (request !== governanceRequest || selected() !== id || space().trim() !== target) return;
       if (!value || !Array.isArray(value.roles) || !Array.isArray(value.judges) || !Array.isArray(value.muted)) return;
+      setGovernLoaded(true);
+      setGovernError('');
       if (governDirty()) {
         if (changed && JSON.stringify(value) !== JSON.stringify(lastGovernance)) {
-          if (!editedBudget()) { setGovernClaims(value.budget.claims); setGovernRounds(value.budget.rounds); }
           setGovernChanged(true);
         }
+        if (!editedClaims()) setGovernClaims(value.budget.claims);
+        if (!editedRounds()) setGovernRounds(value.budget.rounds);
+        if (!editedRoles()) setRoles(value.roles.join('\n'));
+        if (!editedJudges()) setJudges(value.judges.join('\n'));
+        if (!editedMuted()) setMuted(value.muted.join('\n'));
+        lastGovernance = value;
         return;
       }
       setGovernClaims(value.budget.claims); setGovernRounds(value.budget.rounds);
       setRoles(value.roles.join('\n')); setJudges(value.judges.join('\n')); setMuted(value.muted.join('\n'));
       lastGovernance = value;
-      setGovernChanged(false); setGovernError('');
+      setGovernChanged(false);
     }).catch(reason => {
       if (request === governanceRequest && selected() === id) setGovernError(readableError(reason));
     }).finally(() => { if (request === governanceRequest) setGovernLoading(false); });
@@ -87,8 +96,9 @@ export default function App() {
     if (changed) {
       setRoles(''); setJudges(''); setMuted('');
       setClearRoles(false); setClearJudges(false); setClearMuted(false);
-      setEditedBudget(false); setEditedRoles(false); setEditedJudges(false); setEditedMuted(false);
+      setEditedClaims(false); setEditedRounds(false); setEditedRoles(false); setEditedJudges(false); setEditedMuted(false);
       setGovernChanged(false); setGovernError('');
+      setGovernLoaded(false);
       lastGovernance = null;
       const row = rows().find(value => value.id === id);
       setGovernClaims(row?.budget.claims ?? 60); setGovernRounds(row?.budget.rounds ?? 1);
@@ -145,7 +155,7 @@ export default function App() {
     try {
       await call(name, { space: loaded(), ...args });
       if (name === 'govern') {
-        setEditedBudget(false); setEditedRoles(false); setEditedJudges(false); setEditedMuted(false);
+        setEditedClaims(false); setEditedRounds(false); setEditedRoles(false); setEditedJudges(false); setEditedMuted(false);
         setClearRoles(false); setClearJudges(false); setClearMuted(false);
         setGovernChanged(false);
       }
@@ -189,9 +199,10 @@ export default function App() {
     <Show when={active()}>{row => <><section aria-labelledby="govern-title">
       <h2 id="govern-title">Govern {row().title}</h2>
       <Show when={governError()}><p role="alert" class="error">Could not load saved governance: {governError()}</p></Show>
+      <Show when={governError() && !governLoaded()}><button class="secondary" onClick={() => readGovernance(row().id, loaded())}>Retry saved governance</button></Show>
       <Show when={governChanged()}><p role="alert">Saved governance changed while you were editing. Review your edits before saving.</p></Show>
       <p>State: {row().state} · Budget: {row().budget.claims} claims, {row().budget.rounds} {row().budget.rounds === 1 ? 'round' : 'rounds'}</p>
-      <fieldset disabled={governLoading()}><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={governClaims()} onInput={event => { setGovernClaims(Number(event.currentTarget.value)); setEditedBudget(true); }} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={governRounds()} onInput={event => { setGovernRounds(Number(event.currentTarget.value)); setEditedBudget(true); }} /></fieldset>
+      <fieldset disabled={governLoading()}><legend>Budget</legend><label for="govern-claims">Claims</label><input id="govern-claims" type="number" min="1" value={governClaims()} onInput={event => { setGovernClaims(Number(event.currentTarget.value)); setEditedClaims(true); }} /><label for="govern-rounds">Rounds</label><input id="govern-rounds" type="number" min="1" value={governRounds()} onInput={event => { setGovernRounds(Number(event.currentTarget.value)); setEditedRounds(true); }} /></fieldset>
       <p>Questions opened here start with proposer and Jev. Enable the judge-claim and judge-edge roles in Attitudes for this space to allow live judge impressions. For older spaces, save governance once before enabling; a missing declaration returns role_missing. Those roles let every outside caller listed as a judge relay under them. This form shows the saved roles, judges and muted voices for this question. An emptied box keeps its saved list unless you check Clear.</p>
       <p>Enter the complete replacement list, one entry per line. A filled box replaces the current list when you save.</p>
       <label for="roles">Roles (one per line)</label><textarea id="roles" disabled={governLoading()} value={roles()} onInput={event => { setRoles(event.currentTarget.value); setEditedRoles(true); setClearRoles(false); }} />
@@ -203,7 +214,7 @@ export default function App() {
       <label for="muted">Muted voices (one per line)</label><textarea id="muted" disabled={governLoading()} value={muted()} onInput={event => { setMuted(event.currentTarget.value); setEditedMuted(true); setClearMuted(false); }} />
       <label for="clear-muted"><input id="clear-muted" type="checkbox" disabled={governLoading()} checked={clearMuted()} onChange={event => { setClearMuted(event.currentTarget.checked); setEditedMuted(true); if (event.currentTarget.checked) setMuted(''); }} /> Clear muted voices</label>
       <Show when={clearMuted()}><p>Save will remove all muted voices.</p></Show>
-      <div class="actions"><button disabled={busy() || governLoading() || Boolean(governError())} onClick={() => void act('govern', { question: row().id, budget: { claims: governClaims(), rounds: governRounds() }, roles: !editedRoles() ? null : clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: !editedJudges() ? null : clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: !editedMuted() ? null : clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
+      <div class="actions"><button disabled={busy() || governLoading() || (!governLoaded() && Boolean(governError()))} onClick={() => void act('govern', { question: row().id, budget: { claims: governClaims(), rounds: governRounds() }, roles: !editedRoles() ? null : clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: !editedJudges() ? null : clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: !editedMuted() ? null : clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
     </section><Map space={loaded()} question={row().id} state={row().state} /></>}</Show>
   </main>;
 }
