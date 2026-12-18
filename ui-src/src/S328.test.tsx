@@ -15,7 +15,7 @@ const mount = (nodes: Row[], options: { entries?: (node: string) => unknown[]; c
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
     if (name === 'api.cruxes') return { ok: options.cruxes ?? [] };
     if (name === 'api.worklist') return { ok: options.worklist ?? [] };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: options.entries?.(args.node) ?? [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: options.entries?.(args.node) ?? [], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);

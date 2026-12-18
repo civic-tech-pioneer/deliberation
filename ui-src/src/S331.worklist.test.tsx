@@ -12,7 +12,7 @@ const mount = (worklist: unknown[]) => {
     calls.push({ name, args });
     if (name === 'api.map') return { ok: { question: 'q', nodes: [claim('r', 'Plant trees'), claim('c', 'Shade cools streets')] } };
     if (name === 'api.worklist') return { ok: worklist };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     if (name === 'api.stance') return { ok: 'draft-1' };
     return { ok: [] };
   }), on: vi.fn() } as never;

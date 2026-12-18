@@ -267,7 +267,7 @@ export default function Map(props: { space: string; question: string; state?: st
       // A large map must also stay below the host's 32 calls per socket.
       for (let index = 0; index < map.nodes.length && current === request; index += 8) {
         details.push(...await Promise.all(map.nodes.slice(index, index + 8).map(async node => {
-          try { return [node.id, await api<Detail>('inspect', { space: props.space, node: node.id, lens: lensArg() })] as const; }
+          try { return [node.id, await api<Detail>('inspect-question', { space: props.space, question: props.question, node: node.id, lens: lensArg() })] as const; }
           catch { return null; }
         })));
       }
@@ -301,7 +301,7 @@ export default function Map(props: { space: string; question: string; state?: st
     setSourceNode(null);
     try {
       const [nextDetail, target, lines] = await Promise.all([
-        api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() }),
+        api<Detail>('inspect-question', { space: props.space, question: props.question, node: id, lens: lensArg() }),
         api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null),
         api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => []),
       ]);

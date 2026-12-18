@@ -56,7 +56,7 @@ it('regress_S380_transcript_pending_note_clears_only_after_that_draft_is_confirm
     if (name === 'api.transcript-nodes') return { ok: [{ id: 't', text: 'Leaf blowers wake the street', kind: 'claim' }] };
     if (name === 'api.stance') return { ok: 'd1' };
     if (name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect' && args.node === 't') return { ok: { id: 't', entries: [{ kind: 'local/deliberation#deliberation.stance', state: confirmed ? 'stated' : 'draft' }] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question') && args.node === 't') return { ok: { id: 't', entries: [{ kind: 'local/deliberation#deliberation.stance', state: confirmed ? 'stated' : 'draft' }] } };
     return { ok: [] };
   }), on: vi.fn(handler => { changed = handler; }) } as never;
   const host = document.createElement('div'); document.body.append(host);

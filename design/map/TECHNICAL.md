@@ -39,6 +39,7 @@ labelled relay as `agent:<identity>/<role>/<profile>/judge/<label>`.
 Deliberation declares `judge-claim` and `judge-edge` roles (profile `jev`,
 assessment, stated), for the corresponding C1 node kinds. The participant
 enables both roles for the space on the Attitudes page before live judging;
+C1 roles let every outside caller listed in the question's judges relay under them; they are not protected per-caller roles.
 C1 also checks the normal kind grants. A C8 verdict relays under label `jev`.
 An outside C4 `impression` authenticates its immediate caller and derives a
 stable label `c` plus the first 63 hex digits of SHA-256 of that identity.
@@ -48,7 +49,8 @@ except by a SHA-256 prefix collision. A role is parsed after the identity's
 two segments; the judge label is after the literal `judge` segment, never
 found by counting backwards from the end of an arbitrary voice. Jev and
 outside callers each have a separate current attitude on the same node.
-A lens drops exactly the selected voice. Legacy unlabelled impressions retain
+A judge owns its `judge-claim` and `judge-edge` voices by their shared checked label; muting either drops both, and a without-judge answer removes both impressions.
+When a labelled impression exists for the same judge and node, it supersedes the legacy unlabelled impression even if the labelled voice is muted. Legacy unlabelled impressions retain
 their direct capability voice and provenance label, and remain readable.
 A C5 proposer uses its own role voice. A page stance stays a C1 draft for
 confirmation on Attitudes. Other direct writes continue in the capability
@@ -254,6 +256,7 @@ answer: async func(space: string, question: string, lens: lens, semantics: optio
 cruxes: async func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
 worklist: async func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
 inspect: async func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+inspect-question: async func(space: string, question: string, node: string, lens: lens) -> result<node-detail, string>;
 raise-claim: async func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
 raise-edge: async func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
 stance: async func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
@@ -337,7 +340,8 @@ flag. `node-detail` includes the base, arguments with weights and current
 C1 raises, stances and impressions with author, voice, basis, state and provenance.
 Raises are for VoiceMark attribution and retraction controls, not percentages.
 C1 has no history read, so `inspect` returns current entries only, and the
-page says so. `root-credence` gives per-mille,
+page says so. The map uses `inspect-question` so detail applies that question's judges and mutes; the legacy unscoped `inspect` shows only impressions allowed by every question containing the node.
+`root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
 ordered by descending VoI then node id. `work-item` names crux, stance,
 impression, confirm and failure needs; a `crux` item appears only

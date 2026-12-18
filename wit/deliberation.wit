@@ -34,6 +34,7 @@ interface api {
   cruxes: async func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
   worklist: async func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
   inspect: async func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+  inspect-question: async func(space: string, question: string, node: string, lens: lens) -> result<node-detail, string>;
   raise-claim: async func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
   raise-edge: async func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
   stance: async func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;

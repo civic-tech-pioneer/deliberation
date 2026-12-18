@@ -41,7 +41,7 @@ fn decode(value: &[u8]) -> Option<u16> {
 }
 
 fn attitude_lens(attitude: &Attitude, kind: &str, lens: &Lens) -> bool {
-    if lens.dropped.contains(&attitude.voice) {
+    if voice_dropped(&attitude.voice, &lens.dropped) {
         return false;
     }
     let mapped = AggregateAttitude {
@@ -69,7 +69,7 @@ fn impression_judge(source: &str) -> &str {
 
 /// Parse only C1's labelled relay form, with the role immediately after the
 /// capability identity's two segments (attitudes TECHNICAL 3, 5).
-fn labelled_judge(voice: &str) -> Option<&str> {
+pub(crate) fn labelled_judge(voice: &str) -> Option<&str> {
     let prefix = format!("agent:{}/", crate::CAPABILITY_IDENTITY);
     let rest = voice.strip_prefix(&prefix)?;
     let mut parts = rest.split('/');
@@ -83,6 +83,19 @@ fn labelled_judge(voice: &str) -> Option<&str> {
         && !label.is_empty()
         && parts.next().is_none())
     .then_some(label)
+}
+
+/// A judge owns a claim and an edge relay voice under the same checked label.
+pub(crate) fn same_judge_voice(left: &str, right: &str) -> bool {
+    labelled_judge(left)
+        .zip(labelled_judge(right))
+        .is_some_and(|(a, b)| a == b)
+}
+
+fn voice_dropped(voice: &str, dropped: &[String]) -> bool {
+    dropped
+        .iter()
+        .any(|name| name == voice || same_judge_voice(name, voice))
 }
 
 fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> {
@@ -120,6 +133,32 @@ fn judge_enabled(source: &str, judges: &[String]) -> bool {
     judges.iter().any(|enabled| enabled == judge)
 }
 
+/// A labelled C1 relay is the current value for its judge even while the
+/// older direct or recorded voice remains current as a separate C1 key.
+fn labelled_impression_keys(
+    current: &[Attitude],
+    impression_kind: &str,
+    judges: &[String],
+) -> BTreeSet<(String, String)> {
+    current
+        .iter()
+        .filter(|a| a.kind == impression_kind && labelled_judge(&a.voice).is_some())
+        .filter_map(|a| Some((a.subject.clone(), judge_for_attitude(a, judges)?)))
+        .collect()
+}
+
+fn superseded_legacy(
+    attitude: &Attitude,
+    impression_kind: &str,
+    judges: &[String],
+    labelled: &BTreeSet<(String, String)>,
+) -> bool {
+    attitude.kind == impression_kind
+        && labelled_judge(&attitude.voice).is_none()
+        && judge_for_attitude(attitude, judges)
+            .is_some_and(|judge| labelled.contains(&(attitude.subject.clone(), judge)))
+}
+
 fn missing_judge_impression(current: &[Attitude], physical: &str, judges: &[String]) -> bool {
     judges.iter().any(|judge| {
         !current.iter().any(|attitude| {
@@ -139,9 +178,11 @@ fn counted_stances(
     judges: &[String],
     mut resolve: impl FnMut(&str) -> Option<String>,
 ) -> Vec<answer::Stance> {
+    let labelled = labelled_impression_keys(current, impression_kind, judges);
     current
         .iter()
         .filter(|a| a.kind == stance_kind || a.kind == impression_kind)
+        .filter(|a| !superseded_legacy(a, impression_kind, judges, &labelled))
         .filter_map(|a| {
             let node = resolve(&a.subject)?;
             if !active.contains(&node) || !attitude_lens(a, &node, lens) {
@@ -767,19 +808,50 @@ pub(crate) async fn worklist(
 pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
     let snapshot = open::snapshot(space)?;
     let mut data = None;
+    let mut governances = Vec::new();
     for row in &snapshot.questions {
         if let Ok(candidate) = computed(space, &row.question_id, lens).await
             && candidate.active.contains(node)
         {
-            data = Some(candidate);
-            break;
+            governances.push(jobs::view(space, &row.question_id)?);
+            if data.is_none() {
+                data = Some(candidate);
+            }
         }
     }
     let Some(data) = data else {
         return inspect_transcript(space, node).await;
     };
-    let governance = jobs::view(space, &data.question)?;
+    inspect_data(space, node, lens, &data, &governances)
+}
+
+pub(crate) async fn inspect_question(
+    space: &str,
+    question: &str,
+    node: &str,
+    lens: &Lens,
+) -> Result<NodeDetail, String> {
+    let data = computed(space, question, lens).await?;
+    if !data.active.contains(node) {
+        return inspect_transcript(space, node).await;
+    }
+    inspect_data(space, node, lens, &data, &[jobs::view(space, question)?])
+}
+
+fn inspect_data(
+    space: &str,
+    node: &str,
+    lens: &Lens,
+    data: &Computed,
+    governances: &[jobs::View],
+) -> Result<NodeDetail, String> {
+    let governance = &governances[0];
     let physical = open::physical(space, node)?;
+    let labelled = labelled_impression_keys(
+        &data.current,
+        &owned_kind("deliberation.impression"),
+        &governance.judges,
+    );
     let entries = data
         .current
         .iter()
@@ -793,9 +865,12 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
         .filter(|a| {
             let is_impression = a.kind == owned_kind("deliberation.impression");
             !is_impression
-                || (judge_for_attitude(a, &governance.judges).is_some()
-                    && !lens.dropped.contains(&a.voice)
-                    && !governance.muted.contains(&a.voice))
+                || (!superseded_legacy(a, &owned_kind("deliberation.impression"), &governance.judges, &labelled)
+                    && !voice_dropped(&a.voice, &lens.dropped)
+                    && governances.iter().all(|view| {
+                        judge_for_attitude(a, &view.judges).is_some()
+                            && !voice_dropped(&a.voice, &view.muted)
+                    }))
         })
         .map(|a| {
             let source = if a.kind == owned_kind("deliberation.impression")

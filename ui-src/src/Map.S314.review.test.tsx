@@ -7,7 +7,7 @@ const root = { id: 'r', text: 'Should the pool stay open?', kind: 'claim', polar
 const mount = (entries: unknown[]) => {
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);

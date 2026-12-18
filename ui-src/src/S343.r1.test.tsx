@@ -20,7 +20,7 @@ test('s343_ac1_map_imports_transcript_on_open_question_and_rereads', async () =>
     if (name === 'api.import-transcript') { imported = true; return record; }
     if (name === 'api.transcripts') return imported ? [record] : [];
     if (name === 'api.transcript-nodes') return imported ? [{ id: 'n1', text: 'Roots crack the sidewalks', kind: 'claim' }] : [];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('#transcript-text')).not.toBeNull());
@@ -39,7 +39,7 @@ test('regress_S343_extractor_raise_is_not_retractable_as_page_raise', async () =
   // F-PAG-5, F-TRN-4: Alice cannot retract Eve's extractor raise as her page raise.
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [root] };
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:pool:caller:page;operation:transcript:abc;turn:12;speaker:Eve' }], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:pool:caller:page;operation:transcript:abc;turn:12;speaker:Eve' }], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
@@ -51,7 +51,7 @@ test('regress_S343_extractor_raise_is_not_retractable_as_page_raise', async () =
 test('regress_S343_mapped_draft_reads_as_the_participant', async () => {
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [root] };
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:pool:caller:page;operation:transcript:abc;turn:12;speaker:Alice' }], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:pool:caller:page;operation:transcript:abc;turn:12;speaker:Alice' }], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
@@ -63,7 +63,7 @@ test('s343_ac2_detail_shows_utterances_and_quote_only_when_stored', async () => 
   const second = { ...root, id: 'other', text: 'Other claim' };
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [root, second] };
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     if (name === 'api.utterances') return args.node === 'root' ? [{ transcript: 'abc', turn: 12, speaker: 'Eve', quote: 'Roots crack the sidewalks' }] : [{ transcript: 'def', turn: 13, speaker: 'Bob', quote: null }];
     return [];
   });
@@ -81,7 +81,7 @@ test('regress_S343_open_transcript_claim_focuses_its_detail', async () => {
     if (name === 'api.map') return { question: 'q1', nodes: [root] };
     if (name === 'api.transcripts') return [record];
     if (name === 'api.transcript-nodes') return [{ id: 'n1', text: 'Roots crack the sidewalks', kind: 'claim' }];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   const open = await vi.waitFor(() => {
@@ -102,7 +102,7 @@ test('regress_S343_withdrawn_quote_consent_rereads_transcripts', async () => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [root] } };
     if (name === 'api.import-transcript') { quoted = false; return { err: 'transcript_quote_consent_changed' }; }
     if (name === 'api.transcripts') return { ok: [{ id: 'abc123', lines: [line()], rejected: [] }] };
-    if (name === 'api.inspect') return { ok: { id: 'root', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'root', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   }) } as never;
   const host = document.createElement('div'); document.body.append(host);

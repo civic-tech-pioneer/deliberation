@@ -52,7 +52,9 @@ pub struct Stance {
 impl Lens {
     fn weight(&self, stance: &Stance) -> Option<u32> {
         if self.dropped_authors.contains(&stance.author)
-            || self.dropped_voices.contains(&stance.voice)
+            || self.dropped_voices.iter().any(|voice| {
+                voice == &stance.voice || crate::read::same_judge_voice(voice, &stance.voice)
+            })
         {
             return None;
         }
@@ -96,6 +98,13 @@ pub struct Report {
     pub roots: Vec<RootAnswer>,
 }
 
+fn judge_key(voice: &str) -> String {
+    crate::read::labelled_judge(voice).map_or_else(
+        || format!("voice:{voice}"),
+        |label| format!("label:{label}"),
+    )
+}
+
 pub fn compute(
     node_ids: &BTreeSet<String>,
     roots: &BTreeSet<String>,
@@ -123,7 +132,8 @@ pub fn compute(
         })
         .collect();
     let nodes = credence::solve(&bases, arguments);
-    let judge_voices: BTreeSet<&str> = judge_voice
+    // A judge label is one judge across the claim and edge relay roles.
+    let judge_keys: BTreeSet<String> = judge_voice
         .into_iter()
         .flat_map(|base| {
             stances
@@ -131,18 +141,18 @@ pub fn compute(
                 .filter(move |stance| {
                     stance.impression
                         && (stance.voice == base
-                            || stance.voice.starts_with(&format!("{base}/judge-")))
+                            || crate::read::labelled_judge(&stance.voice).is_some())
                         && lens.weight(stance).is_some()
                 })
-                .map(|stance| stance.voice.as_str())
+                .map(|stance| judge_key(&stance.voice))
         })
         .collect();
-    let without_judge: BTreeMap<&str, BTreeMap<String, Credence>> = judge_voices
+    let without_judge: BTreeMap<String, BTreeMap<String, Credence>> = judge_keys
         .iter()
-        .map(|voice| {
+        .map(|key| {
             let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
             for stance in stances {
-                if !(stance.voice == *voice && stance.impression)
+                if !(stance.impression && judge_key(&stance.voice) == *key)
                     && let Some(weight) = lens.weight(stance)
                 {
                     grouped
@@ -160,22 +170,22 @@ pub fn compute(
                     )
                 })
                 .collect();
-            (*voice, credence::solve(&bases, arguments))
+            (key.clone(), credence::solve(&bases, arguments))
         })
         .collect();
     let roots = roots
         .iter()
         .filter_map(|root| {
             let node = nodes.get(root)?;
-            let judge_disagrees = judge_voices.iter().any(|voice| {
+            let judge_disagrees = judge_keys.iter().any(|key| {
                 let judge = stances.iter().find(|stance| {
                     stance.node == *root
-                        && stance.voice == *voice
+                        && judge_key(&stance.voice) == *key
                         && stance.impression
                         && lens.weight(stance).is_some()
                 });
                 judge
-                    .zip(without_judge.get(voice).and_then(|nodes| nodes.get(root)))
+                    .zip(without_judge.get(key).and_then(|nodes| nodes.get(root)))
                     .is_some_and(|(judge, other)| {
                         (judge.per_mille > 500 && other.value < 0.5)
                             || (judge.per_mille < 500 && other.value > 0.5)

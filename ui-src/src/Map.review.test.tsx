@@ -9,7 +9,7 @@ const mount = (entries: unknown[], nodes: unknown[] = [root], state = 'exploring
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
     if (name === 'api.worklist') return { ok: worklist };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 650, credence: 650, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 650, credence: 650, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -52,7 +52,7 @@ it('s309_orders_arguments_by_inspected_weight_and_shows_each_claim_raiser', asyn
   const eb = { ...root, id: 'eb', kind: 'edge', source: 'b', target: 'r', polarity: 'support', credence: 300 };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root, a, b, ea, eb] } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: args.node, voice: `person:${args.node}`, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:caller:${args.node};operation:raise-claim` }], arguments: args.node === 'r' ? [{ edge: 'ea', source: 'a', polarity: 'support', weight: .1 }, { edge: 'eb', source: 'b', polarity: 'support', weight: .8 }] : [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: args.node, voice: `person:${args.node}`, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:caller:${args.node};operation:raise-claim` }], arguments: args.node === 'r' ? [{ edge: 'ea', source: 'a', polarity: 'support', weight: .1 }, { edge: 'eb', source: 'b', polarity: 'support', weight: .8 }] : [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -96,7 +96,7 @@ it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {
   let current = [{ ...root }, { ...root, id: 'small', text: 'Small change' }];
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: current } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 650, credence: 650, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 650, credence: 650, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn(callback => { handler = callback; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -150,7 +150,7 @@ it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async (
   const entry = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
     if (name === 'api.retract') nodes = [];
     return { ok: [] };
   }), on: vi.fn() } as never;

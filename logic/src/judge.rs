@@ -68,6 +68,7 @@ pub(crate) async fn relay(
     request: &str,
     label: &str,
 ) -> Result<String, String> {
+    // Older spaces may have been created before these roles were declared.
     declare_roles().await?;
     let subject = api::get(physical.to_owned()).await?.ok_or("node_missing")?;
     if subject.space != space || subject.origin.capability != crate::CAPABILITY_IDENTITY {

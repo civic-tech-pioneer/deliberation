@@ -16,7 +16,7 @@ it('ac1_196_p2_1_drops_late_inspect_after_question_switch', async () => {
   const held = new Promise<void>(resolve => { release = resolve; });
   const call = vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: args.question === 'qa' ? [node('a', 'Alpha claim')] : [node('b', 'Beta claim')] } };
-    if (name === 'api.inspect') { if (args.node === 'a' && ++aReads === 2) await held; return { ok: detail(args.node!) }; }
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) { if (args.node === 'a' && ++aReads === 2) await held; return { ok: detail(args.node!) }; }
     return { ok: [] };
   });
   window.watane = { call, on: vi.fn() } as never;
@@ -41,7 +41,7 @@ it('ac2_200_p3_2_drops_late_inspect_error_after_question_switch', async () => {
   let bReads = 0;
   const call = vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
-    if (name === 'api.inspect') {
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) {
       if (args.node === 'a' && ++aReads === 2) { await held; return { err: 'old_question_error' }; }
       if (args.node === 'b') bReads += 1;
       return { ok: detail(args.node!) };
@@ -67,7 +67,7 @@ it('ac2_196_p2_2_clears_taken_work_after_question_switch', async () => {
   window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
     if (name === 'api.worklist') return { ok: args.question === 'qa' ? [{ kind: 'crux', node: 'a', priority: 1, detail: 'Check' }] : [] };
-    if (name === 'api.inspect') return { ok: detail(args.node!) };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail(args.node!) };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
@@ -86,7 +86,7 @@ it('ac2_196_p2_2_clears_transcript_selection_after_question_switch', async () =>
   window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
     if (name === 'api.transcripts') return { ok: args.question === 'qa' ? [{ id: 'ta', lines: [{ turn: 1, speaker: 'Alice', text: 'Alpha', claims: ['a'], nodes: ['a'] }], rejected: [] }] : [] };
-    if (name === 'api.inspect') return { ok: detail(args.node!) };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail(args.node!) };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
@@ -108,7 +108,7 @@ it('regress_S567_taken_mark_cleared_after_question_switch', async () => {
     const id = args.question === 'qa' ? 'a' : 'b';
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(id, 'yes')] } };
     if (name === 'api.worklist') return { ok: [{ kind: 'crux', node: id, priority: 1, detail: 'Check' }] };
-    if (name === 'api.inspect') return { ok: detail(args.node!) };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail(args.node!) };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
@@ -132,7 +132,7 @@ it('ac2_196_p2_2_clears_stance_draft_note_after_question_switch', async () => {
   const draft = { kind: 'x.deliberation.stance', state: 'draft', voice: 'self', 'per-mille': 500, source: 'caller:page;' };
   window.watane = { call: vi.fn(async (name: string, args: { question?: string; node?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
-    if (name === 'api.inspect') return { ok: detail(args.node!, args.node === 'a' ? [draft] : []) };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail(args.node!, args.node === 'a' ? [draft] : []) };
     if (name === 'api.stance') return { ok: null };
     return { ok: [] };
   }), on: vi.fn() } as never;
@@ -154,7 +154,7 @@ it('ac2_196_p2_2_clears_stance_draft_note_after_question_switch', async () => {
 it('claim_target_from_previous_question_is_not_sent_under_next', async () => {
   const call = vi.fn(async (name: string, args: { question?: string }) => {
     if (name === 'api.map') return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', args.question === 'qa' ? 'Alpha claim' : 'Beta claim')] } };
-    if (name === 'api.inspect') return { ok: detail('a') };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail('a') };
     return { ok: null };
   });
   window.watane = { call, on: vi.fn() } as never;
@@ -185,7 +185,7 @@ it('ac3_196_p2_3_stale_refresh_keeps_newer_error', async () => {
       if (args.question === 'qb') await heldMap;
       return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
     }
-    if (name === 'api.inspect') { summaryStarted = true; await heldSummary; return { ok: detail(args.node!) }; }
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) { summaryStarted = true; await heldSummary; return { ok: detail(args.node!) }; }
     if (name === 'api.raise-claim') return { err: 'newer_action_error' };
     return { ok: [] };
   });
@@ -214,7 +214,7 @@ it('p1_1_late_write_failure_does_not_show_under_next_question', async () => {
       if (args.question === 'qb') await new Promise(() => {});
       return { ok: { question: args.question, nodes: [node(args.question === 'qa' ? 'a' : 'b', 'Claim')] } };
     }
-    if (name === 'api.inspect') return { ok: detail(args.node!) };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail(args.node!) };
     if (name === 'api.raise-claim') { await heldWrite; return { err: 'old_question_error' }; }
     return { ok: [] };
   });
@@ -263,7 +263,7 @@ it('p2_8_transcript_edge_link_uses_map_endpoints', async () => {
     if (name === 'api.map') return { ok: { question: 'qa', nodes: [node('a', 'Park lanes help'), node('b', 'Buses are slow'), edge] } };
     if (name === 'api.transcript-nodes') return { ok: [{ id: 'edge', text: 'attack', kind: 'edge' }] };
     if (name === 'api.transcripts') return { ok: [{ id: 't1', lines: [{ turn: 1, speaker: 'Dana', text: 'Park lanes help', claims: [], nodes: ['edge'] }], rejected: [] }] };
-    if (name === 'api.inspect') return { ok: detail('edge') };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: detail('edge') };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);

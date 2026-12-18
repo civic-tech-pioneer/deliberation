@@ -16,7 +16,7 @@ async function inspect(space: string, entries: unknown[]) {
     if (name === 'api.map') return { ok: { question: 'q1', nodes } };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 500, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
     if (name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r1', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
