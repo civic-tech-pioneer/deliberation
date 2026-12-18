@@ -982,6 +982,41 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
 mod tests {
     use super::*;
 
+    fn s586_view(creator: &str, judges: &[&str], muted: &[&str]) -> jobs::View {
+        jobs::View {
+            creator: creator.into(), state: "exploring".into(),
+            budget: crate::exports::mods::deliberation::api::Budget { claims: 60, rounds: 1 },
+            roles: vec![], judges: judges.iter().map(|value| (*value).into()).collect(),
+            muted: muted.iter().map(|value| (*value).into()).collect(), steers: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn regress_s586_unscoped_inspect_filters_legacy_and_each_view() {
+        let mut legacy = s369_attitude("deliberation.impression", "p-root", 900);
+        legacy.voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+        legacy.prov.source = "caller:local/alpha;operation:impression;judge:caller:local/alpha;participant:page;model:m".into();
+        let mut labelled = legacy.clone();
+        labelled.id = "a-new".into();
+        labelled.voice = format!("agent:{}/judge-claim/jev/judge/{}", crate::CAPABILITY_IDENTITY, crate::judge::label_for_caller("local/alpha"));
+        labelled.prov.source = "relay:outside:x".into();
+        let a = s586_view("alice", &["caller:local/alpha"], &[]);
+        let b = s586_view("bob", &["caller:local/alpha"], &[]);
+        let kind = owned_kind("deliberation.impression");
+        assert!(!visible_impression(&legacy, &[legacy.clone(), labelled.clone()], &kind, &s369_both(), &[a, b]));
+        assert!(visible_impression(&legacy, &[legacy.clone()], &kind, &s369_both(), &[s586_view("alice", &["caller:local/alpha"], &[])]));
+        assert!(!visible_impression(&legacy, &[legacy.clone(), labelled.clone()], &kind, &s369_both(), &[
+            s586_view("alice", &["caller:local/alpha"], &[]), s586_view("bob", &["caller:local/alpha"], &[]),
+        ]));
+        assert!(!visible_impression(&labelled, &[labelled.clone()], &kind, &s369_both(), &[
+            s586_view("alice", &["caller:local/alpha"], &[]), s586_view("bob", &["caller:local/alpha"], &[&labelled.voice]),
+        ]));
+        assert_eq!(inspection_participant(&[s586_view("alice", &["jev"], &[])]), "alice");
+        assert_eq!(inspection_participant(&[
+            s586_view("alice", &["jev"], &[]), s586_view("bob", &["jev"], &[]),
+        ]), "multiple-questions");
+    }
+
     #[test]
     fn s365_ac1_f_crd_7_research_rows_show_catalog_and_cycle_absence() {
         let active = ["root".to_string()].into();
