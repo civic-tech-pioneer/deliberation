@@ -476,6 +476,24 @@ it('s586_f_pag_4_transcript_only_detail_explains_missing_impressions_and_shared_
   await vi.waitFor(() => expect(host.querySelector('.map-transcript-claims button')).not.toBeNull());
   (host.querySelector('.map-transcript-claims button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Judge impressions appear here once it is connected'));
-  expect(host.querySelector('.map-detail')?.textContent).toContain('A raise can come from another question');
+  expect(host.querySelector('.map-detail')?.textContent).not.toContain('A raise can come from another question');
+  dispose();
+});
+
+it('regress_S586_raise_from_this_question_is_not_marked_as_another', async () => {
+  const node = { id: 'c', text: 'Oaks live for centuries', kind: 'claim', polarity: 'support', source: 'c', target: 'yes', credence: 500, settled: true, raised: true };
+  const entry = { author: 'self', basis: 'opinion', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, provenance: 'local/deliberation:default:caller:page;operation:raise-claim', state: 'stated', voice: 'agent:local/deliberation' };
+  const call = vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.map') return { ok: { question: args.question, nodes: [node] } };
+    if (name === 'api.inspect' || name === 'api.inspect-question') return { ok: { id: 'c', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="default" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('.map-detail')!.textContent).not.toMatch(/another question/);
   dispose();
 });

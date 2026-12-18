@@ -571,6 +571,29 @@ it('s586_f_pag_2_conflict_alert_survives_changed_refresh', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('try again'));
   handlers.forEach(handler => handler({ type: 'changed' }));
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.list').length).toBeGreaterThan(1));
+  await new Promise(resolve => setTimeout(resolve, 0));
   expect(host.querySelector('[role=alert]')?.textContent).toContain('try again');
+  dispose();
+});
+
+it('regress_S586_govern_form_follows_outside_governance_change', async () => {
+  history.replaceState(null, '', '/?space=default&question=q1');
+  const handlers: ((event: { type: string }) => void)[] = [];
+  const row = (claims: number) => ({ id: 'q1', subject: 's-q1', title: 'Cars', roots: [], creator: 'page', state: 'exploring', budget: { claims, rounds: 1 } });
+  let saved = { budget: { claims: 11, rounds: 1 }, roles: ['proposer', 'sorter'], judges: ['jev'], muted: ['agent:noisy-bot'] };
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list') return { ok: [row(saved.budget.claims)] };
+    if (name === 'api.governance') return { ok: saved };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('#muted') as HTMLTextAreaElement | null)?.value).toBe('agent:noisy-bot'));
+  saved = { budget: { claims: 15, rounds: 1 }, roles: ['proposer'], judges: ['jev'], muted: ['agent:other'] };
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Budget: 15 claims'));
+  await vi.waitFor(() => expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('15'));
+  expect((host.querySelector('#muted') as HTMLTextAreaElement).value).toBe('agent:other');
   dispose();
 });
