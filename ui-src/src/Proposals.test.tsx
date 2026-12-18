@@ -53,7 +53,7 @@ test('ac1_opening_a_node_calls_proposals', async () => {
   window.watane = { call: vi.fn(async (name: string, args: unknown) => {
     calls.push({ name, args });
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: false, raised: true }] } };
-    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 700, settled: false, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r1', base: 500, credence: 700, settled: false, semantics: 'dfquad-1', entries: [], arguments: [] } };
     if (name === 'api.proposals') return { ok: [row({ node: 'r1' })] };
     if (name === 'api.answer' || name === 'api.cruxes') return { ok: [] };
     return { ok: null };

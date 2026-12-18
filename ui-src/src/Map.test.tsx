@@ -33,7 +33,7 @@ it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and curren
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 700, settled: false, raised: true }, { id: 'c1', text: 'Trees give shade', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }, { id: 'e1', text: 'support', kind: 'edge', polarity: 'support', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }, { id: 'e2', text: 'attack', kind: 'edge', polarity: 'attack', source: 'c1', target: 'r1', credence: 800, settled: true, raised: true }] } };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }] };
     if (name === 'api.cruxes') return { ok: [{ node: 'r1', voi: 0.4, sway: 0.2 }] };
-    if (name === 'api.inspect') return { ok: { id: 'e1', base: 500, credence: 800, settled: true, semantics: 'dfquad-1', entries: [{ author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 800, basis: 'opinion', state: 'current', provenance: 'local/deliberation:demo:caller:alice;operation:stance' }], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'e1', base: 500, credence: 800, settled: true, semantics: 'dfquad-1', entries: [{ author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 800, basis: 'opinion', state: 'current', provenance: 'local/deliberation:demo:caller:alice;operation:stance' }], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
@@ -48,7 +48,7 @@ it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and curren
   await vi.waitFor(() => expect(host.textContent).toContain('Current entries only'));
   // F-CRD-8: answer, crux and node detail are read through C4 under the page lens.
   for (const name of ['api.map', 'api.answer', 'api.cruxes']) expect(window.watane.call).toHaveBeenCalledWith(name, expect.objectContaining({ lens: { voices: 'both', basis: 'both', dropped: [] } }));
-  expect(calls).toContain('api.inspect');
+  expect(calls).toContain('api.inspect-question');
 });
 
 it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', async () => {
@@ -61,7 +61,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
   const e3 = { ...root, id: 'e3', text: 'attack', kind: 'edge', source: 'b', target: 'e1', polarity: 'attack' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root, a, b, e1, e2, e3] } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }], arguments: args.node === 'r' ? [{ edge: 'e1', source: 'a', polarity: 'support', weight: .8 }, { edge: 'e2', source: 'b', polarity: 'support', weight: .3 }] : [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }], arguments: args.node === 'r' ? [{ edge: 'e1', source: 'a', polarity: 'support', weight: .8 }, { edge: 'e2', source: 'b', polarity: 'support', weight: .3 }] : [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -80,7 +80,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
     calls.push({ name, args });
     if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
     if (name === 'api.worklist') return { ok: [{ kind: 'stance', node: 'r', priority: .5, detail: 'No current stance' }, { kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm this draft' }] };
-    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }, { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:self' }], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r', base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }, { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:self' }], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -109,7 +109,7 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.stance-target') return { ok: { subject: 'local/deliberation#deliberation.claim:42', kind: 'local/deliberation#deliberation.stance' } };
     if (name === 'api.map') return { ok: { question: 'q', nodes: [{ id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
-    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
       { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
       { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:agent-assisted:a:1' },
     ], arguments: [] } };
@@ -177,7 +177,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 700, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
     if (name === 'api.cruxes') return { ok: [{ node: 'e1', voi: 0.13, sway: 0.17 }] };
     if (name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'e1', base: 750, credence: 750, settled: true, semantics: 'dfquad-1', entries: [
       { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:recorded' },
       { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.impression', 'per-mille': 700, basis: 'assessment', state: 'stated', provenance: 'local/deliberation:demo:judge:jev;request:r1;participant:page' },
       { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:local/deliberation;operation:raise-claim' },
@@ -256,7 +256,7 @@ it('regress_S300_own_rows_show_no_raw_ids', async () => {
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'r1', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: false, raised: true }] } };
     if (name === 'api.answer' || name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries, arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries, arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -278,7 +278,7 @@ it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q1', nodes } };
     if (name === 'api.answer' || name === 'api.cruxes' || name === 'api.worklist') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries: [recorded], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r1', base: 500, credence: 500, settled: false, semantics: 'dfquad-1', entries: [recorded], arguments: [] } };
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -298,7 +298,7 @@ it('s320_ac2_argument_detail_names_relation_once', async () => {
   const attack = { ...edge, id: 'a', text: 'attack', polarity: 'attack' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root, source, edge, attack] } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [], arguments: args.node === 'r' ? [{ edge: 'e', source: 's', polarity: 'support', weight: .4 }, { edge: 'a', source: 's', polarity: 'attack', weight: .3 }] : [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [], arguments: args.node === 'r' ? [{ edge: 'e', source: 's', polarity: 'support', weight: .4 }, { edge: 'a', source: 's', polarity: 'attack', weight: .3 }] : [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -324,7 +324,7 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root, child] } };
     if (name === 'api.answer') return { ok: [{ root: 'r', 'per-mille': 700, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };
     if (name === 'api.research') return { ok: rows };
-    if (name === 'api.inspect') return { ok: { id: 'c', base: 500, credence: 600, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'c', base: 500, credence: 600, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -387,7 +387,7 @@ it('s563_f1_2_switching_question_discards_queued_old_map', async () => {
       if (args.question === 'q1') await q1Held;
       return { ok: { question: args.question, nodes: [node(args.question!)] } };
     }
-    if (name === 'api.inspect') return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   });
   window.watane = { call, on: vi.fn() } as never;
@@ -417,7 +417,7 @@ it('s563_f1_2_switching_loaded_question_hides_old_claim_while_next_read_waits', 
       if (args.question === 'q2') await held;
       return { ok: { question: args.question, nodes: [node(args.question!)] } };
     }
-    if (name === 'api.inspect') return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.question, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -444,7 +444,7 @@ it('S583 F-JDG-4 ac3 shows each labelled relay judge beside the others', async (
   });
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
-    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
       entry('agent:local/deliberation/judge-claim/jev/judge/jev', 'resolved-from-governance;operation:impression;judge:jev;participant:page;relay:jev:key', 700),
       entry('agent:local/deliberation/judge-claim/jev/judge/caaa', 'resolved-from-governance;operation:impression;judge:caller:local/alpha;participant:page;relay:outside:a', 900),
       entry('agent:local/deliberation/judge-claim/jev/judge/cbbb', 'resolved-from-governance;operation:impression;judge:caller:local/beta;participant:page;relay:outside:b', 100),

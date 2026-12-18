@@ -18,7 +18,7 @@ const impression = (suffix: string) => ({ author: 'self', voice: 'agent:local/ag
 const detailOf = async (entries: unknown[]) => {
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A')] };
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries, arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
@@ -68,7 +68,7 @@ test('s365_ac1_f_shw_d7_claim_source_opens_and_highlights_its_line', async () =>
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A')] };
     if (name === 'api.transcripts') return [record];
     if (name === 'api.utterances') return [{ transcript: record.id, turn: 1, speaker: 'Eve', quote: null }];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
@@ -95,7 +95,7 @@ test('ac1_detail_source_controls_identify_the_selected_turn', async () => {
       { transcript: record.id, turn: 3, speaker: 'Eve', quote: 'A again' },
       { transcript: 'other-record', turn: 3, speaker: 'Bob', quote: 'A elsewhere' },
     ];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button.secondary')).not.toBeNull());
@@ -113,7 +113,7 @@ test('regress_S365_stale_line_highlight_after_inspecting_another_claim', async (
   const host = install((name, args) => {
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
     if (name === 'api.transcripts') return [record];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card button.map-link')).toHaveLength(2));
@@ -141,7 +141,7 @@ test('regress_S365_detail_line_then_inspect_other_claim_reframes', async () => {
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
     if (name === 'api.transcripts') return [record];
     if (name === 'api.utterances') return args.node === 'a' ? [{ transcript: record.id, turn: 1, speaker: 'Eve', quote: null }] : [];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card button.map-link')).toHaveLength(2));
@@ -160,7 +160,7 @@ test('regress_S365_show_on_map_clears_chosen_line', async () => {
     if (name === 'api.map') return { question: 'q1', nodes: [node('a', 'Claim A'), node('b', 'Claim B')] };
     if (name === 'api.transcripts') return [record];
     if (name === 'api.utterances') return args.node === 'a' ? [{ transcript: record.id, turn: 1, speaker: 'Eve', quote: null }] : [];
-    if (name === 'api.inspect') return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] };
     return [];
   });
   await vi.waitFor(() => expect(host.querySelectorAll('.map-transcript li button[aria-pressed]')).toHaveLength(2));

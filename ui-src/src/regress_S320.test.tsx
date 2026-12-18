@@ -8,7 +8,7 @@ it('regress_S320_edge_on_edge_target_reads_as_link', async () => {
   const nodes = [n('r', 'Root', 'claim', null, null, null), n('a', 'Costs are low', 'claim', null, null, null), n('b', 'Miscounted', 'claim', null, null, null), n('e1', '', 'edge', 'support', 'a', 'r'), n('e2', '', 'edge', 'attack', 'b', 'e1')];
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
-    if (name === 'api.inspect') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);

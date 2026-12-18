@@ -225,6 +225,14 @@ impl Guest for Mod {
     async fn inspect(space: String, node: String, lens: Lens) -> Result<NodeDetail, String> {
         read::inspect(&space, &node, &lens).await
     }
+    async fn inspect_question(
+        space: String,
+        question: String,
+        node: String,
+        lens: Lens,
+    ) -> Result<NodeDetail, String> {
+        read::inspect_question(&space, &question, &node, &lens).await
+    }
     async fn raise_claim(
         space: String,
         question: String,

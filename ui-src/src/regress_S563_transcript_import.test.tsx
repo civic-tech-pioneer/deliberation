@@ -31,7 +31,7 @@ it('regress_S563_transcript_import_refreshes_within_host_page_call_limit', async
     if (name === 'api.answer') return { ok: [] };
     if (name === 'api.transcripts') return { ok: imported ? [{ id: 'imported', lines: [], rejected: [] }] : [] };
     if (name === 'api.transcript-nodes') return { ok: [] };
-    if (name === 'api.inspect') return { ok: { id: 'n0', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'n0', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
@@ -66,7 +66,7 @@ it('s563_p1_1_changed_mid_refresh_shows_latest_list_and_map', async () => {
       return { ok: [{ id: 'q1', subject: 's1', title: 'Question v2', roots: ['n2'], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] };
     }
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [{ id: 'n2', text: 'Claim v2', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true }] } };
-    if (name === 'api.inspect') return { ok: { id: 'n2', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'n2', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     return { ok: [] };
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
@@ -90,7 +90,7 @@ it('s563_p1_5_import_status_does_not_wait_for_detail_reads', async () => {
   window.watane = { call: vi.fn(async (name: string) => {
     if (name === 'api.import-transcript') { imported = true; return { ok: { id: 't1', lines: [], rejected: [] } }; }
     if (name === 'api.map') return { ok: { question: 'q1', nodes: [node] } };
-    if (name === 'api.inspect') {
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) {
       if (imported) await held;
       return { ok: { id: 'n1', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } };
     }
