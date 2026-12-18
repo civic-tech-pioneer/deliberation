@@ -34,21 +34,26 @@ canonically equivalent Unicode spellings may fork.
 | `deliberation.impression` | node | per-mille (`outside-knowledge` stored as 500); model and `outside-knowledge` in `prov` | `assessment` |
 | `deliberation.suggest` | node | `to` (a member, Later), optional per-mille, transcript lines | — |
 
-**Voices.** C1 stamps a direct capability call as
-`agent:<full capability identity>`. The C8 Jev verdict is an assessment in
-this voice; provenance names `judge:jev`, the C8 request id and the
-participant. The page labels it "judge (Jev) for <participant>" from
-provenance. There is one judge voice per capability, because C1 does not
-check a role completion from a non-session result. A C5 proposer runs
-through C1's declared role pattern; C1 stamps that session's role voice when
-it completes. A page stance is drafted for confirmation on Attitudes. C1
-validates the immediate provider identity on `state`, so an outside caller
-going through deliberation cannot use its own physical C1 voice.
-Deliberation names that caller in `prov` for `own` writes, but those entries
-still share `agent:local/deliberation` with the judge. Two outside callers'
-current stances on the same node can overwrite each other. Judge
-disagreement excludes only `impression` entries, preserving caller stances
-in the comparison.
+**Voices.** C1 stamps direct capability writes as `agent:<identity>` and a
+labelled relay as `agent:<identity>/<role>/<profile>/judge/<label>`.
+Deliberation declares `judge-claim` and `judge-edge` roles (profile `jev`,
+assessment, stated), for the corresponding C1 node kinds. The participant
+enables both roles for the space on the Attitudes page before live judging;
+C1 also checks the normal kind grants. A C8 verdict relays under label `jev`.
+An outside C4 `impression` authenticates its immediate caller and derives a
+stable label `c` plus the first 63 hex digits of SHA-256 of that identity.
+The caller cannot supply a label. Its full identity stays in provenance and
+on the page. A different caller thus cannot claim an existing judge label
+except by a SHA-256 prefix collision. A role is parsed after the identity's
+two segments; the judge label is after the literal `judge` segment, never
+found by counting backwards from the end of an arbitrary voice. Jev and
+outside callers each have a separate current attitude on the same node.
+A lens drops exactly the selected voice. Legacy unlabelled impressions retain
+their direct capability voice and provenance label, and remain readable.
+A C5 proposer uses its own role voice. A page stance stays a C1 draft for
+confirmation on Attitudes. Other direct writes continue in the capability
+voice; outside caller stances can still replace each other. Judge
+disagreement considers only current impressions in each judge voice.
 Roots: the union of current `setup` roots, by id. A question's map: every
 raised node that reaches a root through raised edges (F-MAP-3, -5). Only
 the question's creator writes its `setup` (F-DEL-5, attitudes `F-APP-3`).
@@ -386,9 +391,8 @@ C1's 0.2.0 API has no `run-role` or `complete-role`: deliberation awaits C5
 directly and keeps its output as a private draft until confirmation.
 The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
-links the role result; C1 offers no other voice for new subjects. C8 verdicts are stored as assessments in
-deliberation's capability voice with judge, request id and participant in
-provenance, and the page derives the judge label from that provenance.
+links the role result; C1 offers no other voice for new subjects. C8 verdicts are relayed as assessments in Jev's labelled judge voice, with
+request id and participant in provenance; old direct-voice verdicts still read.
 The capability identity is pinned to `local/deliberation`; a published
 identity needs a checked source for its namespace before it can own C1 kinds.
 `open` accepts a typed question, or an external subject only when its kind
@@ -430,25 +434,20 @@ All transcripts in all spaces share one `deliberation-transcripts-v1`
 host-state blob, rewritten on each import; a per-transcript key is needed if
 the number of large transcripts grows.
 
-**`impression`** (F-JDG-1, F-USE-1): a C4 caller whose `caller:<identity>`
-the creator put in the question's `judges` gives an impression on a node of
-that question's map; `none` is "outside my knowledge" and is stored as 500. It
-is a `deliberation.impression` assessment in deliberation's capability voice
-(as every write), with `prov` source
-`caller:<caller>;operation:impression;judge:caller:<caller>;participant:<creator>;model:<model>[;outside-knowledge]`
-(`%` and `;` in the model escaped); the page labels it "judge (<caller>) for
-<participant>". It refuses `judge_not_enabled`, `impression_out_of_range`,
-`invalid_model` (empty or over 200 bytes) and `node_not_in_question`.
-`govern` accepts `jev` and `caller:<identity>` judges, each once. An
-impression counts in a question's answer, map, cruxes and detail only while
-its judge (`caller:<identity>`, or `jev` for C8 and recorded verdicts) is in
-that question's `judges`; switching a judge off drops its impressions, and
-switching it on again restores them. An outside impression shares
-deliberation's capability voice with Jev and every other capability write,
-so on one node the later of an outside and a Jev impression replaces the
-earlier, judge disagreement (F-CRD-6) treats both as one judge, and muting
-one outside caller apart from the others needs a per-caller voice (with
-F-JDG-4). An impression is not retracted through C4.
+**`impression`** (F-JDG-1, F-USE-1): a C4 caller whose authenticated
+`caller:<identity>` the creator placed in the question's `judges` gives an
+impression on a node of that question's map; `none` is "outside my knowledge"
+and is stored as 500. The assessment uses C1 `relay-role-labelled` on the
+node's physical subject, with its claim or edge judge role and the caller's
+derived label. Its source remains
+`caller:<caller>;operation:impression;judge:caller:<caller>;participant:<creator>;model:<model>[;outside-knowledge]`.
+It refuses `judge_not_enabled`, `impression_out_of_range`, `invalid_model`,
+`node_not_in_question`, or the C1 role or grant error. `govern` accepts `jev`
+and `caller:<identity>` judges, each once. An impression contributes only while
+its judge is enabled. Switching off a judge hides its impressions; enabling
+it again restores them. Muting a labelled voice drops only that judge's
+contribution and detail. A legacy direct-voice impression remains readable.
+An impression is not retracted through C4.
 
 `take`, framing and further semantics catalog calls can be added
 compatibly. Needs: N1 C1 subject types, kinds and aggregate source; N2 C5

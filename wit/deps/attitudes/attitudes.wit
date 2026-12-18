@@ -59,8 +59,12 @@ interface api {
   declare-role: async func(name: string, profile: string, worklist: string, item-kind: string, output-kind: string, basis: string, mode: string) -> result<_, string>;
   roles: async func(space: string) -> result<list<role-record>, string>;
   variant role-failure { refused, unavailable, failed }
+  variant role-failure-detailed { refused, unavailable, failed, claim-held, session-limit }
+  /// ttl must cover the agent's answer time; an expired claim refuses the answer.
   role-turn: async func(space: string, name: string, item: string, ttl: u64) -> result<string, role-failure>;
+  role-turn-detailed: async func(space: string, name: string, item: string, ttl: u64) -> result<string, role-failure-detailed>;
   relay-role: async func(space: string, name: string, item: string, value: list<u8>, request: string) -> result<string, string>;
+  relay-role-labelled: async func(space: string, name: string, item: string, value: list<u8>, request: string, label: string) -> result<string, string>;
   replay: async func(space: string, name: string, item: string, value: list<u8>) -> result<string, string>;
   declare: async func(reads: list<string>, writes: list<string>) -> result<_, string>;
   subject: async func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
