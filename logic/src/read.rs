@@ -1417,6 +1417,62 @@ mod tests {
     }
 
     #[test]
+    fn s583_red_f1_2_muting_one_judge_claim_voice_drops_its_edge_voice() {
+        let label = crate::judge::label_for_caller("local/alpha");
+        let base = format!("agent:{}/judge-", crate::CAPABILITY_IDENTITY);
+        let claim_voice = format!("{base}claim/jev/judge/{label}");
+        let edge_voice = format!("{base}edge/jev/judge/{label}");
+        let mut claim = s369_attitude("deliberation.impression", "p-root", 900);
+        claim.voice = claim_voice.clone();
+        claim.prov.source = "relay:claim".into();
+        let mut edge = s369_attitude("deliberation.impression", "p-edge", 900);
+        edge.voice = edge_voice;
+        edge.prov.source = "relay:edge".into();
+        let mut lens = s369_both();
+        lens.dropped.push(claim_voice);
+        let rows = counted_stances(
+            &[claim, edge],
+            &owned_kind("deliberation.stance"),
+            &owned_kind("deliberation.impression"),
+            &BTreeSet::from(["root".into(), "edge".into()]),
+            &lens,
+            &["caller:local/alpha".into()],
+            |physical| Some(physical.trim_start_matches("p-").into()),
+        );
+        assert_eq!(
+            rows.len(),
+            0,
+            "F-JDG-4: one muted judge hides both node kinds"
+        );
+    }
+
+    #[test]
+    fn s583_red_f1_3_one_judge_counts_once_across_legacy_and_labelled_voice() {
+        let mut legacy = s369_attitude("deliberation.impression", "p-root", 900);
+        legacy.voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+        legacy.prov.source = "caller:local/alpha;operation:impression;judge:caller:local/alpha;participant:page;model:m".into();
+        let mut labelled = s369_attitude("deliberation.impression", "p-root", 100);
+        labelled.id = "a-new".into();
+        labelled.voice = format!(
+            "agent:{}/judge-claim/jev/judge/{}",
+            crate::CAPABILITY_IDENTITY,
+            crate::judge::label_for_caller("local/alpha")
+        );
+        labelled.prov.source = "relay:outside:x".into();
+        let rows = counted_stances(
+            &[legacy, labelled],
+            &owned_kind("deliberation.stance"),
+            &owned_kind("deliberation.impression"),
+            &BTreeSet::from(["root".into()]),
+            &s369_both(),
+            &["caller:local/alpha".to_string()],
+            |_| Some("root".into()),
+        );
+        assert_eq!(rows.len(), 1, "F-CRD-6: one judge, one current impression");
+        assert_eq!(rows[0].per_mille, 100, "the labelled impression wins");
+    }
+
+    #[test]
     fn s360_1_ac4_impressions_count_only_while_their_judge_runs() {
         let outside = "caller:local/agent;operation:impression;judge:caller:local/agent;\
                        participant:page;model:m";
