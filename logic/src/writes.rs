@@ -5,7 +5,6 @@ use crate::{BasisKind, Polarity, WriteMode, open, read};
 
 const RAISE: &str = "deliberation.raise";
 const STANCE: &str = "deliberation.stance";
-const IMPRESSION: &str = "deliberation.impression";
 /// What "outside my knowledge" counts as (F-JDG-3).
 const OUTSIDE_KNOWLEDGE: u16 = 500;
 const MODEL_MAX_BYTES: usize = 200;
@@ -598,6 +597,7 @@ fn escape(value: &str) -> String {
 
 /// The provenance of an outside judge's impression (TECHNICAL 5): the caller is the judge, the
 /// question's creator the participant it judges for.
+#[cfg(test)]
 fn impression_source(
     caller: &str,
     participant: &str,
