@@ -88,6 +88,7 @@ it('regress_S586_failed_reread_save_keeps_other_tab_budget', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('Could not load saved governance'));
   save().click();
   await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
+  // F-DEL-3, F-PAG-3: an untouched budget is omitted even after a failed reread.
   expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ budget: null, roles: ['sorter'] }));
   expect(saved.budget).toEqual({ claims: 9, rounds: 4 });
   dispose();
@@ -113,6 +114,7 @@ it('regress_S586_save_waits_for_changed_reread', async () => {
   (host.querySelector('#roles') as HTMLTextAreaElement).dispatchEvent(new Event('input', { bubbles: true }));
   handlers.forEach(handler => handler({ type: 'changed' }));
   await vi.waitFor(() => expect(reads).toBe(2));
+  // F-PAG-3: Save waits for the selected question's governance read.
   expect(save().disabled).toBe(true);
   save().click();
   expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(false);
