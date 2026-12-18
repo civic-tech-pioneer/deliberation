@@ -193,6 +193,13 @@ def main():
             assert page(port, 'deliberation', 'api.exploration', {'space': SPACE, 'question': later}) == before_plan, name
         # F-DEL-3: opening without a supplied budget chooses the documented defaults.
         assert original['budget'] == {'claims': 60, 'rounds': 1}, original
+        # F-USE-1 / F-PAG-3: additive C4 governance read exposes saved settings.
+        assert page(port, 'deliberation', 'api.governance', {'space': SPACE, 'question': first}) == {
+            'budget': {'claims': 60, 'rounds': 1},
+            'roles': ['proposer'], 'judges': ['jev'], 'muted': [],
+        }
+        assert page_error(port, 'deliberation', 'api.governance',
+                          {'space': SPACE, 'question': 'missing'}) == 'unknown_question'
         assert page_error(port, 'deliberation', 'api.govern', {
             'space': SPACE, 'question': first, 'budget': {'claims': 0, 'rounds': 1},
             'roles': None, 'judges': None, 'muted': None,
@@ -843,6 +850,10 @@ def main():
         })
         page(port, 'deliberation', 'api.govern', {**role_node, 'budget': {'claims': 60, 'rounds': 2},
                                                  'roles': None, 'judges': None, 'muted': None})
+        saved_governance = page(port, 'deliberation', 'api.governance', role_node)
+        assert saved_governance['budget'] == {'claims': 60, 'rounds': 2}, saved_governance
+        assert saved_governance['roles'] == ['proposer'], saved_governance
+        assert saved_governance['judges'] == ['jev'] and saved_governance['muted'] == [], saved_governance
         page(port, 'deliberation', 'api.steer', {**role_node, 'node': proposed['id'], 'mode': 'expand'})
         # S555-1 F-MAP-3 F-ROL-3: keep the target's raise but cut its only path to a root.
         # Confirmation must refuse before publishing an invisible new claim or edge.
@@ -1327,6 +1338,10 @@ def main():
             time.sleep(1)
         assert not any(detail.startswith(('proposer skipped', 'proposer-2 skipped')) for detail in skips), skips
         assert any(detail.startswith('sorter skipped') for detail in skips), skips
+        from regress_S583_question_inspect import check as check_question_inspect
+        from regress_S583_transcript_detail import check as check_transcript_detail
+        check_question_inspect(port)
+        check_transcript_detail(port)
         print('C4 live contracts: typed live demo, idempotent open, DF-QuAD, confirmed draft, outside impression and muting, recorded preview passed')
     finally:
         if started:
