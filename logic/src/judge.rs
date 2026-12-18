@@ -169,7 +169,10 @@ mod tests {
         assert!(a.chars().all(|ch| ch.is_ascii_alphanumeric()));
         assert_eq!(role_for_kind("deliberation.claim"), Ok(CLAIM_ROLE));
         assert_eq!(role_for_kind("deliberation.edge"), Ok(EDGE_ROLE));
-        assert!(role_for_kind("deliberation.question").is_err());
+        assert_eq!(
+            role_for_kind("deliberation.question"),
+            Err("invalid_judge_item_kind".into())
+        );
     }
 
     #[test]
