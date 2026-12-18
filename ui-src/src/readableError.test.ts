@@ -2,6 +2,10 @@
 import { expect, it } from 'vitest';
 import { readableError } from './readableError';
 
+it('regress_S589_page_call_limit_explains_retry', () => {
+  expect(readableError('too many page calls')).toBe('Too many page calls at once. Wait a moment and try again.');
+});
+
 it('regress_S303_session_refused_does_not_blame_role', () => {
   const message = readableError('proposer skipped: session_refused');
   expect(message).not.toMatch(/role (permissions|access)|Attitudes/i);
