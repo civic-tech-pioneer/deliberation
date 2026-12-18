@@ -439,8 +439,10 @@ the number of large transcripts grows.
 impression on a node of that question's map; `none` is "outside my knowledge"
 and is stored as 500. The assessment uses C1 `relay-role-labelled` on the
 node's physical subject, with its claim or edge judge role and the caller's
-derived label. Its source remains
-`caller:<caller>;operation:impression;judge:caller:<caller>;participant:<creator>;model:<model>[;outside-knowledge]`.
+derived label. C1 stamps `relay:<request>` provenance; the C4 read resolves the judge
+label against the question’s enabled caller identities and supplies the
+participant label from its governance. Older direct-voice impressions keep
+their original source.
 It refuses `judge_not_enabled`, `impression_out_of_range`, `invalid_model`,
 `node_not_in_question`, or the C1 role or grant error. `govern` accepts `jev`
 and `caller:<identity>` judges, each once. An impression contributes only while

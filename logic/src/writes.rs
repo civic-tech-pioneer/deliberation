@@ -670,17 +670,17 @@ pub(crate) async fn impression(
     let known = crate::read::in_map(space, question, node).await?;
     let value =
         check_impression_in_question(&caller, &governance.judges, per_mille, model, || Ok(known))?;
-    let source = impression_source(&caller, &governance.creator, per_mille, model);
-    store(
-        space,
-        node,
-        IMPRESSION,
-        value.to_le_bytes().to_vec(),
-        "assessment",
-        WriteMode::Own,
-        source,
-    )
-    .await
+    // C1's label comes from the authenticated immediate caller, never the model
+    // or a value supplied by the outside agent.
+    let label = crate::judge::label_for_caller(&caller);
+    let request = format!(
+        "outside:{}",
+        crate::identity::digest(
+            format!("{caller}\0{space}\0{question}\0{node}\0{model}\0{value}").as_bytes()
+        )
+    );
+    let physical = open::physical(space, node)?;
+    crate::judge::relay(space, &physical, value, &request, &label).await
 }
 
 pub(crate) async fn retract(
