@@ -10,7 +10,7 @@ step() { echo "== $*"; "$@"; }
 [ -f .claude/factory/check-docs.sh ] && step sh .claude/factory/check-docs.sh
 # The C1 source and UI kit are copied contracts; the attitudes checkout is required.
 test -f ../attitudes/scripts/copy-agg.py || { echo 'missing attitudes checkout' >&2; exit 1; }
-step python3 ../attitudes/scripts/copy-agg.py aa6f6a256ffaffc4c151b80a01706a7fee025747 . --blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe --check
+step python3 ../attitudes/scripts/copy-agg.py 668e1c6e4d2a86706c758c3506c8afd86027c7a5 . --blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe --check
 step python3 ../attitudes/scripts/copy-ui-kit.py ui-src --check
 step python3 -B -m unittest discover -s scripts -p 'test_*.py'
 if [ -f logic/Cargo.toml ]; then
