@@ -6,16 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S586: upkeep: the Govern form shows a question's saved governance and follows the selected question (#203, #204, and the open upkeep issues)
-Sketched 2026-12-18 (Deputy Paper). Upkeep (the deliberation main line waits: #100 F-WLS-2 is not yet at its rank; no ready initiative part). Builder Codex, reviewer Claude; deputy compares (the Govern form and node detail have a design); no adversary (no security check changes; C4 grows only by an additive read).
-1. Opening a question, by click, deep link or reload, fills the Govern form with that question's own budget (claims, rounds) and its saved roles, judges and muted voices; Save writes what the form shows, also after *Start offline preview* (#204, #203). C4 gains an additive read of a question's governance; nothing existing changes.
-2. A sorter rerun after a step conflict reuses or retracts its earlier sorter item: no stray item stays on the worklist (#188).
-3. Switching questions or tabs leaves no stale state or wiped alert; what stays accepted is written in design/map/TECHNICAL.md section 4 (#196).
-4. Node detail says why a transcript-only claim shows no impressions, marks a raise from another question, and the Govern hint names the `role_missing` case (#208); S583's leftovers and the gate-time fold are done (#210, #209).
-5. The polish issues #205, #200, #193 and #165 are done or answered on each issue.
-- Touches: `logic/src/` (jobs, read, writes, judge), `wit/deliberation.wit` (additive C4 read), `ui-src/` (Govern form, node detail, App state), `design/map/TECHNICAL.md`, `tests/`, `scripts/` (c4_contracts.py).
-- Fixes #203, #204, #205, #208, #209, #210. Refs #188, #193, #165, #196, #200.
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -29,6 +19,8 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-18 (Deputy Scissors) S586 r2 STALLED (4/9, 4/9): F2.1 (live C4 check cannot hold a round open) ACCEPTED as a known limit (map TECHNICAL 4, beside AR2.1), no sibling mock change; one focused round on the Govern re-read path with a cut rule for the cross-tab case. r3 0/5 approve. Undo: a sibling mock change in agentic-harness that holds a round open.
+- 2026-12-18 (Deputy Scissors) S586 merged with the user-sim REJECTED (1), graded as AR3.1 and ACCEPTED (the cut rule's cross-tab case: a stale tab can revert another tab's saved budget; needs a concurrent save plus a failed or in-flight re-read). Record and cheap fix: #213. Deputy compare: the Govern form's design is text (map TECHNICAL 6, Management); judged against the user-sim's live runs of each rule there, no difference; Retry and the edit notice judged just as good. Undo: #213's fix.
 - 2026-12-18 (Deputy Paper) S586 sketched without its own spec-check: an upkeep slice; its one interface change is an additive C4 read. Undo: cheap.
 - 2026-12-18 (Deputy Scissors) S583 sketched without its own spec-check (the survey read the owning sections; the first task aligns TECHNICAL). Undo: cheap.
 - 2026-12-16 (Deputy Scissors) S570 r2: CUT the Govern budget not following the selected question (user-sim F1, F2; App.tsx:131, :140 predate the slice) to #204 (core) and merged with user-sim REJECTED on those points only, as S567 r3 did for #199. Undo: #204.
