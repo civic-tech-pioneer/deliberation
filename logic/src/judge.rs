@@ -52,6 +52,40 @@ pub(crate) async fn declare_roles() -> Result<(), String> {
     Ok(())
 }
 
+/// A label is derived only from the host-authenticated C4 caller. It fits C1's 64-byte grammar.
+pub(crate) fn label_for_caller(caller: &str) -> String {
+    format!("c{}", &crate::identity::digest(caller.as_bytes())[..63])
+}
+
+/// The physical node selects the declared C1 role, not a caller-supplied kind.
+pub(crate) async fn relay(
+    space: &str,
+    physical: &str,
+    value: u16,
+    request: &str,
+    label: &str,
+) -> Result<String, String> {
+    declare_roles().await?;
+    let subject = api::get(physical.to_owned()).await?.ok_or("node_missing")?;
+    if subject.space != space || subject.origin.capability != crate::CAPABILITY_IDENTITY {
+        return Err("node_wrong_space_or_kind".into());
+    }
+    let kind = subject
+        .kind
+        .strip_prefix(&format!("{}#", crate::CAPABILITY_IDENTITY))
+        .ok_or("node_wrong_space_or_kind")?;
+    let role = role_for_kind(kind)?;
+    api::relay_role_labelled(
+        space.into(),
+        role.into(),
+        physical.into(),
+        value.to_le_bytes().to_vec(),
+        request.into(),
+        label.into(),
+    )
+    .await
+}
+
 fn score(verdict: &Verdict) -> u16 {
     let value = verdict.score.unwrap_or(0.5);
     let value = if value.is_finite() { value } else { 0.5 };
@@ -78,20 +112,11 @@ pub(crate) async fn ask(
                 Ok(physical) => physical,
                 Err(cause) => return unavailable(format!("node:{cause}")),
             };
-            let provenance = provenance(&request.id, participant);
-            let kind = format!("{capability_identity}#deliberation.impression");
-            let voice = format!("agent:{capability_identity}");
-            match api::state(
-                (space).to_owned(),
-                physical.to_owned(),
-                kind.to_owned(),
-                score(&verdict).to_le_bytes().to_vec(),
-                ("assessment").to_owned(),
-                provenance.to_owned(),
-                voice.to_owned(),
-            )
-            .await
-            {
+            let key = format!("jev:{}", crate::identity::digest(request.id.as_bytes()));
+            // C1 stamps `relay:<key>`; Jev's participant is kept in the
+            // durable request and the page's current question governance.
+            let _ = participant;
+            match relay(space, &physical, score(&verdict), &key, "jev").await {
                 Ok(_) => JudgeStatus::Recorded,
                 Err(cause) => unavailable(format!("impression_store:{cause}")),
             }
