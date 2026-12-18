@@ -34,14 +34,20 @@ fn role_for_kind(kind: &str) -> Result<&'static str, String> {
 /// The owner enables both roles in Attitudes for this space before judging.
 pub(crate) async fn declare_roles() -> Result<(), String> {
     open::declare().await?;
-    for (name, kind) in [(CLAIM_ROLE, "deliberation.claim"), (EDGE_ROLE, "deliberation.edge")] {
+    for (name, kind) in [
+        (CLAIM_ROLE, "deliberation.claim"),
+        (EDGE_ROLE, "deliberation.edge"),
+    ] {
         api::declare_role(
-            name.into(), "jev".into(),
+            name.into(),
+            "jev".into(),
             format!("{}#deliberation.worklist", crate::CAPABILITY_IDENTITY),
             format!("{}#{kind}", crate::CAPABILITY_IDENTITY),
             format!("{}#deliberation.impression", crate::CAPABILITY_IDENTITY),
-            "assessment".into(), "stated".into(),
-        ).await?;
+            "assessment".into(),
+            "stated".into(),
+        )
+        .await?;
     }
     Ok(())
 }
