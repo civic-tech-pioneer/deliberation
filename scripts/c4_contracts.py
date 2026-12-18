@@ -617,8 +617,8 @@ def main():
         assert judged['basis'] == 'assessment' and judged['per-mille'] == 900, judged
         assert 'judge:caller:page;participant:page;relay:outside:' in judged['provenance'], judged
         # F-JDG-2: an impression is an assessment; a lens of opinions only leaves it out.
-        assert no_answer() == 900
-        assert no_answer(basis='assessment') == 900
+        assert no_answer() == 700
+        assert no_answer(basis='assessment') == 700
         assert no_answer(basis='opinion') == 500
         def f_del_5_muted_voice_drops_and_restores_answer():
             # F-DEL-5: this live read fails if governance's mute is ignored.
@@ -627,13 +627,13 @@ def main():
             assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
                                lambda x: x['id'] == no, 'No node')['credence'] == 500
             govern_judges(None, [])
-            assert no_answer() == 900
+            assert no_answer() == 700
         f_del_5_muted_voice_drops_and_restores_answer()
         # F-DEL-5, F-ROL-1: switching judges off drops their impressions; on again restores them.
         govern_judges([], None)
         assert no_answer() == 500
         govern_judges(['jev', 'caller:page'], None)
-        assert no_answer() == 900
+        assert no_answer() == 700
         # F-JDG-3: "outside my knowledge" counts one half.
         page(port, 'deliberation', 'api.impression', {**impression, 'per-mille': None})
         assert no_answer() == 500
@@ -1282,6 +1282,11 @@ def main():
                 'subjects': None,
             })
         before_impressions = len(recorded_impressions())
+        for name in ['judge-claim', 'judge-edge']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': recorded_space, 'identity': recorded_access['identity'],
+                'name': name, 'enabled': True,
+            })
         page(port, 'deliberation', 'api.govern', {
             **recorded_args, 'budget': None, 'roles': None,
             'judges': ['jev'], 'muted': None,

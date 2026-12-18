@@ -435,3 +435,29 @@ it('s563_f1_2_switching_loaded_question_hides_old_claim_while_next_read_waits', 
   expect(host.querySelector('.map-new')).toBeNull();
   dispose();
 });
+
+it('S583 F-JDG-4 ac3 shows each labelled relay judge beside the others', async () => {
+  const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
+  const entry = (voice: string, source: string, value: number) => ({
+    author: 'self', voice, kind: 'local/deliberation#deliberation.impression',
+    'per-mille': value, basis: 'assessment', state: 'stated', provenance: `local/deliberation:demo:${source}`,
+  });
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
+    if (name === 'api.inspect') return { ok: { id: 'r', base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [
+      entry('agent:local/deliberation/judge-claim/jev/judge/jev', 'resolved-from-governance;operation:impression;judge:jev;participant:page;relay:jev:key', 700),
+      entry('agent:local/deliberation/judge-claim/jev/judge/caaa', 'resolved-from-governance;operation:impression;judge:caller:local/alpha;participant:page;relay:outside:a', 900),
+      entry('agent:local/deliberation/judge-claim/jev/judge/cbbb', 'resolved-from-governance;operation:impression;judge:caller:local/beta;participant:page;relay:outside:b', 100),
+    ], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail tbody tr').length).toBe(3));
+  const detail = host.querySelector('.map-detail')?.textContent ?? '';
+  expect(detail).toContain('judge (Jev) for you');
+  expect(detail).toContain('judge (local/alpha) for you');
+  expect(detail).toContain('judge (local/beta) for you');
+});

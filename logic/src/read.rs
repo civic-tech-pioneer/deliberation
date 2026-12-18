@@ -102,6 +102,7 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
     if attitude
         .voice
         .starts_with(&format!("agent:{}/", crate::CAPABILITY_IDENTITY))
+        && attitude.voice != format!("agent:{}/demo-judge-claim/jev", crate::CAPABILITY_IDENTITY)
     {
         return None;
     }
@@ -117,6 +118,16 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
 fn judge_enabled(source: &str, judges: &[String]) -> bool {
     let judge = impression_judge(source);
     judges.iter().any(|enabled| enabled == judge)
+}
+
+fn missing_judge_impression(current: &[Attitude], physical: &str, judges: &[String]) -> bool {
+    judges.iter().any(|judge| {
+        !current.iter().any(|attitude| {
+            attitude.subject == physical
+                && attitude.kind == owned_kind("deliberation.impression")
+                && judge_for_attitude(attitude, judges).as_ref() == Some(judge)
+        })
+    })
 }
 
 fn counted_stances(
@@ -684,6 +695,7 @@ pub(crate) async fn worklist(
         .iter()
         .map(|(id, c)| (id.clone(), c.base))
         .collect();
+    let governance = jobs::view(space, question)?;
     let stance_kind = owned_kind("deliberation.stance");
     let held = data
         .current
@@ -720,11 +732,7 @@ pub(crate) async fn worklist(
                 detail: "No current stance".into(),
             });
         }
-        if !data
-            .current
-            .iter()
-            .any(|a| a.subject == physical && a.kind == owned_kind("deliberation.impression"))
-        {
+        if missing_judge_impression(&data.current, &physical, &governance.judges) {
             items.push(WorkItem {
                 kind: "impression".into(),
                 node: id.clone(),
@@ -794,8 +802,13 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
                 && a.prov.source.starts_with("relay:")
                 && let Some(judge) = judge_for_attitude(a, &governance.judges)
             {
+                let outside = if a.prov.source.ends_with(":outside-knowledge") {
+                    ";outside-knowledge"
+                } else {
+                    ""
+                };
                 format!(
-                    "resolved-from-governance;operation:impression;judge:{judge};participant:{};{}",
+                    "resolved-from-governance;operation:impression;judge:{judge};participant:{};{}{outside}",
                     governance.creator, a.prov.source
                 )
             } else {
@@ -1329,6 +1342,30 @@ mod tests {
     }
 
     #[test]
+    fn s583_ac1_f_wls_1_worklist_waits_for_each_enabled_judge() {
+        let mut jev = s369_attitude("deliberation.impression", "p-root", 500);
+        jev.voice = format!(
+            "agent:{}/judge-claim/jev/judge/jev",
+            crate::CAPABILITY_IDENTITY
+        );
+        jev.prov.source = "relay:jev:key".into();
+        let judges = ["jev".into(), "caller:local/alpha".into()];
+        assert!(missing_judge_impression(&[jev.clone()], "p-root", &judges));
+        let mut outside = jev.clone();
+        outside.voice = format!(
+            "agent:{}/judge-claim/jev/judge/{}",
+            crate::CAPABILITY_IDENTITY,
+            crate::judge::label_for_caller("local/alpha")
+        );
+        outside.prov.source = "relay:outside:key".into();
+        assert!(!missing_judge_impression(
+            &[jev, outside],
+            "p-root",
+            &judges
+        ));
+    }
+
+    #[test]
     fn s583_ac1_f_jdg_4_labelled_voices_are_separate_and_muted_independently() {
         let label_a = crate::judge::label_for_caller("local/alpha");
         let label_b = crate::judge::label_for_caller("local/beta");
@@ -1368,6 +1405,13 @@ mod tests {
             vec![100]
         );
         assert_eq!(judge_for_attitude(&a, &["caller:local/beta".into()]), None);
+        let mut recorded = a.clone();
+        recorded.voice = format!("agent:{}/demo-judge-claim/jev", crate::CAPABILITY_IDENTITY);
+        recorded.prov.source = "recorded".into();
+        assert_eq!(
+            judge_for_attitude(&recorded, &["jev".into()]),
+            Some("jev".into())
+        );
         assert_eq!(labelled_judge(&voice("jev")), Some("jev"));
         assert_eq!(labelled_judge(&format!("{}/extra", voice("jev"))), None);
     }

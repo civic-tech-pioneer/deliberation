@@ -118,7 +118,7 @@ const provenanceLabel = (entry: Entry, space: string) => {
 };
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space) === 'recorded') &&
-  entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space).startsWith('judge:jev;'));
+  entries.some(entry => entry.kind.endsWith('deliberation.impression') && (entrySource(entry, space).startsWith('judge:jev;') || entrySource(entry, space).includes(';judge:jev;')));
 const attitudesUrl = (space: string, drafts = true, target?: { subject: string; kind: string } | null) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');

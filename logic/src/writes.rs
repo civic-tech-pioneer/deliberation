@@ -679,6 +679,11 @@ pub(crate) async fn impression(
             format!("{caller}\0{space}\0{question}\0{node}\0{model}\0{value}").as_bytes()
         )
     );
+    let request = if per_mille.is_none() {
+        format!("{request}:outside-knowledge")
+    } else {
+        request
+    };
     let physical = open::physical(space, node)?;
     crate::judge::relay(space, &physical, value, &request, &label).await
 }

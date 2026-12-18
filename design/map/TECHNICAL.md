@@ -31,7 +31,7 @@ canonically equivalent Unicode spellings may fork.
 | `deliberation.setup` | question | roots (claim ids), framing (`none`, `readings`, `positions`), budget (claims, rounds), roles, judges, state (`exploring`, `paused`, `stopped`, `archived`) | — |
 | `deliberation.raise` | node | empty; `prov` holds role or caller, proposer, transcript lines | — |
 | `deliberation.stance` | node | per-mille, 0 to 1000 | `opinion` by default for a person; as stated |
-| `deliberation.impression` | node | per-mille (`outside-knowledge` stored as 500); model and `outside-knowledge` in `prov` | `assessment` |
+| `deliberation.impression` | node | per-mille (`outside-knowledge` stored as 500); relay request in `prov` (legacy entries carry model) | `assessment` |
 | `deliberation.suggest` | node | `to` (a member, Later), optional per-mille, transcript lines | — |
 
 **Voices.** C1 stamps direct capability writes as `agent:<identity>` and a
@@ -392,7 +392,7 @@ directly and keeps its output as a private draft until confirmation.
 The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
 links the role result; C1 offers no other voice for new subjects. C8 verdicts are relayed as assessments in Jev's labelled judge voice, with
-request id and participant in provenance; old direct-voice verdicts still read.
+a digest of the C8 request id in C1 provenance; old direct-voice verdicts still read.
 The capability identity is pinned to `local/deliberation`; a published
 identity needs a checked source for its namespace before it can own C1 kinds.
 `open` accepts a typed question, or an external subject only when its kind
