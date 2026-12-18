@@ -1,5 +1,5 @@
 //! Versioned batch aggregates and their oracle, owned by design/TECHNICAL.md section 4.
-// Copied verbatim from attitudes aa6f6a256ffaffc4c151b80a01706a7fee025747:attitudes-agg/src/lib.rs (blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe)
+// Copied verbatim from attitudes 668e1c6e4d2a86706c758c3506c8afd86027c7a5:attitudes-agg/src/lib.rs (blob b6bdcd408ea7d53b6387d45fe404c495a5396bbe)
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
