@@ -52,6 +52,7 @@ outside callers each have a separate current attitude on the same node.
 A judge owns its `judge-claim` and `judge-edge` voices by their shared checked label; muting either drops both, and a without-judge answer removes both impressions.
 When a labelled impression exists for the same judge and node, it supersedes the legacy unlabelled impression even if the labelled voice is muted. Legacy unlabelled impressions retain
 their direct capability voice and provenance label, and remain readable.
+Legacy impressions can be muted only by their shared voice until re-judged under a labelled relay.
 A C5 proposer uses its own role voice. A page stance stays a C1 draft for
 confirmation on Attitudes. Other direct writes continue in the capability
 voice; outside caller stances can still replace each other. Judge
@@ -341,6 +342,7 @@ C1 raises, stances and impressions with author, voice, basis, state and provenan
 Raises are for VoiceMark attribution and retraction controls, not percentages.
 C1 has no history read, so `inspect` returns current entries only, and the
 page says so. The map uses `inspect-question` so detail applies that question's judges and mutes; the legacy unscoped `inspect` shows only impressions allowed by every question containing the node.
+Transcript-only detail shows the node's raises and stances with provenance, but no impressions.
 `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
 ordered by descending VoI then node id. `work-item` names crux, stance,

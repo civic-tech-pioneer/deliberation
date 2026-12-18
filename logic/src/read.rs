@@ -937,12 +937,7 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
     }
     open::declare().await?;
     let physical = open::physical(space, node)?;
-    let kinds = [
-        "deliberation.raise",
-        "deliberation.stance",
-        "deliberation.impression",
-    ]
-    .map(owned_kind);
+    let kinds = ["deliberation.raise", "deliberation.stance"].map(owned_kind);
     let current = api::current(
         (space).to_owned(),
         kinds.to_vec(),
