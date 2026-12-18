@@ -1,6 +1,8 @@
 //! Awaited C8 judge and C1 impression storage (TECHNICAL 2, 5).
 
-use crate::mods::attitudes::api::{self, SourceProvenance};
+use crate::mods::attitudes::api;
+#[cfg(test)]
+use crate::mods::attitudes::api::SourceProvenance;
 use crate::mods::system_one::judge::{self, Request, Verdict};
 use crate::open;
 
@@ -14,6 +16,7 @@ fn unavailable(cause: impl std::fmt::Display) -> JudgeStatus {
     JudgeStatus::Unavailable(format!("judge not available: {cause}"))
 }
 
+#[cfg(test)]
 fn provenance(request_id: &str, participant: &str) -> SourceProvenance {
     SourceProvenance {
         source: format!("judge:jev;request:{request_id};participant:{participant}"),
@@ -103,7 +106,7 @@ pub(crate) async fn ask(
     space: &str,
     node: &str,
     participant: &str,
-    capability_identity: &str,
+    _capability_identity: &str,
     request: &Request,
 ) -> JudgeStatus {
     match judge::judge((request).to_owned()).await {
@@ -153,6 +156,20 @@ mod tests {
         assert_eq!(texts[5], "judge not available: consent-refused");
         let distinct: std::collections::BTreeSet<_> = texts.iter().collect();
         assert_eq!(distinct.len(), causes.len());
+    }
+
+    #[test]
+    fn s583_ac1_f_jdg_4_distinct_authenticated_callers_have_distinct_c1_labels() {
+        let a = label_for_caller("local/alpha");
+        let b = label_for_caller("local/beta");
+        assert_ne!(a, b);
+        assert_ne!(a, "jev");
+        assert_eq!(a, label_for_caller("local/alpha"));
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|ch| ch.is_ascii_alphanumeric()));
+        assert_eq!(role_for_kind("deliberation.claim"), Ok(CLAIM_ROLE));
+        assert_eq!(role_for_kind("deliberation.edge"), Ok(EDGE_ROLE));
+        assert!(role_for_kind("deliberation.question").is_err());
     }
 
     #[test]
