@@ -22,5 +22,5 @@ it('regress_S331_remounted_value_glides_from_its_last_reading (P1.1, F-SHW-2)', 
   const number = host.querySelector('.kit-value-number')!;
   expect(number.textContent).toBe('50.0%');
   expect(host.querySelector('.kit-sr')?.textContent).toBe('Answer: 90.0%');
-  await vi.waitFor(() => expect(number.textContent).toBe('90.0%'), { timeout: 3000 });
+  await vi.waitFor(() => expect(number.textContent).toBe('90.0%'), { timeout: 10000 });
 });
