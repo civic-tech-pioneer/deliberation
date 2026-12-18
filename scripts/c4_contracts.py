@@ -1186,6 +1186,12 @@ def main():
             'space': second_space, 'subject': None,
             'question': 'Should our town add bus lanes?', 'positions': [],
         })
+        # F-DEL-5, F-EXP-8: govern before the first durable step freezes its roles.
+        page(port, 'deliberation', 'api.govern', {
+            'space': second_space, 'question': second_question,
+            'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'],
+            'judges': ['jev'], 'muted': [],
+        })
         # Prepare a fresh preview. No competing write is deliberately started
         # during run-demo; this does not prove the question's round is still in flight.
         recorded_space = f's476-recorded-{int(time.time())}'
@@ -1194,16 +1200,11 @@ def main():
             'space': recorded_space, 'identity': recorded_access['identity'],
             'reads': recorded_access['declared-reads'], 'writes': recorded_access['declared-writes'],
         })
-        page(port, 'deliberation', 'api.govern', {
-            'space': second_space, 'question': second_question,
-            'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'],
-            'judges': ['jev'], 'muted': [],
-        })
         saved = page(port, 'deliberation', 'api.governance', {
             'space': second_space, 'question': second_question,
         })
         assert saved == {'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'], 'judges': ['jev'], 'muted': []}, saved
-        # The typed refusal returns through C4 without a raw host commit error.
+        # F-DEL-5: the typed refusal returns through C4 without a raw host commit error.
         # The round may have ended before this call reaches the host (S558 AR2.1).
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': recorded_space}) == 'role_disabled'
         failures = []
