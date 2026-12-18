@@ -64,6 +64,7 @@ try {
   await page.getByRole('button', { name: 'Open Shade cools the street' }).click();
   await page.getByRole('region', { name: 'Node detail' }).getByText('Raised by you (pending confirmation)').waitFor();
   const calls = await page.evaluate(() => window.journey.calls);
+  if (!calls.some(call => call.name === 'api.inspect-question' && call.args?.question === 'q' && call.args?.node === 'claim-1')) throw new Error('transcript detail was not inspected under the selected question');
   const imported = calls.find(call => call.name === 'api.import-transcript');
   if (imported?.args?.speakers?.[0]?.target !== 'self') throw new Error('speaker mapping was not passed to C4');
   console.log('F-PAG-5 browser journey passed');
