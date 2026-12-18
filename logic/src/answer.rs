@@ -206,6 +206,42 @@ pub fn compute(
 mod tests {
     use super::*;
 
+    #[test]
+    fn s583_r2_without_judge_and_mute_take_out_its_claim_and_edge_impressions() {
+        let ids = BTreeSet::from(["root".into(), "source".into(), "link".into()]);
+        let roots = BTreeSet::from(["root".into()]);
+        let edges = [Argument {
+            id: "link".into(),
+            source: "source".into(),
+            target: "root".into(),
+            supports: true,
+        }];
+        let base = "agent:local/deliberation";
+        let claim = format!("{base}/judge-claim/jev/judge/c1");
+        let edge = format!("{base}/judge-edge/jev/judge/c1");
+        let stances = [
+            stance("root", "self", BasisSelection::Opinion, 100, false),
+            stance("source", "self", BasisSelection::Opinion, 1000, false),
+            stance("link", "self", BasisSelection::Opinion, 0, false),
+            stance("root", &claim, BasisSelection::Assessment, 900, true),
+            stance("link", &edge, BasisSelection::Assessment, 1000, true),
+        ];
+        let all = compute(&ids, &roots, &edges, &stances, &Lens::default(), Some(base));
+        assert!(all.roots[0].judge_disagrees);
+        let mut muted = Lens::default();
+        muted.dropped_voices.insert(claim);
+        let report = compute(&ids, &roots, &edges, &stances, &muted, Some(base));
+        let none = compute(
+            &ids,
+            &roots,
+            &edges,
+            &stances[..3],
+            &Lens::default(),
+            Some(base),
+        );
+        assert_eq!(report.roots[0].per_mille, none.roots[0].per_mille);
+    }
+
     fn stance(
         node: &str,
         voice: &str,
