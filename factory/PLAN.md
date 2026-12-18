@@ -14,7 +14,7 @@ Sketched 2026-12-18 (Deputy Paper). Upkeep (the deliberation main line waits: #1
 4. Node detail says why a transcript-only claim shows no impressions, marks a raise from another question, and the Govern hint names the `role_missing` case (#208); S583's leftovers and the gate-time fold are done (#210, #209).
 5. The polish issues #205, #200, #193 and #165 are done or answered on each issue.
 - Touches: `logic/src/` (jobs, read, writes, judge), `wit/deliberation.wit` (additive C4 read), `ui-src/` (Govern form, node detail, App state), `design/map/TECHNICAL.md`, `tests/`, `scripts/` (c4_contracts.py).
-- Fixes #203, #204, #188, #196, #208, #209, #210, #205, #200, #193, #165 (Refs for any it leaves in part).
+- Fixes #203, #204, #205, #208, #209, #210. Refs #188, #193, #165, #196, #200.
 
 ## Done
 

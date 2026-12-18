@@ -58,6 +58,7 @@ it('regress_S586_save_keeps_other_tab_rounds', async () => {
   await vi.waitFor(() => expect(save().disabled).toBe(false));
   save().click();
   await new Promise(resolve => setTimeout(resolve, 50));
+  // @ts-expect-error The review's one-argument mock also records the Save call's payload.
   const writes = call.mock.calls.filter(([name]) => name === 'api.govern').map(([, args]) => (args as { budget: { rounds: number } }).budget);
   expect(writes.filter(budget => budget.rounds === 2)).toEqual([]);
   dispose();
