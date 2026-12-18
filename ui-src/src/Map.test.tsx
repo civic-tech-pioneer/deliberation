@@ -461,3 +461,21 @@ it('S583 F-JDG-4 ac3 shows each labelled relay judge beside the others', async (
   expect(detail).toContain('judge (local/alpha) for you');
   expect(detail).toContain('judge (local/beta) for you');
 });
+
+it('s586_f_pag_4_transcript_only_detail_explains_missing_impressions_and_shared_raise', async () => {
+  const node = 'claim-1';
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: { question: 'q1', nodes: [] } };
+    if (name === 'api.transcript-nodes') return { ok: [{ id: node, text: 'Staff are available', kind: 'claim' }] };
+    if (name === 'api.transcripts') return { ok: [{ id: 'transcript-1', lines: [{ turn: 1, speaker: 'Bob', text: null, claims: [node], nodes: [node] }], rejected: [] }] };
+    if (name === 'api.inspect-question') return { ok: { id: node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'page', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:pool:caller:page;operation:raise-claim' }], arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <Map space="pool" question="q1" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-transcript-claims button')).not.toBeNull());
+  (host.querySelector('.map-transcript-claims button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Judge impressions appear here once it is connected'));
+  expect(host.querySelector('.map-detail')?.textContent).toContain('A raise can come from another question');
+  dispose();
+});

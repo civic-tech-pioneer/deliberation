@@ -847,11 +847,16 @@ fn inspect_data(
 ) -> Result<NodeDetail, String> {
     let governance = &governances[0];
     let physical = open::physical(space, node)?;
-    let labelled = labelled_impression_keys(
-        &data.current,
-        &owned_kind("deliberation.impression"),
-        &governance.judges,
-    );
+    let labelled: Vec<_> = governances
+        .iter()
+        .map(|view| {
+            labelled_impression_keys(
+                &data.current,
+                &owned_kind("deliberation.impression"),
+                &view.judges,
+            )
+        })
+        .collect();
     let entries = data
         .current
         .iter()
@@ -865,10 +870,10 @@ fn inspect_data(
         .filter(|a| {
             let is_impression = a.kind == owned_kind("deliberation.impression");
             !is_impression
-                || (!superseded_legacy(a, &owned_kind("deliberation.impression"), &governance.judges, &labelled)
-                    && !voice_dropped(&a.voice, &lens.dropped)
-                    && governances.iter().all(|view| {
-                        judge_for_attitude(a, &view.judges).is_some()
+                || (!voice_dropped(&a.voice, &lens.dropped)
+                    && governances.iter().zip(&labelled).all(|(view, keys)| {
+                        !superseded_legacy(a, &owned_kind("deliberation.impression"), &view.judges, keys)
+                            && judge_for_attitude(a, &view.judges).is_some()
                             && !voice_dropped(&a.voice, &view.muted)
                     }))
         })
@@ -884,7 +889,7 @@ fn inspect_data(
                 };
                 format!(
                     "resolved-from-governance;operation:impression;judge:{judge};participant:{};{}{outside}",
-                    governance.creator, a.prov.source
+                    if governances.len() == 1 { governance.creator.as_str() } else { "multiple-questions" }, a.prov.source
                 )
             } else {
                 a.prov.source.clone()
