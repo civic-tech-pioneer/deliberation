@@ -31,6 +31,7 @@ it('f_pag_3_ac2_cleared_edit_keeps_lists_until_explicit_clear_is_visible', async
   const judges = host.querySelector('#judges') as HTMLTextAreaElement;
   for (const value of ['caller:bob', '']) { judges.value = value; judges.dispatchEvent(new Event('input', { bubbles: true })); }
   const save = () => (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
   save();
   await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
   expect(call).toHaveBeenLastCalledWith('api.govern', expect.objectContaining({ judges: null }));
@@ -59,6 +60,7 @@ it('f_pag_3_p1_1_edited_list_survives_refresh_and_reselect_of_same_question', as
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.list').length).toBeGreaterThan(1));
   (host.querySelector('button.secondary') as HTMLButtonElement).click();
   expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('sorter');
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q1', roles: ['sorter'], judges: null, muted: null })));
   dispose();
@@ -80,6 +82,7 @@ it('ac1_ac2_199_govern_switch_drops_previous_lists_and_preserves_untouched_lists
   edit('roles', 'sorter'); edit('judges', 'caller:bike-judge'); edit('muted', 'agent:bikes-only');
   select(1);
   for (const id of ['roles', 'judges', 'muted']) expect((host.querySelector(`#${id}`) as HTMLTextAreaElement).value).toBe('');
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.govern')).toBe(true));
   expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q2', roles: null, judges: null, muted: null }));
@@ -125,6 +128,7 @@ it.each(['role_disabled', 'role_missing'])('p1_4_govern_%s_links_to_attitudes', 
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Enable this role in Attitudes, then try again.'));
   await vi.waitFor(() => expect(host.querySelector('[role=alert] a')?.getAttribute('href')).toBe(`${window.location.protocol}//attitudes.${window.location.host}/?space=pool`));
@@ -346,6 +350,7 @@ it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   const claims = host.querySelector('#govern-claims') as HTMLInputElement;
   claims.value = '4294967296'; claims.dispatchEvent(new Event('input', { bubbles: true }));
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
   expect(host.querySelector('[role=alert]')?.textContent).toBe('Choose a valid claim and round budget.');
   expect(call.mock.calls.some(args => args[0] === 'api.govern')).toBe(false);
@@ -458,4 +463,114 @@ it('s300_ac2_creator_page_and_navigation_clear_stale_open_error', async () => {
   const known = host.querySelector('#known-subject') as HTMLSelectElement;
   known.value = 's1'; known.dispatchEvent(new Event('change', { bubbles: true }));
   expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
+it('s586_f_pag_3_selected_question_shows_saved_governance_and_saves_it', async () => {
+  const rows = [
+    { id: 'q1', subject: 's1', title: 'First?', roots: [], creator: 'page', state: 'paused', budget: { claims: 10, rounds: 2 } },
+    { id: 'q2', subject: 's2', title: 'Second?', roots: [], creator: 'page', state: 'paused', budget: { claims: 7, rounds: 3 } },
+  ];
+  const saved = new Map([
+    ['q1', { budget: rows[0].budget, roles: ['proposer'], judges: ['jev'], muted: [] }],
+    ['q2', { budget: rows[1].budget, roles: ['sorter'], judges: ['caller:bob'], muted: ['agent:noise'] }],
+  ]);
+  const call = vi.fn(async (name: string, args: { question?: string }) => name === 'api.list' ? { ok: rows } : name === 'api.governance' ? { ok: saved.get(args.question ?? '') } : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
+  (host.querySelectorAll('button.secondary')[1] as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('sorter'));
+  expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('7');
+  expect((host.querySelector('#govern-rounds') as HTMLInputElement).value).toBe('3');
+  expect((host.querySelector('#judges') as HTMLTextAreaElement).value).toBe('caller:bob');
+  expect((host.querySelector('#muted') as HTMLTextAreaElement).value).toBe('agent:noise');
+  expect((host.querySelector('#claims') as HTMLInputElement).value).toBe('60');
+  expect((host.querySelector('#rounds') as HTMLInputElement).value).toBe('1');
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ question: 'q2', budget: { claims: 7, rounds: 3 }, roles: ['sorter'], judges: ['caller:bob'], muted: ['agent:noise'] })));
+  dispose();
+});
+
+it('s586_f_pag_3_deep_link_loads_governance_and_ignores_previous_question_read', async () => {
+  history.replaceState(null, '', '?space=pool&question=q2');
+  const rows = ['q1', 'q2'].map(id => ({ id, subject: `s-${id}`, title: id, roots: [], creator: 'page', state: 'paused', budget: { claims: 10, rounds: 2 } }));
+  let releaseFirst: ((value: { ok: unknown }) => void) | undefined;
+  const call = vi.fn(async (name: string, args: { question?: string }) => {
+    if (name === 'api.list') return { ok: rows };
+    if (name === 'api.governance' && args.question === 'q2') return { ok: { budget: { claims: 8, rounds: 4 }, roles: ['sorter'], judges: ['jev'], muted: [] } };
+    if (name === 'api.governance') return await new Promise<{ ok: unknown }>(resolve => { releaseFirst = resolve; });
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement)?.value).toBe('sorter'));
+  expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('8');
+  (host.querySelectorAll('button.secondary')[0] as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(releaseFirst).toBeTypeOf('function'));
+  (host.querySelectorAll('button.secondary')[1] as HTMLButtonElement).click();
+  releaseFirst!({ ok: { budget: { claims: 99, rounds: 9 }, roles: ['proposer'], judges: [], muted: [] } });
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('sorter'));
+  expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('8');
+  dispose();
+});
+
+it.each(['roles', 'judges', 'muted'])('s586_f_pag_3_clear_%s_is_visible_and_sends_empty_list', async field => {
+  const row = { id: 'q1', subject: 's1', title: 'First?', roots: [], creator: 'page', state: 'paused', budget: { claims: 10, rounds: 2 } };
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [row] } : name === 'api.governance' ? { ok: { budget: row.budget, roles: ['proposer'], judges: ['jev'], muted: ['agent:noise'] } } : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
+  (host.querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((host.querySelector(`#${field}`) as HTMLTextAreaElement).value).not.toBe(''));
+  (host.querySelector(`#clear-${field}`) as HTMLInputElement).click();
+  expect((host.querySelector(`#${field}`) as HTMLTextAreaElement).value).toBe('');
+  expect(host.querySelector('[aria-labelledby=govern-title]')?.textContent).toContain('Save will remove all');
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ [field]: [] })));
+  dispose();
+});
+
+it('s586_f_pag_3_offline_preview_uses_its_own_saved_governance', async () => {
+  const original = { id: 'q1', subject: 's1', title: 'First?', roots: [], creator: 'page', state: 'paused', budget: { claims: 10, rounds: 2 } };
+  const preview = { ...original, id: 'q-preview', title: 'Shade trees?', budget: { claims: 4, rounds: 1 } };
+  const call = vi.fn(async (name: string, args: { space?: string; question?: string }) => {
+    if (name === 'api.list') return { ok: args.space === 'demo-preview' ? [preview] : [original] };
+    if (name === 'api.run-demo') return { ok: preview.id };
+    if (name === 'api.governance') return { ok: { budget: args.question === preview.id ? preview.budget : original.budget, roles: args.question === preview.id ? ['proposer', 'proposer-2'] : ['sorter'], judges: ['jev'], muted: [] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
+  (host.querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('10'));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer\nproposer-2'));
+  expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('4');
+  expect((host.querySelector('#govern-rounds') as HTMLInputElement).value).toBe('1');
+  expect((host.querySelector('#claims') as HTMLInputElement).value).toBe('60');
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.govern', expect.objectContaining({ space: 'demo-preview', question: preview.id, budget: preview.budget })));
+  dispose();
+});
+
+it('s586_f_pag_2_conflict_alert_survives_changed_refresh', async () => {
+  const handlers: ((event: { type: string }) => void)[] = [];
+  const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [] } : name === 'api.open' ? { err: 'state_conflict' } : { ok: [] });
+  window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
+  const input = host.querySelector('#question') as HTMLInputElement;
+  input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('try again'));
+  handlers.forEach(handler => handler({ type: 'changed' }));
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.list').length).toBeGreaterThan(1));
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('try again');
+  dispose();
 });

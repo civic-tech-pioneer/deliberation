@@ -13,6 +13,7 @@ it('F-PAG-6 regress_S386_live_map_shows_pickup_off_role_judge_failure_and_budget
   window.watane = { call: vi.fn(witChecked(async (name: string, args: Record<string, unknown>) => {
     if (name === 'api.open') return { ok: 'q-live' };
     if (name === 'api.govern') return { ok: null };
+    if (name === 'api.governance') return { ok: { budget: row.budget, roles: ['proposer', 'proposer-2'], judges: ['jev'], muted: [] } };
     if (name === 'api.list') return { ok: args.space === 'demo' ? [row] : [] };
     if (name === 'api.map') return { ok: { question: 'q-live', nodes: [node] } };
     if (name === 'api.answer') return { ok: [{ root: 'r', 'per-mille': 500, settled: true, semantics: 'dfquad-1', 'judge-disagrees': false }] };
@@ -30,7 +31,7 @@ it('F-PAG-6 regress_S386_live_map_shows_pickup_off_role_judge_failure_and_budget
     await vi.waitFor(() => expect(host.querySelector('.map-now')?.textContent).toContain('Next:'));
     expect(host.querySelector('[aria-label="Live demo"] [role="status"]')).toBeNull();
     expect(host.querySelector('#govern-claims')).toHaveProperty('value', '4');
-    expect(host.querySelector('#roles')).toHaveProperty('value', 'proposer\nproposer-2');
+    await vi.waitFor(() => expect(host.querySelector('#roles')).toHaveProperty('value', 'proposer\nproposer-2'));
     const changed = () => handlers.forEach(handler => handler({ type: 'changed', args: { space: 'demo', question: 'q-live' } }));
     mode = 'off'; changed();
     await vi.waitFor(() => expect(host.querySelector('.map-failures li')?.textContent).toContain('The proposer was off'));
