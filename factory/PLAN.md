@@ -6,16 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S583: several judges on one question, each in its own voice (initiative collective-stack, part P28)
-Sketched 2026-12-18 (Deputy Scissors). Initiative part: collective-stack / P28, ready 2026-12-18 (ledger https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md, story ST13, contract C1-JV; builds on attitudes P27, done in attitudes S582, #209, 668e1c6e). Fixes #96 (F-JDG-4). Builder Codex, reviewer Claude; the adversary runs on the caller-to-label mapping (one caller must not state under another's judge voice). Spec-check skipped: the survey read design/map/TECHNICAL.md 39-49 and ~434-450 and attitudes design/store/TECHNICAL.md 3, 5, 7 on origin/main; the first task brings TECHNICAL to C1-JV before code.
-Story ST13, verbatim: "Alice's question has several judges, Jev and two outside agents; deliberation's page shows each judge's impression under its own voice, judge disagreement counts each judge once, and muting one judge hides only that one". Demo: deliberation's live-map page on a real install.
-1. Alice's question has Jev and two outside callers as judges: the page shows each judge's impression under its own voice, and a later judge's impression stands beside an earlier one instead of replacing it.
-2. Alice mutes one judge: only that judge's impressions leave her view; the others stay.
-3. Judge disagreement (F-CRD-6) counts each judge voice once.
-4. deliberation maps each caller identity to its own judge label and refuses a caller that tries to state under a label it does not own; a question with only Jev, and stored impressions from before this slice, keep reading as they do today.
-- Touches: `logic/src/judge.rs`, `logic/src/writes.rs` (the outside impression path), `logic/src/read.rs` (judge reads and disagreement), the role declaration it needs, `wit/deps/attitudes/attitudes.wit` (vendor C1-JV from attitudes main), `ui-src/` (judge voices and mute), `design/map/TECHNICAL.md` (39-49, judges), `design/map/FUNCTIONAL.md` only if F-JDG-4's wording needs it, tests.
-- Constraints: build on attitudes' real `relay-role-labelled` (attitudes main, 668e1c6e); no fake. The voice form and label grammar are attitudes' (design/store/TECHNICAL.md 3, 5): parse voices by that structure, never by position from the end. If the labelled relay needs a role or enable step that today's judges lack, settle it in the first task from attitudes' spec and say how in TECHNICAL; a needed C1 change goes back to the deputy, not into a workaround. Polish #203 may ride along if the Govern form needs to show judges anyway.
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
