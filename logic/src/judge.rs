@@ -1,8 +1,6 @@
 //! Awaited C8 judge and C1 impression storage (TECHNICAL 2, 5).
 
 use crate::mods::attitudes::api;
-#[cfg(test)]
-use crate::mods::attitudes::api::SourceProvenance;
 use crate::mods::system_one::judge::{self, Request, Verdict};
 use crate::open;
 
@@ -14,13 +12,6 @@ pub(crate) enum JudgeStatus {
 
 fn unavailable(cause: impl std::fmt::Display) -> JudgeStatus {
     JudgeStatus::Unavailable(format!("judge not available: {cause}"))
-}
-
-#[cfg(test)]
-fn provenance(request_id: &str, participant: &str) -> SourceProvenance {
-    SourceProvenance {
-        source: format!("judge:jev;request:{request_id};participant:{participant}"),
-    }
 }
 
 const CLAIM_ROLE: &str = "judge-claim";
@@ -106,7 +97,6 @@ fn failed(cause: &judge::JudgeError) -> JudgeStatus {
 pub(crate) async fn ask(
     space: &str,
     node: &str,
-    participant: &str,
     _capability_identity: &str,
     request: &Request,
 ) -> JudgeStatus {
@@ -117,9 +107,6 @@ pub(crate) async fn ask(
                 Err(cause) => return unavailable(format!("node:{cause}")),
             };
             let key = format!("jev:{}", crate::identity::digest(request.id.as_bytes()));
-            // C1 stamps `relay:<key>`; Jev's participant is kept in the
-            // durable request and the page's current question governance.
-            let _ = participant;
             match relay(space, &physical, score(&verdict), &key, "jev").await {
                 Ok(_) => JudgeStatus::Recorded,
                 Err(cause) => unavailable(format!("impression_store:{cause}")),
@@ -193,10 +180,6 @@ mod tests {
         assert_eq!(
             unavailable("grant_refused"),
             JudgeStatus::Unavailable("judge not available: grant_refused".into())
-        );
-        assert_eq!(
-            provenance("req-1", "alice").source,
-            "judge:jev;request:req-1;participant:alice"
         );
     }
 }

@@ -126,13 +126,6 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
         .then(|| judge.into())
 }
 
-/// An impression counts only while its judge runs on the question (F-DEL-5, F-ROL-1).
-#[cfg(test)]
-fn judge_enabled(source: &str, judges: &[String]) -> bool {
-    let judge = impression_judge(source);
-    judges.iter().any(|enabled| enabled == judge)
-}
-
 /// A labelled C1 relay is the current value for its judge even while the
 /// older direct or recorded voice remains current as a separate C1 key.
 fn labelled_impression_keys(
@@ -157,6 +150,30 @@ fn superseded_legacy(
         && labelled_judge(&attitude.voice).is_none()
         && judge_for_attitude(attitude, judges)
             .is_some_and(|judge| labelled.contains(&(attitude.subject.clone(), judge)))
+}
+
+fn visible_impression(
+    attitude: &Attitude,
+    current: &[Attitude],
+    kind: &str,
+    lens: &Lens,
+    governances: &[jobs::View],
+) -> bool {
+    !voice_dropped(&attitude.voice, &lens.dropped)
+        && governances.iter().all(|view| {
+            let labelled = labelled_impression_keys(current, kind, &view.judges);
+            !superseded_legacy(attitude, kind, &view.judges, &labelled)
+                && judge_for_attitude(attitude, &view.judges).is_some()
+                && !voice_dropped(&attitude.voice, &view.muted)
+        })
+}
+
+fn inspection_participant(governances: &[jobs::View]) -> &str {
+    if governances.len() == 1 {
+        &governances[0].creator
+    } else {
+        "multiple-questions"
+    }
 }
 
 fn missing_judge_impression(current: &[Attitude], physical: &str, judges: &[String]) -> bool {
@@ -847,16 +864,6 @@ fn inspect_data(
 ) -> Result<NodeDetail, String> {
     let governance = &governances[0];
     let physical = open::physical(space, node)?;
-    let labelled: Vec<_> = governances
-        .iter()
-        .map(|view| {
-            labelled_impression_keys(
-                &data.current,
-                &owned_kind("deliberation.impression"),
-                &view.judges,
-            )
-        })
-        .collect();
     let entries = data
         .current
         .iter()
@@ -870,12 +877,7 @@ fn inspect_data(
         .filter(|a| {
             let is_impression = a.kind == owned_kind("deliberation.impression");
             !is_impression
-                || (!voice_dropped(&a.voice, &lens.dropped)
-                    && governances.iter().zip(&labelled).all(|(view, keys)| {
-                        !superseded_legacy(a, &owned_kind("deliberation.impression"), &view.judges, keys)
-                            && judge_for_attitude(a, &view.judges).is_some()
-                            && !voice_dropped(&a.voice, &view.muted)
-                    }))
+                || visible_impression(a, &data.current, &owned_kind("deliberation.impression"), lens, governances)
         })
         .map(|a| {
             let source = if a.kind == owned_kind("deliberation.impression")
@@ -889,7 +891,7 @@ fn inspect_data(
                 };
                 format!(
                     "resolved-from-governance;operation:impression;judge:{judge};participant:{};{}{outside}",
-                    if governances.len() == 1 { governance.creator.as_str() } else { "multiple-questions" }, a.prov.source
+                    inspection_participant(governances), a.prov.source
                 )
             } else {
                 a.prov.source.clone()
@@ -984,10 +986,16 @@ mod tests {
 
     fn s586_view(creator: &str, judges: &[&str], muted: &[&str]) -> jobs::View {
         jobs::View {
-            creator: creator.into(), state: "exploring".into(),
-            budget: crate::exports::mods::deliberation::api::Budget { claims: 60, rounds: 1 },
-            roles: vec![], judges: judges.iter().map(|value| (*value).into()).collect(),
-            muted: muted.iter().map(|value| (*value).into()).collect(), steers: BTreeMap::new(),
+            creator: creator.into(),
+            state: "exploring".into(),
+            budget: crate::exports::mods::deliberation::api::Budget {
+                claims: 60,
+                rounds: 1,
+            },
+            roles: vec![],
+            judges: judges.iter().map(|value| (*value).into()).collect(),
+            muted: muted.iter().map(|value| (*value).into()).collect(),
+            steers: BTreeMap::new(),
         }
     }
 
@@ -998,23 +1006,69 @@ mod tests {
         legacy.prov.source = "caller:local/alpha;operation:impression;judge:caller:local/alpha;participant:page;model:m".into();
         let mut labelled = legacy.clone();
         labelled.id = "a-new".into();
-        labelled.voice = format!("agent:{}/judge-claim/jev/judge/{}", crate::CAPABILITY_IDENTITY, crate::judge::label_for_caller("local/alpha"));
+        labelled.voice = format!(
+            "agent:{}/judge-claim/jev/judge/{}",
+            crate::CAPABILITY_IDENTITY,
+            crate::judge::label_for_caller("local/alpha")
+        );
         labelled.prov.source = "relay:outside:x".into();
         let a = s586_view("alice", &["caller:local/alpha"], &[]);
         let b = s586_view("bob", &["caller:local/alpha"], &[]);
         let kind = owned_kind("deliberation.impression");
-        assert!(!visible_impression(&legacy, &[legacy.clone(), labelled.clone()], &kind, &s369_both(), &[a, b]));
-        assert!(visible_impression(&legacy, &[legacy.clone()], &kind, &s369_both(), &[s586_view("alice", &["caller:local/alpha"], &[])]));
-        assert!(!visible_impression(&legacy, &[legacy.clone(), labelled.clone()], &kind, &s369_both(), &[
-            s586_view("alice", &["caller:local/alpha"], &[]), s586_view("bob", &["caller:local/alpha"], &[]),
-        ]));
-        assert!(!visible_impression(&labelled, &[labelled.clone()], &kind, &s369_both(), &[
-            s586_view("alice", &["caller:local/alpha"], &[]), s586_view("bob", &["caller:local/alpha"], &[&labelled.voice]),
-        ]));
-        assert_eq!(inspection_participant(&[s586_view("alice", &["jev"], &[])]), "alice");
-        assert_eq!(inspection_participant(&[
-            s586_view("alice", &["jev"], &[]), s586_view("bob", &["jev"], &[]),
-        ]), "multiple-questions");
+        assert!(!visible_impression(
+            &legacy,
+            &[legacy.clone(), labelled.clone()],
+            &kind,
+            &s369_both(),
+            &[a, b]
+        ));
+        assert!(visible_impression(
+            &legacy,
+            &[legacy.clone()],
+            &kind,
+            &s369_both(),
+            &[s586_view("alice", &["caller:local/alpha"], &[])]
+        ));
+        let mut second_view_legacy = legacy.clone();
+        second_view_legacy.prov.source = "caller:local/beta;operation:impression;judge:caller:local/beta;participant:page;model:m".into();
+        assert!(visible_impression(
+            &second_view_legacy,
+            &[second_view_legacy.clone(), labelled.clone()],
+            &kind,
+            &s369_both(),
+            &[s586_view("alice", &["caller:local/beta"], &[])]
+        ));
+        assert!(!visible_impression(
+            &second_view_legacy,
+            &[second_view_legacy.clone(), labelled.clone()],
+            &kind,
+            &s369_both(),
+            &[
+                s586_view("alice", &["caller:local/beta"], &[]),
+                s586_view("bob", &["caller:local/alpha"], &[]),
+            ]
+        ));
+        assert!(!visible_impression(
+            &labelled,
+            &[labelled.clone()],
+            &kind,
+            &s369_both(),
+            &[
+                s586_view("alice", &["caller:local/alpha"], &[]),
+                s586_view("bob", &["caller:local/alpha"], &[&labelled.voice]),
+            ]
+        ));
+        assert_eq!(
+            inspection_participant(&[s586_view("alice", &["jev"], &[])]),
+            "alice"
+        );
+        assert_eq!(
+            inspection_participant(&[
+                s586_view("alice", &["jev"], &[]),
+                s586_view("bob", &["jev"], &[]),
+            ]),
+            "multiple-questions"
+        );
     }
 
     #[test]
@@ -1222,7 +1276,7 @@ mod tests {
     fn s369_1_ac2_f_del_5_f_jdg_1_judge_off_then_on_is_pinned_by_the_s365_test() {
         // S365 already pins this on `counted_stances`, the helper `computed` uses:
         // `s365_ac1_f_del_5_answer_drops_and_restores_disabled_judge` (900, 500, 900), and
-        // `s360_1_ac4_impressions_count_only_while_their_judge_runs` for `judge_enabled`.
+        // The enabled judge determines whether an impression counts.
         // Here: the same step for a Jev impression, which has no `caller:` judge.
         let stance = owned_kind("deliberation.stance");
         let impression = owned_kind("deliberation.impression");
@@ -1596,11 +1650,20 @@ mod tests {
             "caller:jev"
         );
         let both = vec!["jev".to_string(), "caller:local/agent".to_string()];
-        assert!(judge_enabled(outside, &both) && judge_enabled(jev, &both));
-        // F-DEL-5, F-ROL-1: switching judges off drops their impressions.
-        assert!(!judge_enabled(outside, &[]) && !judge_enabled(jev, &[]));
-        assert!(!judge_enabled(outside, &["jev".to_string()]));
-        assert!(!judge_enabled(jev, &["caller:local/agent".to_string()]));
+        let mut outside_attitude = s369_attitude("deliberation.impression", "p-root", 500);
+        outside_attitude.prov.source = outside.into();
+        let mut jev_attitude = outside_attitude.clone();
+        jev_attitude.prov.source = jev.into();
+        assert_eq!(
+            judge_for_attitude(&outside_attitude, &both),
+            Some("caller:local/agent".into())
+        );
+        assert_eq!(judge_for_attitude(&jev_attitude, &both), Some("jev".into()));
+        assert_eq!(judge_for_attitude(&outside_attitude, &["jev".into()]), None);
+        assert_eq!(
+            judge_for_attitude(&jev_attitude, &["caller:local/agent".into()]),
+            None
+        );
     }
 
     #[test]

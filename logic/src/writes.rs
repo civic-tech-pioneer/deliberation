@@ -34,6 +34,10 @@ fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> S
     provenance
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the raise's question is recorded with its source"
+)]
 async fn write(
     space: &str,
     node: &str,
@@ -42,12 +46,18 @@ async fn write(
     basis: &str,
     mode: WriteMode,
     provenance_details: (&str, Option<&str>),
+    question: Option<&str>,
 ) -> Result<String, String> {
-    let source = provenance_source(
+    let mut source = provenance_source(
         provenance_details.0,
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         provenance_details.1,
     );
+    if kind == RAISE
+        && let Some(question) = question
+    {
+        source.push_str(&format!(";question:{}", escape(question)));
+    }
     store(space, node, kind, value, basis, mode, source).await
 }
 
@@ -519,7 +529,17 @@ pub(crate) async fn raise_claim_with(
         checked_node(space, target).await?;
     }
     let claim = open::claim(space, text).await?;
-    write(space, &claim, RAISE, vec![], "opinion", mode, claim_details).await?;
+    write(
+        space,
+        &claim,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        claim_details,
+        Some(question),
+    )
+    .await?;
     if let (Some(target), Some(polarity)) = (target, polarity) {
         raise_edge_with(
             space,
@@ -549,7 +569,17 @@ pub(crate) async fn raise_edge_with(
     checked_node(space, source).await?;
     checked_node(space, target).await?;
     let edge = open::edge(space, polarity_name(polarity), source, target).await?;
-    write(space, &edge, RAISE, vec![], "opinion", mode, details).await?;
+    write(
+        space,
+        &edge,
+        RAISE,
+        vec![],
+        "opinion",
+        mode,
+        details,
+        Some(question),
+    )
+    .await?;
     Ok(edge)
 }
 
@@ -587,32 +617,13 @@ pub(crate) async fn stance_with(
         basis,
         mode,
         details,
+        None,
     )
     .await
 }
 
 fn escape(value: &str) -> String {
     value.replace('%', "%25").replace(';', "%3B")
-}
-
-/// The provenance of an outside judge's impression (TECHNICAL 5): the caller is the judge, the
-/// question's creator the participant it judges for.
-#[cfg(test)]
-fn impression_source(
-    caller: &str,
-    participant: &str,
-    per_mille: Option<u16>,
-    model: &str,
-) -> String {
-    let mut source = format!(
-        "{};judge:caller:{caller};participant:{participant};model:{}",
-        provenance_source("impression", caller, None),
-        escape(model)
-    );
-    if per_mille.is_none() {
-        source.push_str(";outside-knowledge");
-    }
-    source
 }
 
 /// The checks of an impression that need no store (F-JDG-1): the caller is an enabled judge of
@@ -786,17 +797,6 @@ mod tests {
 
     #[test]
     fn s360_1_ac1_impression_provenance_names_judge_participant_and_model() {
-        // F-USE-1, F-JDG-1: an outside caller's impression names it as judge, with the participant.
-        assert_eq!(
-            impression_source("local/agent", "alice", Some(720), "m;1"),
-            "caller:local/agent;operation:impression;judge:caller:local/agent;\
-             participant:alice;model:m%3B1"
-        );
-        // F-JDG-3: "outside my knowledge" is marked and counts one half.
-        assert!(
-            impression_source("local/agent", "alice", None, "m")
-                .ends_with(";model:m;outside-knowledge")
-        );
         let judges = vec!["caller:local/agent".to_string()];
         assert_eq!(check_impression("local/agent", &judges, None, "m"), Ok(500));
         assert_eq!(

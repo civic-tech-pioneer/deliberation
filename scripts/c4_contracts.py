@@ -630,6 +630,10 @@ def main():
         def f_del_5_muted_voice_drops_and_restores_answer():
             # F-DEL-5: this live read fails if governance's mute is ignored.
             govern_judges(None, [judged['voice']])
+            saved = page(port, 'deliberation', 'api.governance', {
+                'space': SPACE, 'question': second,
+            })
+            assert saved['judges'] == ['jev', 'caller:page'] and saved['muted'] == [judged['voice']], saved
             assert no_answer() == 500
             assert require_one(page(port, 'deliberation', 'api.map', second_shared)['nodes'],
                                lambda x: x['id'] == no, 'No node')['credence'] == 500
@@ -1182,6 +1186,12 @@ def main():
             'space': second_space, 'subject': None,
             'question': 'Should our town add bus lanes?', 'positions': [],
         })
+        # Stop the first tick before configuring the two-role round. Resume
+        # after govern so the scripted proposer leaves a draft awaiting its
+        # owner; that wait holds the round open for the competing call.
+        page(port, 'deliberation', 'api.pause', {
+            'space': second_space, 'question': second_question,
+        })
         # Prepare a fresh preview before starting the round, then call run-demo
         # while that round is active. No wait or pause hides a competing commit.
         recorded_space = f's476-recorded-{int(time.time())}'
@@ -1195,24 +1205,21 @@ def main():
             'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'],
             'judges': ['jev'], 'muted': [],
         })
+        saved = page(port, 'deliberation', 'api.governance', {
+            'space': second_space, 'question': second_question,
+        })
+        assert saved == {'budget': {'claims': 4, 'rounds': 1}, 'roles': ['proposer', 'proposer-2'], 'judges': ['jev'], 'muted': []}, saved
+        second_args = {'space': second_space, 'question': second_question}
+        page(port, 'deliberation', 'api.resume', second_args)
         for _ in range(80):
-            active = page(port, 'deliberation', 'api.exploration', {
-                'space': second_space, 'question': second_question,
-            })
-            if active['now'] is not None:
+            pending = page(port, 'deliberation', 'api.round-progress', second_args)
+            if pending and pending['drafts']:
                 break
             time.sleep(.25)
-        assert active['now'] is not None, active
+        assert pending and pending['drafts'] and pending['state'] in ('running', 'waiting'), pending
         assert page_error(port, 'deliberation', 'api.run-demo', {'space': recorded_space}) == 'role_disabled'
-        failures = []
-        for _ in range(30):
-            failures = [item['detail'] for item in page(port, 'deliberation', 'api.worklist', {
-                'space': second_space, 'question': second_question, 'lens': lens,
-            }) if item['kind'] == 'failure' and 'skipped' in item['detail']]
-            if failures:
-                break
-            time.sleep(1)
-        assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), failures
+        failures = [step['failure'] for step in pending['steps'] if step['name'] == 'proposer-2' and step['failure']]
+        assert failures and all(detail.startswith('proposer-2 skipped') for detail in failures), pending
         # F-EXP-10: the failed role step keeps its typed kind.
         assert all('refused:' in detail for detail in failures), failures
         # regress_S476_tick_recorded_root_clears_proposer_skips (#146, F-EXP-8).

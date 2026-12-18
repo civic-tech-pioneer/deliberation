@@ -62,7 +62,7 @@ const outsideJudge = (source: string) => {
   const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
   return { caller: decode(caller), participant: participant ? decode(participant) : undefined, model: source.match(/(?:^|;)model:([^;]*)/)?.[1], outside: /(?:^|;)outside-knowledge(?:;|$)/.test(source) };
 };
-const forWhom = (participant: string | undefined) => participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant';
+const forWhom = (participant: string | undefined) => participant === 'page' ? 'you' : participant === 'multiple-questions' ? 'participants in multiple questions' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant';
 const judgeLabel = (entry: Entry, space: string) => {
   const source = entrySource(entry, space);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
@@ -90,7 +90,7 @@ const judgeLabel = (entry: Entry, space: string) => {
   if (outside) return `judge (${outside.caller}) for ${forWhom(outside.participant)}`;
   if (source.startsWith('judge:jev;') || source.includes(';judge:jev;')) {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
-    return `judge (Jev) for ${participant === 'page' ? 'you' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant'}`;
+    return `judge (Jev) for ${forWhom(participant)}`;
   }
   if (entry.voice === 'agent:local/deliberation' && source.startsWith('caller:local/deliberation;')) return 'Deliberation (Capability)';
   if (entry.voice === 'self') return 'you';
@@ -513,7 +513,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <section aria-label="Cruxes"><h3>What would change the answer</h3><ol><For each={cruxes().filter(crux => liveNodes().some(node => node.id === crux.node))}>{crux => <li><button class="map-link map-crux-link" title={present(crux.node)} onClick={() => void inspect(crux.node)}><span class="map-clamp">{present(crux.node)}</span></button><span>Value of information {crux.voi.toFixed(2)} · Sway {crux.sway.toFixed(2)}</span></li>}</For></ol></section>
     <Show when={detail()}>{value => <section class="map-detail" aria-label="Node detail" tabindex="-1" ref={detailPanel}><h3>Inside {present(value().id)}</h3><p>Base {percent(value().base)} · Credence {percent(value().credence)} · {value().settled ? 'Settled' : 'Still changing'} · {value().semantics}</p><p>Current entries only. Earlier attitudes are not available here.</p>
       <Show when={hasRecordedAndLiveJudge(value().entries, props.space)}><p>Recorded demo and live judge assessments are separate current entries.</p></Show>
-      <Show when={value().entries.some(isRaiser)}><p>A raise can come from another question in this space; the saved raise does not identify which question.</p></Show>
+      <Show when={value().entries.some(entry => isRaiser(entry) && entrySource(entry, props.space).split(';').includes(`question:${props.question}`) === false && /(?:^|;)question:[^;]+/.test(entrySource(entry, props.space)))}><p>This claim was also raised from another question in this space.</p></Show>
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <Show when={!nodes.some(node => node.id === value().id) && !value().entries.some(entry => entry.kind.endsWith('deliberation.impression'))}><p>This transcript claim is not connected to this question yet. Judge impressions appear here once it is connected.</p></Show>
       <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
