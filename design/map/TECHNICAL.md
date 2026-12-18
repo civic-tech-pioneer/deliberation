@@ -484,7 +484,10 @@ it claims (attitudes `F-APP-5`).
   The form reads each selected question's saved budget, roles, judges and
   muted lists through the additive C4 `governance` call. Its Open budget is
   separate. A typed list replaces the saved list; an explicit clear removes
-  it. A late read from a previous question cannot change the selected form.
+  it. Save sends no budget change when neither budget box was edited, so a
+  failed re-read cannot revert another tab's saved budget. Save waits for any
+  governance read in flight. A late read from a previous question cannot
+  change the selected form.
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
@@ -514,7 +517,8 @@ it claims (attitudes `F-APP-5`).
   first read lands with a short motion and a "New" mark; a node whose
   credence moved by 10 points or more keeps a "Moved" mark with the change
   for eight seconds; the answer and each node's percentage glide through the
-  kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
+  kit's `AggregateValue`. A change mark shows on one side of an edge only;
+  the other side has no duplicate mark. Under reduced motion nothing moves; the marks stay,
   as text.
 - **Demo seed, offline preview.** The page calls `run-demo` once to open the
   shipped shade-tree question in a separate `demo-preview` space by default;
