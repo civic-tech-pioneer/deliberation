@@ -402,6 +402,38 @@ export!(Mod);
 #[cfg(test)]
 mod tests {
     #[test]
+    fn s595_r1_new_question_notifies_after_index_commit_even_if_setup_fails() {
+        // F-USE-1: C1 may signal before the new question's index commits;
+        // a post-commit C4 event closes that window even if later setup fails.
+        struct Recorder {
+            committed: bool,
+            notified: Vec<String>,
+        }
+        impl super::OpenCompletion for Recorder {
+            fn commit(&mut self) -> Result<(), String> {
+                self.committed = true;
+                Ok(())
+            }
+            async fn notify(&mut self, _space: &str, question: &str) {
+                assert!(self.committed, "question notification preceded index commit");
+                self.notified.push(question.into());
+            }
+        }
+        let mut path = Recorder {
+            committed: false,
+            notified: Vec::new(),
+        };
+        let result = futures::executor::block_on(super::finish_open_committed_with(
+            &mut path,
+            "one",
+            Some("new-question"),
+            Err("role_unavailable".into()),
+        ));
+        assert_eq!(result, Err("role_unavailable".into()));
+        assert_eq!(path.notified, ["new-question"]);
+    }
+
+    #[test]
     fn ac1_mod_skeleton() {
         let _ = super::mods::attitudes::api::declare;
         let _ = super::mods::agent::sessions::profiles;
