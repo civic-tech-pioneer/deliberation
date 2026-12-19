@@ -130,6 +130,17 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         first = page(port, 'deliberation', 'api.open', args)
+        # F1.1 / F-USE-1: an over-long readable name must still allow a new
+        # question and must not poison later C1 changed-event delivery.
+        long_space = 'a' * 1000
+        page(port, 'attitudes', 'owner.approve', {
+            'space': long_space, 'identity': row['identity'],
+            'reads': row['declared-reads'], 'writes': row['declared-writes'],
+        })
+        long_question = page(port, 'deliberation', 'api.open', {
+            'space': long_space, 'subject': None, 'question': 'Can long spaces notify?', 'positions': [],
+        })
+        assert any(item['id'] == long_question for item in page(port, 'deliberation', 'api.list', {'space': long_space}))
         # S300: a refused kind must not poison declarations for any later space.
         # F-USE-4: another capability's subject enters only through a valid kind the participant approves.
         refused = page_error(port, 'deliberation', 'api.open', {

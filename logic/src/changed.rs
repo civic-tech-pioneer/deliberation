@@ -74,44 +74,197 @@ pub(crate) async fn handle() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    #[test]
-    fn ac1_one_changed_space_does_not_visit_sixteen_others() {
-        // F-USE-1: the checked provider selection bounds handler work.
-        let homes: Vec<_> = (0..17).map(|i| format!("space-{i}")).collect();
-        let selected = vec!["space-8".to_string()];
-        let scoped = visit_spaces(selected.clone());
-        let full = visit_spaces(homes);
-        assert_eq!(scoped, selected);
-        // The slow full-walk case may visit all 17; scoped notification work
-        // must stay at or below 1/8 of that baseline.
-        assert!(scoped.len() * 8 <= full.len());
+    struct Fake {
+        marker: Option<Vec<u8>>,
+        selection: Result<Selection, ()>,
+        local: Vec<String>,
+        kinds: Vec<String>,
+        readable: BTreeSet<(String, String)>,
+        ids: BTreeMap<String, Vec<String>>,
+        fail_index: Option<String>,
+        fail_emit: Option<(String, String)>,
+        asked_marker: Option<Option<String>>,
+        local_reads: usize,
+        index_reads: Vec<String>,
+        events: Vec<(String, String)>,
+        pending_marker: Option<String>,
+        stored_marker: Option<String>,
+    }
+
+    impl Fake {
+        fn home() -> Self {
+            let local: Vec<_> = (0..17).map(|i| format!("space-{i}")).collect();
+            let ids = local
+                .iter()
+                .map(|space| {
+                    (
+                        space.clone(),
+                        (0..30).map(|i| format!("question-{i}")).collect(),
+                    )
+                })
+                .collect();
+            Self {
+                marker: Some(b"before".to_vec()),
+                selection: Ok(Selection {
+                    marker: "after".into(),
+                    spaces: vec!["space-8".into()],
+                    reread_all: false,
+                }),
+                local,
+                kinds: vec!["question".into(), "claim".into()],
+                readable: BTreeSet::new(),
+                ids,
+                fail_index: None,
+                fail_emit: None,
+                asked_marker: None,
+                local_reads: 0,
+                index_reads: Vec::new(),
+                events: Vec::new(),
+                pending_marker: None,
+                stored_marker: None,
+            }
+        }
+    }
+
+    impl Ports for Fake {
+        fn marker_bytes(&mut self) -> Option<Vec<u8>> {
+            self.marker.clone()
+        }
+        async fn changed_spaces(&mut self, marker: Option<String>) -> Result<Selection, ()> {
+            self.asked_marker = Some(marker);
+            self.selection.clone()
+        }
+        fn local_spaces(&mut self) -> Result<Vec<String>, ()> {
+            self.local_reads += 1;
+            Ok(self.local.clone())
+        }
+        fn read_kinds(&mut self) -> Result<Vec<String>, ()> {
+            Ok(self.kinds.clone())
+        }
+        async fn can_read(&mut self, space: &str, kind: &str) -> bool {
+            self.readable.contains(&(space.into(), kind.into()))
+        }
+        fn question_ids(&mut self, space: &str) -> Result<Vec<String>, ()> {
+            self.index_reads.push(space.into());
+            if self.fail_index.as_deref() == Some(space) {
+                return Err(());
+            }
+            Ok(self.ids.get(space).cloned().unwrap_or_default())
+        }
+        async fn emit(&mut self, space: &str, question: &str) -> Result<(), ()> {
+            if self.fail_emit.as_ref() == Some(&(space.into(), question.into())) {
+                return Err(());
+            }
+            self.events.push((space.into(), question.into()));
+            Ok(())
+        }
+        fn put_marker(&mut self, marker: &str) -> Result<(), ()> {
+            self.pending_marker = Some(marker.into());
+            Ok(())
+        }
+        fn commit(&mut self) -> Result<(), ()> {
+            self.stored_marker = self.pending_marker.take();
+            Ok(())
+        }
     }
 
     #[test]
-    fn ac2_coalesced_spaces_and_full_walk_preserve_notifications() {
-        // F-USE-1, F-PAG-1: one event can name several spaces.
-        let homes = vec!["a".into(), "b".into(), "c".into()];
-        let changed = vec!["c".into(), "a".into()];
-        assert_eq!(visit_spaces(changed), vec!["a", "c"]);
-        assert_eq!(visit_spaces(homes), vec!["a", "b", "c"]);
+    fn s595_f1_2_scoped_handler_reads_one_of_seventeen_spaces() {
+        // F-USE-1: the actual handler path reads one index, emits its 30 questions, and saves C1's marker.
+        let mut path = Fake::home();
+        futures::executor::block_on(handle_with(&mut path));
+        assert_eq!(path.asked_marker, Some(Some("before".into())));
+        assert_eq!(path.index_reads, ["space-8"]);
+        assert_eq!(path.events.len(), 30);
+        assert!(path.events.iter().all(|(space, _)| space == "space-8"));
+        assert_eq!(path.local_reads, 0);
+        assert_eq!(path.stored_marker.as_deref(), Some("after"));
     }
 
     #[test]
-    fn ac3_never_visits_unreadable_or_foreign_space() {
-        // F-USE-2: the handler takes spaces only from the checked C1-SP result.
-        let readable = vec!["a".into()];
-        assert_eq!(visit_spaces(readable), vec!["a"]);
+    fn s595_f1_2_coalesced_and_reread_all_match_full_walk() {
+        // F-USE-1, F-PAG-1: coalesced writes select both spaces; reread-all covers every local question.
+        let mut path = Fake::home();
+        path.selection.as_mut().unwrap().spaces = vec!["space-5".into(), "space-3".into()];
+        futures::executor::block_on(handle_with(&mut path));
+        assert_eq!(path.index_reads, ["space-3", "space-5"]);
+        assert_eq!(path.events.len(), 60);
+        let mut full = Fake::home();
+        full.selection.as_mut().unwrap().spaces = full.local.clone();
+        full.selection.as_mut().unwrap().reread_all = true;
+        futures::executor::block_on(handle_with(&mut full));
+        assert_eq!(full.index_reads, full.local);
+        assert_eq!(full.events.len(), 510);
+        assert_eq!(full.stored_marker.as_deref(), Some("after"));
     }
 
     #[test]
-    fn ac2_lost_or_malformed_host_marker_requests_c1_full_walk() {
-        // F-USE-1: None makes the checked C1-SP read return reread-all.
-        assert_eq!(saved_marker(None), None);
-        assert_eq!(saved_marker(Some(vec![0xff])), None);
-        assert_eq!(
-            saved_marker(Some(b"old-marker".to_vec())),
-            Some("old-marker".into())
-        );
+    fn s595_f1_2_lost_malformed_and_old_markers_get_checked_full_walk() {
+        // F-USE-1: old UTF-8 markers reach C1; absent or invalid bytes ask C1 with None.
+        for (marker, asked) in [(None, None), (Some(vec![0xff]), None),
+            (Some(b"old".to_vec()), Some("old".into()))] {
+            let mut path = Fake::home();
+            path.marker = marker;
+            path.selection.as_mut().unwrap().spaces = path.local.clone();
+            path.selection.as_mut().unwrap().reread_all = true;
+            futures::executor::block_on(handle_with(&mut path));
+            assert_eq!(path.asked_marker, Some(asked));
+            assert_eq!(path.events.len(), 510);
+            assert_eq!(path.stored_marker.as_deref(), Some("after"));
+        }
+    }
+
+    #[test]
+    fn s595_f1_2_failed_emit_keeps_marker_and_continues_later_spaces() {
+        // F-USE-1: a failed notification must not acknowledge the C1 marker.
+        let mut path = Fake::home();
+        path.selection.as_mut().unwrap().spaces = vec!["space-1".into(), "space-2".into()];
+        path.fail_emit = Some(("space-1".into(), "question-0".into()));
+        futures::executor::block_on(handle_with(&mut path));
+        assert!(path.events.iter().any(|(space, _)| space == "space-2"));
+        assert!(path.stored_marker.is_none());
+    }
+
+    #[test]
+    fn s595_f1_2_failed_c1_read_checks_each_space_before_index_access() {
+        // F-USE-2: any approved read kind counts, and unreadable spaces are never indexed.
+        let mut path = Fake::home();
+        path.selection = Err(());
+        path.readable.insert(("space-2".into(), "claim".into()));
+        futures::executor::block_on(handle_with(&mut path));
+        assert_eq!(path.index_reads, ["space-2"]);
+        assert_eq!(path.events.len(), 30);
+        assert!(path.stored_marker.is_none());
+    }
+
+    #[test]
+    fn s595_f1_1_one_bad_index_does_not_silence_later_space() {
+        let mut path = Fake::home();
+        path.selection.as_mut().unwrap().spaces = vec!["space-1".into(), "space-2".into()];
+        path.fail_index = Some("space-1".into());
+        futures::executor::block_on(handle_with(&mut path));
+        assert!(path.events.iter().any(|(space, _)| space == "space-2"));
+        assert!(path.stored_marker.is_none());
+    }
+
+    #[test]
+    fn s595_slow_f1_2_handler_one_space_work_within_one_eighth_full_walk() {
+        // F-USE-1: measure the handler itself, with 17 spaces and 30 questions each.
+        let mut scoped = Fake::home();
+        let mut full = Fake::home();
+        full.selection.as_mut().unwrap().spaces = full.local.clone();
+        full.selection.as_mut().unwrap().reread_all = true;
+        let start = std::time::Instant::now();
+        futures::executor::block_on(handle_with(&mut scoped));
+        let scoped_time = start.elapsed();
+        let start = std::time::Instant::now();
+        futures::executor::block_on(handle_with(&mut full));
+        let full_time = start.elapsed();
+        assert_eq!((scoped.index_reads.len(), scoped.events.len()), (1, 30));
+        assert_eq!((full.index_reads.len(), full.events.len()), (17, 510));
+        assert!(scoped_time.as_nanos() * 8 <= full_time.as_nanos(),
+            "scoped {scoped_time:?} exceeds 1/8 of full {full_time:?}");
     }
 }
