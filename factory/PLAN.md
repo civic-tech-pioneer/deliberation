@@ -6,15 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S589: deliberation upkeep: a stale tab never reverts a saved budget (#213, #214, #215)
-Upkeep lane. Sketched 2026-12-18 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first (#213): Save governance never reverts a budget that another tab saved. Save sends `budget: null` when neither budget box was edited (`wit/deliberation.wit` already takes `option<budget>`), and Save stays disabled while a governance read is in flight. The two red tests named in the S586 r3 review (`regress_S586_failed_reread_save_keeps_other_tab_budget`, `regress_S586_save_waits_for_changed_reread`) pass. With the fix in, the limit is retired, not recorded; if any part is not fixed, record what remains in design/map/TECHNICAL.md section 4 as the issue words it.
-2. #214: the live C4 check no longer depends on owner.access, owner.approve and govern finishing within the first step's 1 s (`api.govern` right after `api.open`, or an equal fix).
-3. Then #215, and what is cheap of #200, #196, #193, #165.
-- Touches: deliberation `ui-src/src/` (the Govern form and its tests), `scripts/c4_contracts.py`, `design/map/TECHNICAL.md`; the save path's Rust only where `budget: null` needs it. Interfaces: none changed (the WIT already takes an optional budget).
-- Protects: core (#213), guard (#214), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
