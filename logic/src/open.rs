@@ -184,14 +184,22 @@ fn question_ids_from(data: &Value, space: &str) -> Result<Vec<String>, String> {
 
 fn write_question_index_with(data: &Value, space: &str, put: &StatePut<'_>) -> Result<(), String> {
     let ids = question_ids_from(data, space)?;
-    let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
+    let bytes = serde_json::to_vec(&json!({"space": space, "ids": ids}))
+        .map_err(|_| "encode_identity_store".to_string())?;
     put(&question_index_key(space), &bytes)
 }
 
-fn save_question_index(data: &Value, space: &str) -> Result<(), String> {
-    write_question_index_with(data, space, &|key, bytes| {
-        state::put(key, bytes).map_err(|e| format!("state_put:{e:?}"))
-    })
+fn insert_question_and_save_with(
+    data: &mut Value,
+    space: &str,
+    key: &str,
+    row: Value,
+    save_store: &dyn Fn(&Value) -> Result<(), String>,
+    put_index: &StatePut<'_>,
+) -> Result<(), String> {
+    data["questions"][space][key] = row;
+    save_store(data)?;
+    write_question_index_with(data, space, put_index)
 }
 
 /// A small host-state index for C1 changed-event notifications. An older home
@@ -204,15 +212,15 @@ fn question_ids_with(
 ) -> Result<Vec<String>, String> {
     let key = question_index_key(space);
     if let Some(bytes) = get(&key)?
-        && let Ok(ids) = serde_json::from_slice::<Vec<String>>(&bytes)
+        && let Ok(index) = serde_json::from_slice::<Value>(&bytes)
+        && index["space"].as_str() == Some(space)
+        && let Ok(ids) = serde_json::from_value::<Vec<String>>(index["ids"].clone())
     {
         return Ok(ids);
     }
     let ids = question_ids_from(&read_store()?, space)?;
-    if ids.is_empty() {
-        return Ok(ids);
-    }
-    let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
+    let bytes = serde_json::to_vec(&json!({"space": space, "ids": ids}))
+        .map_err(|_| "encode_identity_store".to_string())?;
     put(&key, &bytes)?;
     Ok(ids)
 }
@@ -597,9 +605,14 @@ async fn open_with_roots(
     } else {
         "positions"
     };
-    data["questions"][space][&key] = json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids, "framing": framing});
-    save(&data)?;
-    save_question_index(&data, space)?;
+    insert_question_and_save_with(
+        &mut data,
+        space,
+        &key,
+        json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids, "framing": framing}),
+        &save,
+        &|index_key, bytes| state::put(index_key, bytes).map_err(|e| format!("state_put:{e:?}")),
+    )?;
     Ok(Opened {
         question_id,
         root_ids,
@@ -670,13 +683,22 @@ mod tests {
             let ids = question_ids_with(
                 "import",
                 &|key| Ok(saved.borrow().get(key).cloned()),
-                &|key, bytes| { saved.borrow_mut().insert(key.to_string(), bytes.to_vec()); Ok(()) },
-                &|| { decodes.set(decodes.get() + 1);
-                      Ok(json!({"questions": {"other": {"key": {"id": "question"}}}})) },
+                &|key, bytes| {
+                    saved.borrow_mut().insert(key.to_string(), bytes.to_vec());
+                    Ok(())
+                },
+                &|| {
+                    decodes.set(decodes.get() + 1);
+                    Ok(json!({"questions": {"other": {"key": {"id": "question"}}}}))
+                },
             );
             assert_eq!(ids, Ok(Vec::new()));
         }
-        assert!(decodes.get() <= 1, "decoded the identity store {} times", decodes.get());
+        assert!(
+            decodes.get() <= 1,
+            "decoded the identity store {} times",
+            decodes.get()
+        );
     }
 
     #[test]
@@ -688,56 +710,52 @@ mod tests {
         write_question_index_with(&data, "space", &|key, bytes| {
             saved.borrow_mut().insert(key.to_string(), bytes.to_vec());
             Ok(())
-        }).unwrap();
-        insert_question_and_save_with(&mut data, "space", "q2", json!({"id": "q2"}),
+        })
+        .unwrap();
+        insert_question_and_save_with(
+            &mut data,
+            "space",
+            "q2",
+            json!({"id": "q2"}),
             &|_| Ok(()),
-            &|key, bytes| { saved.borrow_mut().insert(key.to_string(), bytes.to_vec()); Ok(()) }
-        ).unwrap();
-        let ids = question_ids_with("space",
+            &|key, bytes| {
+                saved.borrow_mut().insert(key.to_string(), bytes.to_vec());
+                Ok(())
+            },
+        )
+        .unwrap();
+        let ids = question_ids_with(
+            "space",
             &|key| Ok(saved.borrow().get(key).cloned()),
             &|_, _| panic!("fresh index must need no write"),
-            &|| panic!("fresh index must need no store decode"));
+            &|| panic!("fresh index must need no store decode"),
+        );
         assert_eq!(ids, Ok(vec!["q1".into(), "q2".into()]));
     }
 
     #[test]
-    fn s595_slow_ac1_one_space_index_beats_full_walk_by_eightfold() {
-        // F-USE-1: only a cold, built-up 17-space identity store shows the
-        // cost of repeated whole-store decoding. The 1/8 tolerance allows
-        // substantial machine variance while catching a lost index fast path.
-        let mut data = json!({"questions": {}});
-        for space in 0..17 {
-            for question in 0..30 {
-                data["questions"][format!("space-{space}")][format!("key-{question}")] =
-                    json!({"id": format!("question-{space}-{question}")});
-            }
-        }
-        let full_bytes = serde_json::to_vec(&data).unwrap();
-        let index_bytes =
-            serde_json::to_vec(&question_ids_from(&data, "space-8").unwrap()).unwrap();
-        let start = std::time::Instant::now();
-        let mut full_questions = 0;
-        for _ in 0..100 {
-            for space in 0..17 {
-                let decoded: Value = serde_json::from_slice(&full_bytes).unwrap();
-                full_questions += question_ids_from(&decoded, &format!("space-{space}"))
-                    .unwrap()
-                    .len();
-            }
-        }
-        let full_time = start.elapsed();
-        let start = std::time::Instant::now();
-        let mut scoped_questions = 0;
-        for _ in 0..100 {
-            let decoded: Vec<String> = serde_json::from_slice(&index_bytes).unwrap();
-            scoped_questions += decoded.len();
-        }
-        let scoped_time = start.elapsed();
-        assert_eq!(full_questions, 51_000);
-        assert_eq!(scoped_questions, 3_000);
-        assert!(
-            scoped_time.as_nanos() * 8 <= full_time.as_nanos(),
-            "one-space index {scoped_time:?} exceeds 1/8 of full walk {full_time:?}"
+    fn s595_p2_1_mismatched_index_cannot_emit_other_space_question() {
+        use std::cell::{Cell, RefCell};
+        let value =
+            RefCell::new(serde_json::to_vec(&json!({"space": "other", "ids": ["wrong"]})).unwrap());
+        let decodes = Cell::new(0);
+        let ids = question_ids_with(
+            "target",
+            &|_| Ok(Some(value.borrow().clone())),
+            &|_, bytes| {
+                *value.borrow_mut() = bytes.to_vec();
+                Ok(())
+            },
+            &|| {
+                decodes.set(decodes.get() + 1);
+                Ok(json!({"questions": {"target": {"key": {"id": "right"}}}}))
+            },
+        );
+        assert_eq!(ids, Ok(vec!["right".into()]));
+        assert_eq!(decodes.get(), 1);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&value.borrow()).unwrap()["space"],
+            "target"
         );
     }
 

@@ -398,8 +398,10 @@ handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
 host state (attitudes store TECHNICAL 7, C1-SP). Its notification path reads
 a per-space question-id index in host state, saved when a question is opened,
 so a scoped event does not decode other spaces' questions. Index keys use a
-bounded digest for long space names. An older home fills a missing index on
-its first walk; an empty space gets no index key. The handler notifies C4
+bounded digest for long space names. Each index value names its space, so a
+digest collision is treated as a missing index. An older home fills a missing
+index on its first walk; an empty space gets an empty index after its first
+selected walk, avoiding another identity-store decode. The handler notifies C4
 readers only for questions in the readable spaces C1 names. Here readable
 means at least one declared and approved C1 read kind, as in C1-SP. C1's
 `reread-all` names all currently readable spaces and causes one full walk;
@@ -418,7 +420,10 @@ is dropped by the host's outbox limit (R1.1, accepted by the deputy). A C1-SP
 marker may exceed the host's 4 MiB state value limit with very many long
 readable space names; C1 owns its format. Revoked spaces' question index keys
 are not deleted, although the identity store already retains those IDs
-(R1.2, accepted by the deputy).
+(R1.2, accepted by the deputy). "Never miss a change" also depends on Watane
+dropping a conflicted frame's events and delivering one emitter's events one
+at a time; parallel delivery could race two handlers on the marker (R2.1,
+accepted by the deputy).
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
 C1's 0.2.0 API has no `run-role` or `complete-role`: deliberation awaits C5
