@@ -396,17 +396,29 @@ A node capped after repeated judge failures is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
 handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
 host state (attitudes store TECHNICAL 7, C1-SP). Its notification path reads
-a per-space question-id index in host state, maintained with the identity
-store, so a scoped event does not decode other spaces' questions. An older
-home fills each missing index on its first walk. The handler notifies C4
-readers only for questions in the readable spaces C1 names. C1's `reread-all` names all
-currently readable spaces and causes one full walk; a missing, malformed or
-stale marker has the same result. The marker advances only after every
-selected notification has been sent. If the checked read fails, the handler
-walks locally known spaces but checks C1 read access for each before emitting.
-A failed walk leaves the marker in place for the next event. The handler does
-not inspect the event's `from` or `interface` fields; those fields carry no
-authority and cannot select data to read.
+a per-space question-id index in host state, saved when a question is opened,
+so a scoped event does not decode other spaces' questions. Index keys use a
+bounded digest for long space names. An older home fills a missing index on
+its first walk; an empty space gets no index key. The handler notifies C4
+readers only for questions in the readable spaces C1 names. Here readable
+means at least one declared and approved C1 read kind, as in C1-SP. C1's
+`reread-all` names all currently readable spaces and causes one full walk;
+a missing, malformed or stale marker has the same result. The marker advances
+only after every selected notification has been sent. If the checked read
+fails, the handler walks locally known spaces but checks each declared kind
+through C1 before emitting. One failed space does not stop later spaces; a
+failed walk leaves the marker in place for the next event. A newly opened
+question gets a direct C4 event after its identity and index commit, also
+when later round setup fails, because C1's bare event can arrive before that
+commit. The handler does not inspect the event's `from` or `interface`
+fields; those fields carry no authority and cannot select data to read.
+
+Known limits: a `changed` walk notifying more than 256 questions in one call
+is dropped by the host's outbox limit (R1.1, accepted by the deputy). A C1-SP
+marker may exceed the host's 4 MiB state value limit with very many long
+readable space names; C1 owns its format. Revoked spaces' question index keys
+are not deleted, although the identity store already retains those IDs
+(R1.2, accepted by the deputy).
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
 C1's 0.2.0 API has no `run-role` or `complete-role`: deliberation awaits C5

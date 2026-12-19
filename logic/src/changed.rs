@@ -156,7 +156,7 @@ pub(crate) async fn handle() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
 
     struct Fake {
         marker: Option<Vec<u8>>,
