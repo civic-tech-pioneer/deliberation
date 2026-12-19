@@ -568,6 +568,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn s595_f1_1_question_index_key_fits_host_limit() {
+        for len in [1, 995, 2_000] {
+            assert!(question_index_key(&"s".repeat(len)).len() <= 1_024);
+        }
+        assert_ne!(question_index_key("a:b"), question_index_key("a"));
+        assert_ne!(
+            question_index_key(&format!("{}a", "s".repeat(1_000))),
+            question_index_key(&format!("{}b", "s".repeat(1_000)))
+        );
+    }
+
+    #[test]
     fn s595_ac1_per_space_question_index_ignores_sixteen_other_spaces() {
         // F-USE-1: the notification index for one space has only that space's IDs.
         let mut data = json!({"questions": {}});
