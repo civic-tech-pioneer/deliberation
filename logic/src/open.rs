@@ -593,6 +593,47 @@ mod tests {
     }
 
     #[test]
+    fn s595_slow_ac1_one_space_index_beats_full_walk_by_eightfold() {
+        // F-USE-1: only a cold, built-up 17-space identity store shows the
+        // cost of repeated whole-store decoding. The 1/8 tolerance allows
+        // substantial machine variance while catching a lost index fast path.
+        let mut data = json!({"questions": {}});
+        for space in 0..17 {
+            for question in 0..30 {
+                data["questions"][format!("space-{space}")][format!("key-{question}")] =
+                    json!({"id": format!("question-{space}-{question}")});
+            }
+        }
+        let full_bytes = serde_json::to_vec(&data).unwrap();
+        let index_bytes =
+            serde_json::to_vec(&question_ids_from(&data, "space-8").unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        let mut full_questions = 0;
+        for _ in 0..100 {
+            for space in 0..17 {
+                let decoded: Value = serde_json::from_slice(&full_bytes).unwrap();
+                full_questions += question_ids_from(&decoded, &format!("space-{space}"))
+                    .unwrap()
+                    .len();
+            }
+        }
+        let full_time = start.elapsed();
+        let start = std::time::Instant::now();
+        let mut scoped_questions = 0;
+        for _ in 0..100 {
+            let decoded: Vec<String> = serde_json::from_slice(&index_bytes).unwrap();
+            scoped_questions += decoded.len();
+        }
+        let scoped_time = start.elapsed();
+        assert_eq!(full_questions, 51_000);
+        assert_eq!(scoped_questions, 3_000);
+        assert!(
+            scoped_time.as_nanos() * 8 <= full_time.as_nanos(),
+            "one-space index {scoped_time:?} exceeds 1/8 of full walk {full_time:?}"
+        );
+    }
+
+    #[test]
     fn ac1_refused_external_kind_is_not_accepted() {
         // F-USE-4: a value from another capability enters only through a well-formed kind.
         let prefix = "local/other#other.";
