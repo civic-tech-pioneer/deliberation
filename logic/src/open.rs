@@ -3,8 +3,10 @@ use crate::identity;
 use crate::mods::attitudes::api;
 use crate::watane::host::state;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 const STORE: &str = "deliberation-identity-v1";
+const QUESTION_INDEX: &str = "deliberation-question-ids-v1:";
 
 // Mirrors C1 valid_kind/format_character in ../attitudes/logic/src/access.rs,
 // including the declaration length limit. Keep this in sync with C1.
@@ -137,9 +139,67 @@ fn load() -> Result<Value, String> {
 }
 
 fn save(data: &Value) -> Result<(), String> {
+    let updates = question_index_updates(&load()?, data)?;
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_identity_store".to_string())?;
     state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
+    for (space, ids) in updates {
+        let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
+        state::put(&format!("{QUESTION_INDEX}{space}"), &bytes)
+            .map_err(|e| format!("state_put:{e:?}"))?;
+    }
     Ok(())
+}
+
+fn question_ids_from(data: &Value, space: &str) -> Result<Vec<String>, String> {
+    data["questions"][space]
+        .as_object()
+        .map(|entries| {
+            entries
+                .values()
+                .map(|entry| {
+                    entry["id"]
+                        .as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "corrupt_identity_store".to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
+}
+
+fn question_index_updates(
+    before: &Value,
+    after: &Value,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let spaces: BTreeSet<_> = [before, after]
+        .into_iter()
+        .filter_map(|data| data["questions"].as_object())
+        .flat_map(|entries| entries.keys().cloned())
+        .collect();
+    let mut updates = BTreeMap::new();
+    for space in spaces {
+        let old = question_ids_from(before, &space)?;
+        let new = question_ids_from(after, &space)?;
+        if old != new {
+            updates.insert(space, new);
+        }
+    }
+    Ok(updates)
+}
+
+/// A small host-state index for C1 changed-event notifications. An older home
+/// populates a missing or damaged index from its identity store on first use.
+pub(crate) fn question_ids(space: &str) -> Result<Vec<String>, String> {
+    let key = format!("{QUESTION_INDEX}{space}");
+    if let Some(bytes) = state::get(&key).map_err(|e| format!("state_get:{e:?}"))?
+        && let Ok(ids) = serde_json::from_slice::<Vec<String>>(&bytes)
+    {
+        return Ok(ids);
+    }
+    let ids = question_ids_from(&load()?, space)?;
+    let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
+    state::put(&key, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
+    Ok(ids)
 }
 
 pub(crate) fn spaces() -> Result<Vec<String>, String> {
@@ -506,6 +566,31 @@ async fn open_with_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s595_ac1_per_space_question_index_ignores_sixteen_other_spaces() {
+        // F-USE-1: the notification index for one space has only that space's IDs.
+        let mut data = json!({"questions": {}});
+        for i in 0..17 {
+            data["questions"][format!("space-{i}")] =
+                json!({"key": {"id": format!("question-{i}")}});
+        }
+        assert_eq!(
+            question_ids_from(&data, "space-8"),
+            Ok(vec!["question-8".into()])
+        );
+        assert_eq!(question_ids_from(&data, "missing"), Ok(vec![]));
+    }
+
+    #[test]
+    fn s595_ac2_index_refresh_clears_a_removed_question() {
+        // F-PAG-1: an old local question cannot survive an identity-store update.
+        let before = json!({"questions": {"a": {"key": {"id": "old"}}}});
+        let after = json!({"questions": {"b": {"key": {"id": "new"}}}});
+        let updates = question_index_updates(&before, &after).unwrap();
+        assert_eq!(updates["a"], Vec::<String>::new());
+        assert_eq!(updates["b"], vec!["new"]);
+    }
 
     #[test]
     fn ac1_refused_external_kind_is_not_accepted() {
