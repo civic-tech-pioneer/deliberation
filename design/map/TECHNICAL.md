@@ -103,6 +103,7 @@ it reads again and redoes the change, at most three times, then returns
 `state_conflict`; a raw host conflict never reaches a caller.
 Not protected (S558 AR2.1, accepted): two `run-demo` calls started at once can return
 `state_conflict`, as with `finish_open`; each caller may retry its preview.
+Not protected (S589 AR1.1, accepted): after a failed governance re-read, Save with one budget box edited sends the other box's last-read value, so it can revert that half of a budget another tab saved. Retry saved governance, or editing both boxes, avoids it.
 The live C4 check cannot hold a round open; `run-demo` may land after the round ends. It checks a typed return without an intentionally competing write, not overlap with an in-flight round (S586 F2.1, accepted).
 Not protected (S563 R1.b, accepted): a conflicting final flush after a successful open can return `state_conflict` after the question was committed; retry then finds it already open and does not start its round. The creator's next `govern`, `resume`, `steer` or raise on the question starts its round through `explore_on` and `continue_round`; the page's retry of open does so because it governs after opening.
 S586 closes S563 R2.a: when tabs open questions in one space concurrently, a losing tab's typed `state_conflict` alert survives the winner's changed-event list refresh, so the person can retry opening the question.
@@ -346,7 +347,7 @@ C1 raises, stances and impressions with author, voice, basis, state and provenan
 Raises are for VoiceMark attribution and retraction controls, not percentages.
 C1 has no history read, so `inspect` returns current entries only, and the
 page says so. The map uses `inspect-question` so detail applies that question's judges and mutes; the legacy unscoped `inspect` shows only impressions allowed by every question containing the node.
-For a relay shown by unscoped `inspect` across several questions, resolved provenance uses `participant:multiple-questions`, which the page labels as participants in multiple questions. New direct C4 raises record `question:<id>` in provenance; the page marks a raise from another question only when that id differs from the selected question. Older and other raises without this field have no cross-question marker.
+For a relay shown by unscoped `inspect` across several questions, resolved provenance uses `participant:multiple-questions`, which the page labels as participants in multiple questions. New direct C4 raises record `question:<id>` in provenance; the page marks a raise from another question only when that id differs from the selected question. Page raises share the capability voice, so a later raise of the same claim from another question replaces the earlier raise and its `question:` id; the mark then shows on one side only: the earlier question shows "also raised from another question", the later one shows nothing. Older and other raises without this field have no cross-question marker.
 Transcript-only detail shows the node's raises and stances with provenance, but no impressions.
 `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
@@ -484,10 +485,10 @@ it claims (attitudes `F-APP-5`).
   The form reads each selected question's saved budget, roles, judges and
   muted lists through the additive C4 `governance` call. Its Open budget is
   separate. A typed list replaces the saved list; an explicit clear removes
-  it. Save sends no budget change when neither budget box was edited, so a
-  failed re-read cannot revert another tab's saved budget. Save waits for any
-  governance read in flight. A late read from a previous question cannot
-  change the selected form.
+  it. Save sends no budget when neither budget box was edited, so an
+  untouched budget stays as saved, even after a failed re-read. Save is
+  disabled while a governance read is in flight; edited fields stay editable.
+  A late read from a previous question cannot change the selected form.
 - **The map.** Claims as cards, edges as their own small cards on the
   connector, so an edge can be raised against (F-SHW-D1); credence bars and
   the answer from `map` and `answer`, animated from the previous value.
@@ -517,8 +518,7 @@ it claims (attitudes `F-APP-5`).
   first read lands with a short motion and a "New" mark; a node whose
   credence moved by 10 points or more keeps a "Moved" mark with the change
   for eight seconds; the answer and each node's percentage glide through the
-  kit's `AggregateValue`. A change mark shows on one side of an edge only;
-  the other side has no duplicate mark. Under reduced motion nothing moves; the marks stay,
+  kit's `AggregateValue`. Under reduced motion nothing moves; the marks stay,
   as text.
 - **Demo seed, offline preview.** The page calls `run-demo` once to open the
   shipped shade-tree question in a separate `demo-preview` space by default;
