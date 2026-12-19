@@ -7,6 +7,7 @@ pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
 mod answer;
 pub mod attitudes_agg;
 mod catalog;
+mod changed;
 mod commit;
 mod credence;
 mod crux;
@@ -391,15 +392,7 @@ impl WorkflowGuest for Mod {
 
 impl AttitudesChangedGuest for Mod {
     async fn changed() -> Result<(), watane::host::refusal::Code> {
-        if let Ok(spaces) = open::spaces() {
-            for space in spaces {
-                if let Ok(snapshot) = open::snapshot(&space) {
-                    for row in snapshot.questions {
-                        let _ = changes::changed(space.to_owned(), row.question_id).await;
-                    }
-                }
-            }
-        }
+        changed::handle().await;
         Ok(())
     }
 }

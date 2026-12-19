@@ -45,6 +45,12 @@ interface api {
     holder: string,
     expires: u64,
   }
+  record change-set {
+    marker: string,
+    spaces: list<string>,
+    reread-all: bool,
+  }
+  changed-spaces: async func(marker: option<string>) -> result<change-set, string>;
   record role-record {
     identity: string,
     name: string,
