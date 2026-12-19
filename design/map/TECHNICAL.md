@@ -395,8 +395,11 @@ sooner than their per-row backoff when another job schedules an earlier tick.
 A node capped after repeated judge failures is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
 handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
-host state (attitudes store TECHNICAL 7, C1-SP). It notifies C4 readers only
-for questions in the readable spaces C1 names. C1's `reread-all` names all
+host state (attitudes store TECHNICAL 7, C1-SP). Its notification path reads
+a per-space question-id index in host state, maintained with the identity
+store, so a scoped event does not decode other spaces' questions. An older
+home fills each missing index on its first walk. The handler notifies C4
+readers only for questions in the readable spaces C1 names. C1's `reread-all` names all
 currently readable spaces and causes one full walk; a missing, malformed or
 stale marker has the same result. The marker advances only after every
 selected notification has been sent. If the checked read fails, the handler

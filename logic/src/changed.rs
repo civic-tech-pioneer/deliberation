@@ -21,9 +21,8 @@ fn visit_spaces(selected: Vec<String>) -> Vec<String> {
 }
 
 async fn emit_space(space: &str) -> Result<(), ()> {
-    let snapshot = open::snapshot(space).map_err(|_| ())?;
-    for row in snapshot.questions {
-        changes::changed(space.to_owned(), row.question_id)
+    for question in open::question_ids(space).map_err(|_| ())? {
+        changes::changed(space.to_owned(), question)
             .await
             .map_err(|_| ())?;
     }
@@ -37,6 +36,7 @@ pub(crate) async fn handle() {
     let marker = saved_marker(state::get(MARKER).ok().flatten());
     match api::changed_spaces(marker).await {
         Ok(set) => {
+            // C1-SP fills `spaces` with every readable space when `reread_all` is true.
             for space in visit_spaces(set.spaces) {
                 if emit_space(&space).await.is_err() {
                     return;
