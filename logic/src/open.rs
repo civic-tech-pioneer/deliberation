@@ -661,14 +661,43 @@ mod tests {
     }
 
     #[test]
-    fn s595_p1_2_empty_space_does_not_store_an_index() {
-        let ids = question_ids_with(
-            "empty",
-            &|_| Ok(None),
-            &|_, _| panic!("an empty space must not create an index key"),
-            &|| Ok(json!({"questions": {}})),
-        );
-        assert_eq!(ids, Ok(Vec::new()));
+    fn regress_s595_empty_space_decodes_identity_store_once() {
+        use std::cell::{Cell, RefCell};
+        use std::collections::BTreeMap;
+        let saved = RefCell::new(BTreeMap::<String, Vec<u8>>::new());
+        let decodes = Cell::new(0);
+        for _ in 0..30 {
+            let ids = question_ids_with(
+                "import",
+                &|key| Ok(saved.borrow().get(key).cloned()),
+                &|key, bytes| { saved.borrow_mut().insert(key.to_string(), bytes.to_vec()); Ok(()) },
+                &|| { decodes.set(decodes.get() + 1);
+                      Ok(json!({"questions": {"other": {"key": {"id": "question"}}}})) },
+            );
+            assert_eq!(ids, Ok(Vec::new()));
+        }
+        assert!(decodes.get() <= 1, "decoded the identity store {} times", decodes.get());
+    }
+
+    #[test]
+    fn regress_s595_new_question_updates_existing_index() {
+        use std::cell::RefCell;
+        use std::collections::BTreeMap;
+        let saved = RefCell::new(BTreeMap::<String, Vec<u8>>::new());
+        let mut data = json!({"questions": {"space": {"q1": {"id": "q1"}}}});
+        write_question_index_with(&data, "space", &|key, bytes| {
+            saved.borrow_mut().insert(key.to_string(), bytes.to_vec());
+            Ok(())
+        }).unwrap();
+        insert_question_and_save_with(&mut data, "space", "q2", json!({"id": "q2"}),
+            &|_| Ok(()),
+            &|key, bytes| { saved.borrow_mut().insert(key.to_string(), bytes.to_vec()); Ok(()) }
+        ).unwrap();
+        let ids = question_ids_with("space",
+            &|key| Ok(saved.borrow().get(key).cloned()),
+            &|_, _| panic!("fresh index must need no write"),
+            &|| panic!("fresh index must need no store decode"));
+        assert_eq!(ids, Ok(vec!["q1".into(), "q2".into()]));
     }
 
     #[test]

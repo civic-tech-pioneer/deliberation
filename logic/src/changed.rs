@@ -284,6 +284,17 @@ mod tests {
     }
 
     #[test]
+    fn s595_ac3_reread_all_skips_local_space_c1_does_not_name() {
+        let mut path = Fake::home();
+        let readable: Vec<String> = path.local.iter().filter(|s| *s != "space-4").cloned().collect();
+        path.selection = Ok(Selection { marker: "after".into(), spaces: readable, reread_all: true });
+        futures::executor::block_on(handle_with(&mut path));
+        assert!(!path.index_reads.contains(&"space-4".to_string()));
+        assert!(path.events.iter().all(|(space, _)| space != "space-4"));
+        assert_eq!(path.events.len(), 480);
+    }
+
+    #[test]
     fn s595_f1_2_lost_malformed_and_old_markers_get_checked_full_walk() {
         // F-USE-1: old UTF-8 markers reach C1; absent or invalid bytes ask C1 with None.
         for (marker, asked) in [
@@ -338,16 +349,17 @@ mod tests {
     #[test]
     fn s595_slow_f1_2_handler_one_space_work_within_one_eighth_full_walk() {
         // F-USE-1: measure the handler itself, with 17 spaces and 30 questions each.
-        let mut scoped = Fake::home();
-        let mut full = Fake::home();
-        full.selection.as_mut().unwrap().spaces = full.local.clone();
-        full.selection.as_mut().unwrap().reread_all = true;
-        let start = std::time::Instant::now();
+        let full_home = || { let mut full = Fake::home();
+            full.selection.as_mut().unwrap().spaces = full.local.clone();
+            full.selection.as_mut().unwrap().reread_all = true; full };
+        let time = |make: &dyn Fn() -> Fake| { let mut best = std::time::Duration::MAX;
+            for _ in 0..20 { let mut path = make(); let start = std::time::Instant::now();
+                futures::executor::block_on(handle_with(&mut path)); best = best.min(start.elapsed()); }
+            best };
+        let (scoped_time, full_time) = (time(&Fake::home), time(&full_home));
+        let (mut scoped, mut full) = (Fake::home(), full_home());
         futures::executor::block_on(handle_with(&mut scoped));
-        let scoped_time = start.elapsed();
-        let start = std::time::Instant::now();
         futures::executor::block_on(handle_with(&mut full));
-        let full_time = start.elapsed();
         assert_eq!((scoped.index_reads.len(), scoped.events.len()), (1, 30));
         assert_eq!((full.index_reads.len(), full.events.len()), (17, 510));
         assert!(
