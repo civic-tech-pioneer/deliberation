@@ -8,6 +8,68 @@ use std::collections::BTreeSet;
 
 const MARKER: &str = "deliberation-c1-sp-marker-v1";
 
+#[derive(Clone)]
+struct Selection {
+    marker: String,
+    spaces: Vec<String>,
+    reread_all: bool,
+}
+
+trait Ports {
+    fn marker_bytes(&mut self) -> Option<Vec<u8>>;
+    async fn changed_spaces(&mut self, marker: Option<String>) -> Result<Selection, ()>;
+    fn local_spaces(&mut self) -> Result<Vec<String>, ()>;
+    fn read_kinds(&mut self) -> Result<Vec<String>, ()>;
+    async fn can_read(&mut self, space: &str, kind: &str) -> bool;
+    fn question_ids(&mut self, space: &str) -> Result<Vec<String>, ()>;
+    async fn emit(&mut self, space: &str, question: &str) -> Result<(), ()>;
+    fn put_marker(&mut self, marker: &str) -> Result<(), ()>;
+    fn commit(&mut self) -> Result<(), ()>;
+}
+
+struct RealPorts;
+
+impl Ports for RealPorts {
+    fn marker_bytes(&mut self) -> Option<Vec<u8>> {
+        state::get(MARKER).ok().flatten()
+    }
+    async fn changed_spaces(&mut self, marker: Option<String>) -> Result<Selection, ()> {
+        api::changed_spaces(marker)
+            .await
+            .map(|set| Selection {
+                marker: set.marker,
+                spaces: set.spaces,
+                reread_all: set.reread_all,
+            })
+            .map_err(|_| ())
+    }
+    fn local_spaces(&mut self) -> Result<Vec<String>, ()> {
+        open::spaces().map_err(|_| ())
+    }
+    fn read_kinds(&mut self) -> Result<Vec<String>, ()> {
+        open::read_kinds().map_err(|_| ())
+    }
+    async fn can_read(&mut self, space: &str, kind: &str) -> bool {
+        api::current(space.into(), vec![kind.into()], None)
+            .await
+            .is_ok()
+    }
+    fn question_ids(&mut self, space: &str) -> Result<Vec<String>, ()> {
+        open::question_ids(space).map_err(|_| ())
+    }
+    async fn emit(&mut self, space: &str, question: &str) -> Result<(), ()> {
+        changes::changed(space.into(), question.into())
+            .await
+            .map_err(|_| ())
+    }
+    fn put_marker(&mut self, marker: &str) -> Result<(), ()> {
+        state::put(MARKER, marker.as_bytes()).map_err(|_| ())
+    }
+    fn commit(&mut self) -> Result<(), ()> {
+        state::commit().map_err(|_| ())
+    }
+}
+
 fn saved_marker(bytes: Option<Vec<u8>>) -> Option<String> {
     bytes.and_then(|bytes| String::from_utf8(bytes).ok())
 }
@@ -20,55 +82,75 @@ fn visit_spaces(selected: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-async fn emit_space(space: &str) -> Result<(), ()> {
-    for question in open::question_ids(space).map_err(|_| ())? {
-        changes::changed(space.to_owned(), question)
-            .await
-            .map_err(|_| ())?;
+async fn emit_space(path: &mut impl Ports, space: &str) -> bool {
+    let Ok(ids) = path.question_ids(space) else {
+        return false;
+    };
+    for question in ids {
+        if path.emit(space, &question).await.is_err() {
+            return false;
+        }
     }
-    Ok(())
+    true
 }
 
 /// A lost marker triggers C1's checked full selection. Failed C1 reads use a
 /// checked per-space read before any notification, so revoked access cannot
 /// leak a locally remembered question even during recovery.
-pub(crate) async fn handle() {
-    let marker = saved_marker(state::get(MARKER).ok().flatten());
-    match api::changed_spaces(marker).await {
+async fn handle_with(path: &mut impl Ports) {
+    let marker = saved_marker(path.marker_bytes());
+    match path.changed_spaces(marker).await {
         Ok(set) => {
             // C1-SP fills `spaces` with every readable space when `reread_all` is true.
-            for space in visit_spaces(set.spaces) {
-                if emit_space(&space).await.is_err() {
+            // A full walk intersects locally known spaces once, so spaces
+            // without a deliberation never need an empty question index.
+            let spaces = if set.reread_all {
+                let Ok(local) = path.local_spaces() else {
                     return;
-                }
+                };
+                let local: BTreeSet<_> = local.into_iter().collect();
+                visit_spaces(set.spaces)
+                    .into_iter()
+                    .filter(|space| local.contains(space))
+                    .collect()
+            } else {
+                visit_spaces(set.spaces)
+            };
+            let mut complete = true;
+            for space in spaces {
+                complete &= emit_space(path, &space).await;
             }
-            if state::put(MARKER, set.marker.as_bytes()).is_ok() {
-                let _ = state::commit();
+            if complete && path.put_marker(&set.marker).is_ok() {
+                let _ = path.commit();
             }
         }
         Err(_) => {
-            let local = match open::spaces() {
+            let local = match path.local_spaces() {
                 Ok(spaces) => spaces,
                 Err(_) => return,
             };
+            let kinds = match path.read_kinds() {
+                Ok(kinds) => kinds,
+                Err(_) => return,
+            };
             for space in local {
-                if api::current(
-                    space.clone(),
-                    vec![format!(
-                        "{}#deliberation.question",
-                        crate::CAPABILITY_IDENTITY
-                    )],
-                    None,
-                )
-                .await
-                .is_ok()
-                    && emit_space(&space).await.is_err()
-                {
-                    return;
+                let mut readable = false;
+                for kind in &kinds {
+                    if path.can_read(&space, kind).await {
+                        readable = true;
+                        break;
+                    }
+                }
+                if readable {
+                    let _ = emit_space(path, &space).await;
                 }
             }
         }
     }
+}
+
+pub(crate) async fn handle() {
+    handle_with(&mut RealPorts).await;
 }
 
 #[cfg(test)]
@@ -95,7 +177,8 @@ mod tests {
 
     impl Fake {
         fn home() -> Self {
-            let local: Vec<_> = (0..17).map(|i| format!("space-{i}")).collect();
+            let mut local: Vec<_> = (0..17).map(|i| format!("space-{i}")).collect();
+            local.sort(); // serde_json's object keys, as returned by open::spaces().
             let ids = local
                 .iter()
                 .map(|space| {
@@ -203,8 +286,11 @@ mod tests {
     #[test]
     fn s595_f1_2_lost_malformed_and_old_markers_get_checked_full_walk() {
         // F-USE-1: old UTF-8 markers reach C1; absent or invalid bytes ask C1 with None.
-        for (marker, asked) in [(None, None), (Some(vec![0xff]), None),
-            (Some(b"old".to_vec()), Some("old".into()))] {
+        for (marker, asked) in [
+            (None, None),
+            (Some(vec![0xff]), None),
+            (Some(b"old".to_vec()), Some("old".into())),
+        ] {
             let mut path = Fake::home();
             path.marker = marker;
             path.selection.as_mut().unwrap().spaces = path.local.clone();
@@ -264,7 +350,9 @@ mod tests {
         let full_time = start.elapsed();
         assert_eq!((scoped.index_reads.len(), scoped.events.len()), (1, 30));
         assert_eq!((full.index_reads.len(), full.events.len()), (17, 510));
-        assert!(scoped_time.as_nanos() * 8 <= full_time.as_nanos(),
-            "scoped {scoped_time:?} exceeds 1/8 of full {full_time:?}");
+        assert!(
+            scoped_time.as_nanos() * 8 <= full_time.as_nanos(),
+            "scoped {scoped_time:?} exceeds 1/8 of full {full_time:?}"
+        );
     }
 }

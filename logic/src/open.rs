@@ -8,6 +8,25 @@ use std::collections::{BTreeMap, BTreeSet};
 const STORE: &str = "deliberation-identity-v1";
 const QUESTION_INDEX: &str = "deliberation-question-ids-v1:";
 
+// Match C1's bounded host-key encoding (attitudes store TECHNICAL 7). The
+// digest path keeps a long space name from refusing the entire event frame.
+fn question_index_key(space: &str) -> String {
+    let encoded: String = space.bytes().map(|byte| format!("{byte:02x}")).collect();
+    if QUESTION_INDEX.len() + 2 + encoded.len() <= 1_024 {
+        return format!("{QUESTION_INDEX}h:{encoded}");
+    }
+    let mut first = 0xcbf29ce484222325_u64;
+    let mut second = 0x84222325cbf29ce4_u64;
+    for byte in space.bytes() {
+        first = (first ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+        second = (second ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+    }
+    format!(
+        "{QUESTION_INDEX}d:{}{first:016x}{second:016x}",
+        &encoded[..480]
+    )
+}
+
 // Mirrors C1 valid_kind/format_character in ../attitudes/logic/src/access.rs,
 // including the declaration length limit. Keep this in sync with C1.
 fn valid_external_kind(kind: &str) -> bool {
@@ -144,8 +163,7 @@ fn save(data: &Value) -> Result<(), String> {
     state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     for (space, ids) in updates {
         let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
-        state::put(&format!("{QUESTION_INDEX}{space}"), &bytes)
-            .map_err(|e| format!("state_put:{e:?}"))?;
+        state::put(&question_index_key(&space), &bytes).map_err(|e| format!("state_put:{e:?}"))?;
     }
     Ok(())
 }
@@ -190,7 +208,7 @@ fn question_index_updates(
 /// A small host-state index for C1 changed-event notifications. An older home
 /// populates a missing or damaged index from its identity store on first use.
 pub(crate) fn question_ids(space: &str) -> Result<Vec<String>, String> {
-    let key = format!("{QUESTION_INDEX}{space}");
+    let key = question_index_key(space);
     if let Some(bytes) = state::get(&key).map_err(|e| format!("state_get:{e:?}"))?
         && let Ok(ids) = serde_json::from_slice::<Vec<String>>(&bytes)
     {
@@ -207,6 +225,25 @@ pub(crate) fn spaces() -> Result<Vec<String>, String> {
         .as_object()
         .map(|spaces| spaces.keys().cloned().collect())
         .unwrap_or_default())
+}
+
+/// Kinds whose approval can make a space readable under C1-SP. A failed
+/// changed-spaces call checks these kinds separately before any notification.
+pub(crate) fn read_kinds() -> Result<Vec<String>, String> {
+    load()?["declaration"]
+        .as_array()
+        .map(|values| {
+            values
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "corrupt_identity_store".to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
 }
 
 fn lookup(data: &Value, space: &str, public_id: &str) -> Option<String> {
