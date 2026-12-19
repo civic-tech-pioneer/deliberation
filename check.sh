@@ -27,6 +27,7 @@ if [ -f wit/world.wit ]; then
   rm -rf ui-src/node_modules  # watane-dev rejects npm executable symlinks while scanning the mod
   WATANE_HOME=$(mktemp -d); export WATANE_HOME; trap 'rm -rf "$WATANE_HOME"' EXIT  # never the real home
   step watane-dev doctor --json
+  step python3 scripts/c1_sp_contracts.py
   step watane-dev test --json
   test -f ../agentic-harness/mock/mod.toml || { echo 'missing agent mock checkout' >&2; exit 1; }
   test -f ../system-one/fake/mod.toml || { echo 'missing judge fake checkout' >&2; exit 1; }

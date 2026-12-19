@@ -394,9 +394,16 @@ enabled role may take about one minute to be noticed. Retries can occur
 sooner than their per-row backoff when another job schedules an earlier tick.
 A node capped after repeated judge failures is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
-handler re-reads through
-checked C4 calls but does not inspect the event's `from` or `interface` fields;
-those fields carry no authority and cannot select data to read.
+handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
+host state (attitudes store TECHNICAL 7, C1-SP). It notifies C4 readers only
+for questions in the readable spaces C1 names. C1's `reread-all` names all
+currently readable spaces and causes one full walk; a missing, malformed or
+stale marker has the same result. The marker advances only after every
+selected notification has been sent. If the checked read fails, the handler
+walks locally known spaces but checks C1 read access for each before emitting.
+A failed walk leaves the marker in place for the next event. The handler does
+not inspect the event's `from` or `interface` fields; those fields carry no
+authority and cannot select data to read.
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
 C1's 0.2.0 API has no `run-role` or `complete-role`: deliberation awaits C5
