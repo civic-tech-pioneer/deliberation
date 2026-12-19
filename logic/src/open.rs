@@ -3,10 +3,12 @@ use crate::identity;
 use crate::mods::attitudes::api;
 use crate::watane::host::state;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
 
 const STORE: &str = "deliberation-identity-v1";
 const QUESTION_INDEX: &str = "deliberation-question-ids-v1:";
+type StateGet<'a> = dyn Fn(&str) -> Result<Option<Vec<u8>>, String> + 'a;
+type StatePut<'a> = dyn Fn(&str, &[u8]) -> Result<(), String> + 'a;
+type StoreRead<'a> = dyn Fn() -> Result<Value, String> + 'a;
 
 // Match C1's bounded host-key encoding (attitudes store TECHNICAL 7). The
 // digest path keeps a long space name from refusing the entire event frame.
@@ -158,13 +160,8 @@ fn load() -> Result<Value, String> {
 }
 
 fn save(data: &Value) -> Result<(), String> {
-    let updates = question_index_updates(&load()?, data)?;
     let bytes = serde_json::to_vec(data).map_err(|_| "encode_identity_store".to_string())?;
     state::put(STORE, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
-    for (space, ids) in updates {
-        let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
-        state::put(&question_index_key(&space), &bytes).map_err(|e| format!("state_put:{e:?}"))?;
-    }
     Ok(())
 }
 
@@ -185,39 +182,48 @@ fn question_ids_from(data: &Value, space: &str) -> Result<Vec<String>, String> {
         .unwrap_or_else(|| Ok(Vec::new()))
 }
 
-fn question_index_updates(
-    before: &Value,
-    after: &Value,
-) -> Result<BTreeMap<String, Vec<String>>, String> {
-    let spaces: BTreeSet<_> = [before, after]
-        .into_iter()
-        .filter_map(|data| data["questions"].as_object())
-        .flat_map(|entries| entries.keys().cloned())
-        .collect();
-    let mut updates = BTreeMap::new();
-    for space in spaces {
-        let old = question_ids_from(before, &space)?;
-        let new = question_ids_from(after, &space)?;
-        if old != new {
-            updates.insert(space, new);
-        }
-    }
-    Ok(updates)
+fn write_question_index_with(data: &Value, space: &str, put: &StatePut<'_>) -> Result<(), String> {
+    let ids = question_ids_from(data, space)?;
+    let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
+    put(&question_index_key(space), &bytes)
+}
+
+fn save_question_index(data: &Value, space: &str) -> Result<(), String> {
+    write_question_index_with(data, space, &|key, bytes| {
+        state::put(key, bytes).map_err(|e| format!("state_put:{e:?}"))
+    })
 }
 
 /// A small host-state index for C1 changed-event notifications. An older home
 /// populates a missing or damaged index from its identity store on first use.
-pub(crate) fn question_ids(space: &str) -> Result<Vec<String>, String> {
+fn question_ids_with(
+    space: &str,
+    get: &StateGet<'_>,
+    put: &StatePut<'_>,
+    read_store: &StoreRead<'_>,
+) -> Result<Vec<String>, String> {
     let key = question_index_key(space);
-    if let Some(bytes) = state::get(&key).map_err(|e| format!("state_get:{e:?}"))?
+    if let Some(bytes) = get(&key)?
         && let Ok(ids) = serde_json::from_slice::<Vec<String>>(&bytes)
     {
         return Ok(ids);
     }
-    let ids = question_ids_from(&load()?, space)?;
+    let ids = question_ids_from(&read_store()?, space)?;
+    if ids.is_empty() {
+        return Ok(ids);
+    }
     let bytes = serde_json::to_vec(&ids).map_err(|_| "encode_identity_store".to_string())?;
-    state::put(&key, &bytes).map_err(|e| format!("state_put:{e:?}"))?;
+    put(&key, &bytes)?;
     Ok(ids)
+}
+
+pub(crate) fn question_ids(space: &str) -> Result<Vec<String>, String> {
+    question_ids_with(
+        space,
+        &|key| state::get(key).map_err(|e| format!("state_get:{e:?}")),
+        &|key, bytes| state::put(key, bytes).map_err(|e| format!("state_put:{e:?}")),
+        &load,
+    )
 }
 
 pub(crate) fn spaces() -> Result<Vec<String>, String> {
@@ -593,6 +599,7 @@ async fn open_with_roots(
     };
     data["questions"][space][&key] = json!({"id": question_id, "subject": subject_id, "title": title, "roots": root_ids, "framing": framing});
     save(&data)?;
+    save_question_index(&data, space)?;
     Ok(Opened {
         question_id,
         root_ids,
@@ -632,13 +639,36 @@ mod tests {
     }
 
     #[test]
-    fn s595_ac2_index_refresh_clears_a_removed_question() {
-        // F-PAG-1: an old local question cannot survive an identity-store update.
-        let before = json!({"questions": {"a": {"key": {"id": "old"}}}});
-        let after = json!({"questions": {"b": {"key": {"id": "new"}}}});
-        let updates = question_index_updates(&before, &after).unwrap();
-        assert_eq!(updates["a"], Vec::<String>::new());
-        assert_eq!(updates["b"], vec!["new"]);
+    fn s595_p1_1_new_question_is_read_from_its_index() {
+        // F-PAG-1: opening adds a question; its index is saved in the same
+        // transaction and the handler need not decode the global store.
+        use std::cell::RefCell;
+        use std::collections::BTreeMap;
+        let data = json!({"questions": {"a": {"key": {"id": "new"}}}});
+        let saved = RefCell::new(BTreeMap::new());
+        write_question_index_with(&data, "a", &|key, bytes| {
+            saved.borrow_mut().insert(key.to_string(), bytes.to_vec());
+            Ok(())
+        })
+        .unwrap();
+        let ids = question_ids_with(
+            "a",
+            &|key| Ok(saved.borrow().get(key).cloned()),
+            &|_, _| panic!("a fresh index must need no write"),
+            &|| panic!("a fresh index must need no global decode"),
+        );
+        assert_eq!(ids, Ok(vec!["new".into()]));
+    }
+
+    #[test]
+    fn s595_p1_2_empty_space_does_not_store_an_index() {
+        let ids = question_ids_with(
+            "empty",
+            &|_| Ok(None),
+            &|_, _| panic!("an empty space must not create an index key"),
+            &|| Ok(json!({"questions": {}})),
+        );
+        assert_eq!(ids, Ok(Vec::new()));
     }
 
     #[test]

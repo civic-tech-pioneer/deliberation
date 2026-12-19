@@ -38,14 +38,55 @@ use mods::deliberation::changes;
 
 struct Mod;
 
+trait OpenCompletion {
+    fn commit(&mut self) -> Result<(), String>;
+    async fn notify(&mut self, space: &str, question: &str);
+}
+
+struct RealOpenCompletion;
+
+impl OpenCompletion for RealOpenCompletion {
+    fn commit(&mut self) -> Result<(), String> {
+        commit::committed(|| Ok(()))
+    }
+    async fn notify(&mut self, space: &str, question: &str) {
+        let _ = changes::changed(space.into(), question.into()).await;
+    }
+}
+
+async fn finish_open_committed_with(
+    path: &mut impl OpenCompletion,
+    space: &str,
+    created_question: Option<&str>,
+    result: Result<String, String>,
+) -> Result<String, String> {
+    // C1 can deliver its bare changed before the new question's index commits.
+    // This post-commit event closes that window even if later setup failed.
+    path.commit()?;
+    if let Some(question) = created_question {
+        path.notify(space, question).await;
+    }
+    result
+}
+
 async fn finish_open(space: &str, opened: Result<open::Opened, String>) -> Result<String, String> {
+    let created_question = opened
+        .as_ref()
+        .ok()
+        .filter(|opened| opened.created)
+        .map(|opened| opened.question_id.clone());
     let result = match opened {
         Ok(opened) => finish_open_inner(space, opened).await,
         Err(error) => Err(error),
     };
     // Declarations and round start can fail after C1 or identity writes. Flush every exit.
-    commit::committed(|| Ok(()))?;
-    result
+    finish_open_committed_with(
+        &mut RealOpenCompletion,
+        space,
+        created_question.as_deref(),
+        result,
+    )
+    .await
 }
 
 async fn finish_open_inner(space: &str, opened: open::Opened) -> Result<String, String> {
@@ -57,7 +98,6 @@ async fn finish_open_inner(space: &str, opened: open::Opened) -> Result<String, 
         let creator = watane::host::caller::identity().map_err(|e| format!("caller:{e:?}"))?;
         commit::committed(|| jobs::initialize(space, &opened.question_id, &creator))?;
         durable::start_own_round(space, &opened.question_id).await?;
-        let _ = changes::changed((space).to_owned(), opened.question_id.to_owned()).await;
     }
     Ok(opened.question_id)
 }
@@ -415,7 +455,10 @@ mod tests {
                 Ok(())
             }
             async fn notify(&mut self, _space: &str, question: &str) {
-                assert!(self.committed, "question notification preceded index commit");
+                assert!(
+                    self.committed,
+                    "question notification preceded index commit"
+                );
                 self.notified.push(question.into());
             }
         }
