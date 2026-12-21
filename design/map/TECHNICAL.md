@@ -393,6 +393,11 @@ failures remain capped at three attempts. An exploring question with its
 proposer or judge role off calls C1 once per minute without an end, and a newly
 enabled role may take about one minute to be noticed. Retries can occur
 sooner than their per-row backoff when another job schedules an earlier tick.
+Accepted limits (S615 AR1.1, AR1.2): proposer and judge rows already capped
+in an older store stay capped; enabling a role does not reopen those rows.
+The role wait also ends when its durable run reaches the 1,000-step limit,
+after about 16.7 hours of one-minute waits. A later creator change can start
+a new run, but does not reopen a capped row.
 A node capped after repeated judge failures other than `role_disabled` is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
 handler asks C1 `api.changed-spaces` with its opaque marker in deliberation

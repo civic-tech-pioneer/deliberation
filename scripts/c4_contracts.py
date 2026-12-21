@@ -210,7 +210,8 @@ def main():
                 'subjects': None,
             })
         # The old cap is reached after 2 + 4 + 8 seconds; remain disabled past it.
-        # This also proves a role enabled in another space does not grant this space's role.
+        # F-USE-2, F-JDG-1: this also proves a role enabled in another space
+        # does not grant this space's role.
         time.sleep(20)
         assert not waiting_impressions(), 'judge spoke while its role was disabled'
         assert page(port, 'deliberation', 'api.exploration', waiting_node)['rounds-used'] == 0
@@ -218,7 +219,8 @@ def main():
             'space': waiting_space, 'identity': row['identity'],
             'name': 'judge-edge', 'enabled': True,
         })
-        # A waiting judge retries once a minute; allow that attempt to run with only edge enabled.
+        # F-JDG-2: a waiting judge retries once a minute; allow that attempt
+        # to run with only edge enabled, which cannot authorize a root claim.
         time.sleep(65)
         assert not waiting_impressions(), 'judge-edge alone authorized a root claim impression'
         page(port, 'attitudes', 'owner.enable-role', {
