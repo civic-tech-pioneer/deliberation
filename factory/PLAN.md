@@ -6,6 +6,18 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S615: the judge's role wait is pinned by tests and told truly
+Upkeep (deliberation: one upkeep in flight, the S614 provider fix counted outside). Sketched 2026-12-21 by Deputy Paper, no separate spec-check: tests and the wording of map TECHNICAL 4 only. Builder Codex, reviewer Claude. No adversary (no boundary changes; tests only).
+Issues: #226 (P1.1, P1.2 of S614 r1), #227 (P1.3, P1.4, AR1.1, AR1.2, P1.6).
+
+Outcomes:
+1. A unit test pins the three-attempt cap for judge failures other than `role_disabled` (fails if the condition is made `true`) (#226 P1.1).
+2. The kept C4 test shows `judge-edge` alone lets no impression on a root claim, then `judge-claim` does; a comment says the 20 s assertion also covers "enabled in another space" (#226 P1.2).
+3. Map TECHNICAL 4 says what is true: proposer and judge rows capped in an older store stay capped; the role wait ends after the durable loop's step limit (about 16.7 h); AR1.1 and AR1.2 recorded as accepted limits beside the proposer rule (#227).
+4. `api.round-progress` words a judge waiting for its role as waiting, not failed (#227 P1.6), with a test.
+
+Touches: deliberation `logic/` (runner tests, round-progress wording), `scripts/c4_contracts.py`, `design/map/TECHNICAL.md`, `ui-src/` only if the page shows that wording. Interfaces: none changed.
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
