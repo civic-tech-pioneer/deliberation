@@ -335,15 +335,22 @@ pub(crate) fn round_progress(space: &str, question: &str) -> Result<Option<Round
 }
 
 fn issue_step(item: &str) -> RoundStep {
-    let name = item
-        .split_once(" skipped:")
-        .map(|(name, _)| name)
-        .or_else(|| item.starts_with("judge").then_some("judge"))
-        .unwrap_or("round");
     let waiting = item.starts_with("judge not available [")
         && item.ends_with(": impression_store:role_disabled");
+    let name = if waiting {
+        item.strip_prefix("judge not available [")
+            .and_then(|tail| tail.split_once("]:"))
+            .map(|(node, _)| format!("judge [{node}]"))
+            .unwrap_or_else(|| "judge".into())
+    } else {
+        item.split_once(" skipped:")
+            .map(|(name, _)| name)
+            .or_else(|| item.starts_with("judge").then_some("judge"))
+            .unwrap_or("round")
+            .into()
+    };
     RoundStep {
-        name: name.into(),
+        name,
         state: (if waiting { "waiting" } else { "failed" }).into(),
         failure: (!waiting).then(|| item.into()),
     }
@@ -2580,8 +2587,20 @@ mod tests {
     #[test]
     fn s615_ac2_round_progress_calls_disabled_judge_waiting() {
         // F-EXP-10: a C1 role wait must not be reported as a judge failure.
-        let waiting = issue_step("judge not available [root]: impression_store:role_disabled");
-        assert_eq!(waiting.name, "judge");
+        let mut data = json!({"questions":{"s":{"q":{"issues":[],
+            "judges":{"root":{"state":"pending","request":"stable","attempts":0}}}}}});
+        apply_judge_status(
+            &mut data,
+            "s",
+            "q",
+            "root",
+            judge::JudgeStatus::Unavailable(
+                "judge not available: impression_store:role_disabled".into(),
+            ),
+        );
+        let issue = data["questions"]["s"]["q"]["issues"][0].as_str().unwrap();
+        let waiting = issue_step(issue);
+        assert_eq!(waiting.name, "judge [root]");
         assert_eq!(waiting.state, "waiting");
         assert_eq!(waiting.failure, None);
         let failed = issue_step("judge not available [root]: judge-unavailable");
