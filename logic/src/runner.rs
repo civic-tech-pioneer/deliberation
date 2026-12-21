@@ -564,7 +564,15 @@ fn apply_judge_status(
             None
         }
         judge::JudgeStatus::Unavailable(cause) => {
-            let wait = fail(&mut data["questions"][space][question]["judges"][node]);
+            let row = &mut data["questions"][space][question]["judges"][node];
+            let wait = if cause == "judge not available: impression_store:role_disabled" {
+                // A disabled C1 role is a wait, like a disabled proposer role. Keep
+                // this row eligible and its request key stable across the wait.
+                row["state"] = json!("failed");
+                Some(60_000)
+            } else {
+                fail(row)
+            };
             judge_issue(data, space, question, node, &cause);
             wait
         }
@@ -2501,6 +2509,41 @@ mod tests {
         );
         assert_eq!(
             data["questions"]["s"]["q"]["judges"]["two"]["state"],
+            "done"
+        );
+    }
+
+    #[test]
+    fn s614_ac1_ac2_disabled_judge_waits_without_attempts_or_rounds() {
+        // F-JDG-2, F-DEL-3, F-EXP-6: the same request remains eligible after any number of
+        // C1 role refusals, while the independent exploration budget is untouched.
+        let mut data = json!({"questions":{"s":{"q":{"rounds":{"root":1},
+            "judges":{"root":{"state":"pending","request":"stable","attempts":2}}}}}});
+        for _ in 0..MAX_ATTEMPTS + 1 {
+            assert_eq!(
+                apply_judge_status(
+                    &mut data,
+                    "s",
+                    "q",
+                    "root",
+                    judge::JudgeStatus::Unavailable(
+                        "judge not available: impression_store:role_disabled".into()
+                    )
+                ),
+                Some(60_000)
+            );
+            let q = &data["questions"]["s"]["q"];
+            assert_eq!(attempts(&q["judges"]["root"]), 2);
+            assert_eq!(q["judges"]["root"]["request"], "stable");
+            assert_eq!(q["rounds"]["root"], 1);
+            assert_eq!(
+                judge_step(true, &["jev".into()], &q["judges"]["root"]),
+                Some(JudgeStep::Start)
+            );
+        }
+        apply_judge_status(&mut data, "s", "q", "root", judge::JudgeStatus::Recorded);
+        assert_eq!(
+            data["questions"]["s"]["q"]["judges"]["root"]["state"],
             "done"
         );
     }

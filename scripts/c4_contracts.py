@@ -184,6 +184,52 @@ def main():
             page(port, 'attitudes', 'owner.enable-role', {
                 'space': SPACE, 'identity': row['identity'], 'name': name, 'enabled': True,
             })
+        # S614, F-JDG-2, F-DEL-3: the scripted C8 judge can wait for C1's role on
+        # this question. No proposer runs, so a refused judgment cannot spend a round.
+        waiting_space = f's614-waiting-judge-{int(time.time())}'
+        waiting_args = {'space': waiting_space, 'subject': None,
+                        'question': 'Should the library open on Sunday?', 'positions': []}
+        page_error(port, 'deliberation', 'api.open', waiting_args)
+        page(port, 'attitudes', 'owner.approve', {
+            'space': waiting_space, 'identity': row['identity'],
+            'reads': row['declared-reads'], 'writes': row['declared-writes'],
+        })
+        waiting_question = page(port, 'deliberation', 'api.open', waiting_args)
+        waiting_node = {'space': waiting_space, 'question': waiting_question}
+        page(port, 'deliberation', 'api.govern', {
+            **waiting_node, 'budget': {'claims': 1, 'rounds': 1},
+            'roles': [], 'judges': ['jev'], 'muted': [],
+        })
+        waiting_root = require_one(page(port, 'deliberation', 'api.list',
+                                        {'space': waiting_space}),
+                                   lambda x: x['id'] == waiting_question, 'waiting question')['roots'][0]
+        def waiting_impressions():
+            return page(port, 'attitudes', 'api.current', {
+                'space': waiting_space,
+                'kinds': ['local/deliberation#deliberation.impression'],
+                'subjects': None,
+            })
+        # The old cap is reached after 2 + 4 + 8 seconds; remain disabled past it.
+        time.sleep(20)
+        assert not waiting_impressions(), 'judge spoke while its role was disabled'
+        assert page(port, 'deliberation', 'api.exploration', waiting_node)['rounds-used'] == 0
+        for name in ['judge-claim', 'judge-edge']:
+            page(port, 'attitudes', 'owner.enable-role', {
+                'space': waiting_space, 'identity': row['identity'],
+                'name': name, 'enabled': True,
+            })
+        for _ in range(75):
+            if waiting_impressions():
+                break
+            time.sleep(1)
+        assert waiting_impressions(), 'same question did not receive its delayed impression'
+        assert page(port, 'deliberation', 'api.exploration', waiting_node)['rounds-used'] == 0
+        detail = page(port, 'deliberation', 'api.inspect', {
+            'space': waiting_space, 'node': waiting_root, 'lens': {
+                'voices': 'both', 'basis': 'both', 'dropped': [],
+            },
+        })
+        assert any('jev' in entry['voice'] for entry in detail['entries']), detail
         records = page(port, 'deliberation', 'api.list', {'space': SPACE})
         assert len(records) == 2 and any(record['id'] == first for record in records)
         original = require_one(records, lambda record: record['id'] == first, 'original question')

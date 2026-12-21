@@ -385,14 +385,15 @@ a verdict. Deliberation holds no Jev key, account or origin. Its durable C7
 timers start exploration while the page is closed and recover unfinished
 workflows; judge and role steps are awaited workflow steps. Each failed step
 gets at most three attempts in all, except that `role_disabled` does not
-consume an attempt for a proposer step. When a proposer role is disabled, its
-next attempt is scheduled after one minute without consuming its failure
-budget. Enabling the role later lets the same question explore; other
+consume an attempt for a proposer step or a judge's C1 impression relay.
+When either role is disabled, its next attempt is scheduled after one minute
+without consuming its failure budget or a question round. Enabling the role
+later lets the same question explore or receive its judge impression; other
 failures remain capped at three attempts. An exploring question with its
-proposer role off calls C1 once per minute without an end, and a newly
+proposer or judge role off calls C1 once per minute without an end, and a newly
 enabled role may take about one minute to be noticed. Retries can occur
 sooner than their per-row backoff when another job schedules an earlier tick.
-A node capped after repeated judge failures is not re-asked automatically
+A node capped after repeated judge failures other than `role_disabled` is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
 handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
 host state (attitudes store TECHNICAL 7, C1-SP). Its notification path reads
