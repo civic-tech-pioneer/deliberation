@@ -6,20 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S614: a judge waits for its role instead of giving up
-Upkeep (provider bug, outside the upkeep count: it blocks triage S613, main line). Sketched 2026-12-21 by Deputy Paper, no separate spec-check: one rule in map TECHNICAL 4 (judge attempts) changes, to match the proposer rule beside it. Builder Codex, reviewer Claude. The adversary runs (grants: `judge-claim`/`judge-edge` per space).
-Why: triage S613 (triage#174) opens questions with Jev as judge before the owner enables the judge roles. Each refused judge step (`impression_store:role_disabled`) consumes one of three attempts, so a node is capped for good and enabling the roles later never brings the judge back; the creator's `govern` and `resume` do not re-arm it (runner.rs `MAX_ATTEMPTS`, jobs.rs `apply_govern`). Map TECHNICAL 4 already exempts `role_disabled` for proposer steps.
-
-Outcomes:
-1. A judge step refused with `role_disabled` consumes no attempt; it is tried again on the same schedule as a proposer step with its role off, so enabling `judge-claim`/`judge-edge` later lets the same question's judge state its impressions without any call by the person or the creator. Other judge failures stay capped at three.
-2. A refused judge step spends no exploration round: the question's round budget is not used up while the judge waits for its role.
-3. With the roles never enabled, the judge says nothing on that question (F-AGT/grant checks unchanged; adversary attacks a role enabled in another space and `judge-claim` alone).
-4. Map TECHNICAL 4 states the judge rule beside the proposer rule; "A node capped after repeated judge failures is not re-asked" applies to failures other than `role_disabled`.
-5. A kept served or contract test: open with Jev as judge and the roles off, wait past three attempts, enable both roles, and the root gets an impression; plus the never-enabled case.
-
-Touches: deliberation `logic/` (runner, jobs), `design/map/TECHNICAL.md`, `tests/`. Interfaces: none changed.
-Constraints: the async-first hold stands: no new polling for an answer; reuse the proposer's existing role-wait schedule, no new timer kind. No real Jev in any cloud test.
-
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
