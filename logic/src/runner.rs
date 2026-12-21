@@ -295,16 +295,7 @@ pub(crate) fn round_progress(space: &str, question: &str) -> Result<Option<Round
     let mut steps = Vec::new();
     if let Some(items) = row["issues"].as_array() {
         for item in items.iter().filter_map(Value::as_str) {
-            let name = item
-                .split_once(" skipped:")
-                .map(|(name, _)| name)
-                .or_else(|| item.starts_with("judge").then_some("judge"))
-                .unwrap_or("round");
-            steps.push(RoundStep {
-                name: name.into(),
-                state: "failed".into(),
-                failure: Some(item.into()),
-            });
+            steps.push(issue_step(item));
         }
     }
     let status = crate::durable::status(
@@ -341,6 +332,21 @@ pub(crate) fn round_progress(space: &str, question: &str) -> Result<Option<Round
         drafts,
         outcome,
     }))
+}
+
+fn issue_step(item: &str) -> RoundStep {
+    let name = item
+        .split_once(" skipped:")
+        .map(|(name, _)| name)
+        .or_else(|| item.starts_with("judge").then_some("judge"))
+        .unwrap_or("round");
+    let waiting = item.starts_with("judge not available [")
+        && item.ends_with(": impression_store:role_disabled");
+    RoundStep {
+        name: name.into(),
+        state: (if waiting { "waiting" } else { "failed" }).into(),
+        failure: (!waiting).then(|| item.into()),
+    }
 }
 
 pub(crate) async fn confirm_draft(
@@ -2545,6 +2551,44 @@ mod tests {
         assert_eq!(
             data["questions"]["s"]["q"]["judges"]["root"]["state"],
             "done"
+        );
+    }
+
+    #[test]
+    fn s615_ac1_other_judge_failures_cap_after_three_attempts() {
+        // F-EXP-8: unlike role_disabled, an unavailable provider spends the judge budget.
+        let mut data = json!({"questions":{"s":{"q":{"issues":[],
+            "judges":{"root":{"state":"pending","request":"stable","attempts":0}}}}}});
+        for attempt in 1..=MAX_ATTEMPTS {
+            let delay = apply_judge_status(
+                &mut data,
+                "s",
+                "q",
+                "root",
+                judge::JudgeStatus::Unavailable("judge not available: judge-unavailable".into()),
+            );
+            let row = &data["questions"]["s"]["q"]["judges"]["root"];
+            assert_eq!(attempts(row), attempt);
+            assert_eq!(delay.is_some(), attempt < MAX_ATTEMPTS);
+            assert_eq!(
+                judge_step(true, &["jev".into()], row),
+                (attempt < MAX_ATTEMPTS).then_some(JudgeStep::Start)
+            );
+        }
+    }
+
+    #[test]
+    fn s615_ac2_round_progress_calls_disabled_judge_waiting() {
+        // F-EXP-10: a C1 role wait must not be reported as a judge failure.
+        let waiting = issue_step("judge not available [root]: impression_store:role_disabled");
+        assert_eq!(waiting.name, "judge");
+        assert_eq!(waiting.state, "waiting");
+        assert_eq!(waiting.failure, None);
+        let failed = issue_step("judge not available [root]: judge-unavailable");
+        assert_eq!(failed.state, "failed");
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("judge not available [root]: judge-unavailable")
         );
     }
 }
