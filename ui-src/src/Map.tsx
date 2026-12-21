@@ -336,6 +336,7 @@ export default function Map(props: { space: string; question: string; state?: st
   /** One end of a link: a disputed link reads in brackets, "X argues against [Y supports Z]" (#88). */
   const presentPart = (id: string, seen = new Set<string>()): string => nodes.find(row => row.id === id)?.kind === 'edge' && !seen.has(id) ? `[${present(id, seen)}]` : present(id, seen);
   const disabledProposer = (item: WorkItem) => /(?:proposer|proposer-2) skipped: role_disabled/.test(item.detail);
+  const disabledJudge = (item: WorkItem) => /^judge not available \[[^\]]+\]: impression_store:role_disabled$/.test(item.detail);
   const failureText = (item: WorkItem) => {
     if (disabledProposer(item)) {
       const proposer = item.detail.startsWith('proposer-2') ? 'proposer-2' : 'proposer';
@@ -343,6 +344,9 @@ export default function Map(props: { space: string; question: string; state?: st
         ? `The ${proposer} was off when this question last tried. This question will not retry.`
         : `The ${proposer} was off when this question last tried. Enable ${proposer}-round in Attitudes; this question will retry.`;
     }
+    if (disabledJudge(item)) return props.state === 'stopped' || props.state === 'archived'
+      ? 'The judge role was off when this question last tried. This question will not retry.'
+      : 'The judge role is off for this space. Enable it in Attitudes; this question will retry.';
     const node = item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node;
     return readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(row => row.id === node) ? present(node) : 'this claim');
   };
@@ -470,10 +474,11 @@ export default function Map(props: { space: string; question: string; state?: st
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
-    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
+    <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item) || disabledJudge(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
       <Show when={value().outcome}><p>{value().outcome}</p></Show>
       <For each={value().steps.filter(step => step.failure)}>{step => <p role="alert">{step.name}: {roundFailure(step.failure!)}</p>}</For>
+      <For each={value().steps.filter(step => step.state === 'waiting')}>{step => <p role="status">{step.name}: Waiting for its role to be enabled.</p>}</For>
       <Show when={value().drafts.length}><h4>Proposals waiting for your confirmation</h4><ul><For each={value().drafts}>{draft => <li><strong>{draft.proposer}</strong> · {draft.polarity === 'attack' ? 'against' : 'for'} {missingDraftTarget(draft.node) ? 'a claim no longer in this map' : present(draft.node)}: <q>{draft.text}</q> <Show when={refusedDrafts().includes(draft.id) || missingDraftTarget(draft.node)} fallback={<button disabled={busy()} onClick={() => void confirmRoundDraft(draft.id)}>Confirm proposal</button>}><Show when={!missingDraftTarget(draft.node)}><span>Target is no longer in this map</span> </Show><button disabled={busy()} onClick={() => void dismissRoundDraft(draft.id)}>Dismiss proposal</button></Show></li>}</For></ul></Show>
     </section>}</Show>
     <Show when={props.state === 'exploring' && !exploration()?.stopped && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>

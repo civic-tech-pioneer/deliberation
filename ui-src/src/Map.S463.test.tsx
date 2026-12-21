@@ -56,6 +56,25 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
   ]);
 });
 
+it('S615 AC2 F-PAG-7 a disabled judge role is shown as waiting', async () => {
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.map') return { ok: rootMap };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: rootDetail };
+    if (name === 'api.worklist') return { ok: [{ kind: 'failure', node: 'r', priority: 0,
+      detail: 'judge not available [r]: impression_store:role_disabled' }] };
+    if (name === 'api.round-progress') return { ok: { id: 'q', number: 0, state: 'running', outcome: null, drafts: [],
+      steps: [{ name: 'judge', state: 'waiting', failure: null }] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="s" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('judge: Waiting for its role to be enabled.'));
+  expect(host.querySelector('[aria-label="Question round"] [role="alert"]')).toBeNull();
+  await vi.waitFor(() => expect(host.querySelector('.map-failures')?.textContent).toContain('this question will retry'));
+  expect(host.querySelector('.map-failures')?.textContent).not.toContain('Judge not available');
+});
+
 it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirmable', async () => {
   let dismissed = false;
   const call = vi.fn(async (name: string, args?: { draft?: string }) => {
