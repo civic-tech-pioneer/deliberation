@@ -6,6 +6,20 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S614: a judge waits for its role instead of giving up
+Upkeep (provider bug, outside the upkeep count: it blocks triage S613, main line). Sketched 2026-12-21 by Deputy Paper, no separate spec-check: one rule in map TECHNICAL 4 (judge attempts) changes, to match the proposer rule beside it. Builder Codex, reviewer Claude. The adversary runs (grants: `judge-claim`/`judge-edge` per space).
+Why: triage S613 (triage#174) opens questions with Jev as judge before the owner enables the judge roles. Each refused judge step (`impression_store:role_disabled`) consumes one of three attempts, so a node is capped for good and enabling the roles later never brings the judge back; the creator's `govern` and `resume` do not re-arm it (runner.rs `MAX_ATTEMPTS`, jobs.rs `apply_govern`). Map TECHNICAL 4 already exempts `role_disabled` for proposer steps.
+
+Outcomes:
+1. A judge step refused with `role_disabled` consumes no attempt; it is tried again on the same schedule as a proposer step with its role off, so enabling `judge-claim`/`judge-edge` later lets the same question's judge state its impressions without any call by the person or the creator. Other judge failures stay capped at three.
+2. A refused judge step spends no exploration round: the question's round budget is not used up while the judge waits for its role.
+3. With the roles never enabled, the judge says nothing on that question (F-AGT/grant checks unchanged; adversary attacks a role enabled in another space and `judge-claim` alone).
+4. Map TECHNICAL 4 states the judge rule beside the proposer rule; "A node capped after repeated judge failures is not re-asked" applies to failures other than `role_disabled`.
+5. A kept served or contract test: open with Jev as judge and the roles off, wait past three attempts, enable both roles, and the root gets an impression; plus the never-enabled case.
+
+Touches: deliberation `logic/` (runner, jobs), `design/map/TECHNICAL.md`, `tests/`. Interfaces: none changed.
+Constraints: the async-first hold stands: no new polling for an answer; reuse the proposer's existing role-wait schedule, no new timer kind. No real Jev in any cloud test.
+
 ## Done
 
 ### Initiative part: async-first / M4 (copied 2026-12-08 by Deputy Rock): ready 2026-12-12
@@ -19,6 +33,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-21 (Deputy Paper) S614 sketched for triage S613 r2 BLOCKED (verified: runner.rs MAX_ATTEMPTS caps role_disabled judge steps; map TECHNICAL 4 exempts only proposers). Extends the existing proposer rule to judges; the role-wait schedule is not "polling for an answer" under the async-first hold. Not widening attitudes api.roles (owner_only stays). Undo: cheap.
 - 2026-12-19 (Deputy Scissors) S595 sketched from ready ledger part without its own spec-check (the decompose consults read the handler and its TECHNICAL section; contract C1-SP as built by attitudes#212). Undo: cheap.
 - 2026-12-18 (Deputy Scissors) S586 r2 STALLED (4/9, 4/9): F2.1 (live C4 check cannot hold a round open) ACCEPTED as a known limit (map TECHNICAL 4, beside AR2.1), no sibling mock change; one focused round on the Govern re-read path with a cut rule for the cross-tab case. r3 0/5 approve. Undo: a sibling mock change in agentic-harness that holds a round open.
 - 2026-12-18 (Deputy Scissors) S586 merged with the user-sim REJECTED (1), graded as AR3.1 and ACCEPTED (the cut rule's cross-tab case: a stale tab can revert another tab's saved budget; needs a concurrent save plus a failed or in-flight re-read). Record and cheap fix: #213. Deputy compare: the Govern form's design is text (map TECHNICAL 6, Management); judged against the user-sim's live runs of each rule there, no difference; Retry and the edit notice judged just as good. Undo: #213's fix.
