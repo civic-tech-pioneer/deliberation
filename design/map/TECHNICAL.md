@@ -312,7 +312,9 @@ first: `node` is the node it added, flipped, undercut with, replaced or merged
 into, or the existing node it duplicates or refines; none for `drop`.
 
 `round-progress` returns the durable run state, issues and only the
-creator's pending role drafts. `confirm-round-draft` checks the creator and
+creator's pending role drafts. A judge waiting for its C1 role appears as a
+`waiting` step named `judge [node]`, with no failure; other judge issues are
+failed steps. `confirm-round-draft` checks the creator and
 applies one draft to C1 before recording its confirmed outcome.
 `dismiss-round-draft` checks the creator and durably drops one pending draft,
 so a refused confirmation can be removed without publishing its claim.
@@ -390,14 +392,17 @@ When either role is disabled, its next attempt is scheduled after one minute
 without consuming its failure budget or a question round. Enabling the role
 later lets the same question explore or receive its judge impression; other
 failures remain capped at three attempts. An exploring question with its
-proposer or judge role off calls C1 once per minute without an end, and a newly
+proposer or judge role off retries C1 once per minute while the durable run
+is active. The wait ends when the role is enabled or the run reaches its
+1,000-step limit, at most about 16.7 hours from the start of that run. A newly
 enabled role may take about one minute to be noticed. Retries can occur
 sooner than their per-row backoff when another job schedules an earlier tick.
-Accepted limits (S615 AR1.1, AR1.2): proposer and judge rows already capped
-in an older store stay capped; enabling a role does not reopen those rows.
-The role wait also ends when its durable run reaches the 1,000-step limit,
-after about 16.7 hours of one-minute waits. A later creator change can start
-a new run, but does not reopen a capped row.
+Accepted limit S614 AR1.1: after the run reaches its step limit, enabling
+the role records nothing until a creator change starts a new run. Accepted
+limit S614 AR1.2: each judge retry asks C8 before C1 checks the role; after
+C8's retention ends, that re-ask may be charged again. In an older store,
+judge rows already capped stay capped; an old pre-round proposer row marked
+failed is reopened as a fresh round with its attempts reset.
 A node capped after repeated judge failures other than `role_disabled` is not re-asked automatically
 when a C8 grant arrives later; there is no retry control. A `changed`
 handler asks C1 `api.changed-spaces` with its opaque marker in deliberation
@@ -623,7 +628,7 @@ Realises: –  the rules in force with their reasons.
 | Opening node A, then B, then A again quickly can show the first A response if it arrives after the second. | It needs rapid repeated navigation and an out-of-order reply; opening the node again corrects it. | A request token per open. |
 | At 1280 px the page's transcript box can extend below the sticky side panel's visible bottom; its text stays reachable by scrolling that panel. | A layout fix needs a real-length transcript in the browser fixture. | Fix the side panel height and assert the box stays in view. |
 | `scripts/c4_contracts.py` writes `../attitudes/.watane-dev.json` for the run and restores it in `finally`; a killed local run can leave that sibling modified. | The contract run needs the sibling's preview config; CI runners are disposable. | A config path the sibling reads from the environment. |
-| Issues stored in the older `judge not available: X` form are not cleared by the per-node issue cleanup; proposer rows capped by `role_disabled` in an older store stay capped. | No space holds real data yet, so stored data is not upgraded. | A migration of stored issues and rows. |
+| Issues stored in the older `judge not available: X` form are not cleared by the per-node issue cleanup; judge rows already capped in an older store stay capped, while an old pre-round proposer row marked failed reopens as a fresh round with attempts reset. | No space holds real data yet, so stored data is not upgraded. | A migration of stored issues and judge rows. |
 | A position key change needs no migration. | No space holds real data yet. | A migration once spaces hold data. |
 
 ## Not designed yet

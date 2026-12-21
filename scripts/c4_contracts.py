@@ -194,6 +194,11 @@ def main():
             'space': waiting_space, 'identity': row['identity'],
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
+        # F-JDG-2: edge permission in this space cannot authorize the root claim.
+        page(port, 'attitudes', 'owner.enable-role', {
+            'space': waiting_space, 'identity': row['identity'],
+            'name': 'judge-edge', 'enabled': True,
+        })
         waiting_question = page(port, 'deliberation', 'api.open', waiting_args)
         waiting_node = {'space': waiting_space, 'question': waiting_question}
         page(port, 'deliberation', 'api.govern', {
@@ -213,16 +218,8 @@ def main():
         # F-USE-2, F-JDG-1: this also proves a role enabled in another space
         # does not grant this space's role.
         time.sleep(20)
-        assert not waiting_impressions(), 'judge spoke while its role was disabled'
-        assert page(port, 'deliberation', 'api.exploration', waiting_node)['rounds-used'] == 0
-        page(port, 'attitudes', 'owner.enable-role', {
-            'space': waiting_space, 'identity': row['identity'],
-            'name': 'judge-edge', 'enabled': True,
-        })
-        # F-JDG-2: a waiting judge retries once a minute; allow that attempt
-        # to run with only edge enabled, which cannot authorize a root claim.
-        time.sleep(65)
         assert not waiting_impressions(), 'judge-edge alone authorized a root claim impression'
+        assert page(port, 'deliberation', 'api.exploration', waiting_node)['rounds-used'] == 0
         page(port, 'attitudes', 'owner.enable-role', {
             'space': waiting_space, 'identity': row['identity'],
             'name': 'judge-claim', 'enabled': True,
