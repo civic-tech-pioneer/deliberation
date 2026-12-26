@@ -76,8 +76,18 @@ interface api {
   subject: async func(space: string, kind: string, title: string, body: string, refs: list<string>) -> result<string, string>;
   get: async func(id: string) -> result<option<subject-record>, string>;
   state: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
+  /// New direct statement path; voice is "self" or "agent" and named-mod is the caller's unchecked claim.
+  /// With a write grant but without consent to state as self, self state-as/retract-as return self_state_not_granted.
+  state-as: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string, named-mod: option<string>) -> result<string, string>;
   draft: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
   retract: async func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
+  retract-as: async func(space: string, subject: string, kind: string, voice: string, named-mod: option<string>) -> result<_, string>;
+  record statement-attribution {
+    id: string,
+    stated-by: string,
+    named-mod: option<string>,
+  }
+  attributions: async func(space: string, ids: list<string>) -> result<list<statement-attribution>, string>;
   current: async func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<attitude>, string>;
   history: async func(space: string, kinds: list<string>, subjects: option<list<string>>) -> result<list<history-entry>, string>;
   drafts: async func(space: string) -> result<list<attitude>, string>;
@@ -153,7 +163,9 @@ interface owner {
     approved-writes: list<string>,
   }
   access: async func(space: string) -> result<list<access-record>, string>;
+  self-state-access: async func(space: string) -> result<list<string>, string>;
   approve: async func(space: string, identity: string, reads: list<string>, writes: list<string>) -> result<_, string>;
+  allow-self-state: async func(space: string, identity: string) -> result<_, string>;
   withdraw: async func(space: string, identity: string) -> result<_, string>;
   remove: async func(identity: string) -> result<_, string>;
   record draft-decision {

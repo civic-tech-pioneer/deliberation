@@ -362,6 +362,16 @@ pub(crate) fn snapshot(space: &str) -> Result<Snapshot, String> {
     })
 }
 
+/// A refused first statement must not leave a newly allocated node in the page's known subjects.
+/// C1's physical subject is immutable, but without an attitude or this mapping it is not exposed.
+pub(crate) fn forget_new_subject(space: &str, public_id: &str) -> Result<(), String> {
+    let mut data = load()?;
+    if let Some(subjects) = data["subjects"][space].as_object_mut() {
+        subjects.remove(public_id);
+    }
+    save(&data)
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "C1 subject fields plus edge metadata form one identity write"
