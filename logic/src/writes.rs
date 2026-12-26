@@ -13,6 +13,17 @@ fn voice() -> String {
     format!("agent:{}", crate::CAPABILITY_IDENTITY)
 }
 
+fn page_self(caller: &str, mode: WriteMode) -> bool {
+    caller == "page" && matches!(mode, WriteMode::Own)
+}
+
+fn direct_page_write(source: &str) -> bool {
+    matches!(
+        source.split(';').nth(1),
+        Some("operation:raise-claim" | "operation:raise-edge" | "operation:stance")
+    ) && !source.contains(";role-result:")
+}
+
 #[cfg(test)]
 fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() -> T) -> T {
     match mode {
@@ -82,10 +93,30 @@ async fn store(
 ) -> Result<String, String> {
     open::declare().await?;
     let physical = open::physical(space, node)?;
+    let direct_page = direct_page_write(&source);
     let provenance = SourceProvenance { source };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     match mode {
+        WriteMode::Own
+            if direct_page
+                && page_self(
+                    &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+                    mode,
+                ) =>
+        {
+            api::state_as(
+                space.to_owned(),
+                physical,
+                kind,
+                value,
+                basis.to_owned(),
+                provenance,
+                "self".into(),
+                None,
+            )
+            .await
+        }
         WriteMode::Own => {
             api::state(
                 space.to_owned(),
@@ -538,8 +569,13 @@ pub(crate) async fn raise_claim_with(
     if let Some(target) = target {
         checked_node(space, target).await?;
     }
+    let existing = open::snapshot(space)?
+        .subjects
+        .into_iter()
+        .map(|s| s.public_id)
+        .collect::<std::collections::BTreeSet<_>>();
     let claim = open::claim(space, text).await?;
-    write(
+    if let Err(error) = write(
         space,
         &claim,
         RAISE,
@@ -548,7 +584,13 @@ pub(crate) async fn raise_claim_with(
         mode,
         (claim_details, Some(question)),
     )
-    .await?;
+    .await
+    {
+        if !existing.contains(&claim) {
+            open::forget_new_subject(space, &claim)?;
+        }
+        return Err(error);
+    }
     if let (Some(target), Some(polarity)) = (target, polarity) {
         raise_edge_with(
             space,
@@ -577,8 +619,13 @@ pub(crate) async fn raise_edge_with(
     checked_question(space, question).await?;
     checked_node(space, source).await?;
     checked_node(space, target).await?;
+    let existing = open::snapshot(space)?
+        .subjects
+        .into_iter()
+        .map(|s| s.public_id)
+        .collect::<std::collections::BTreeSet<_>>();
     let edge = open::edge(space, polarity_name(polarity), source, target).await?;
-    write(
+    if let Err(error) = write(
         space,
         &edge,
         RAISE,
@@ -587,7 +634,13 @@ pub(crate) async fn raise_edge_with(
         mode,
         (details, Some(question)),
     )
-    .await?;
+    .await
+    {
+        if !existing.contains(&edge) {
+            open::forget_new_subject(space, &edge)?;
+        }
+        return Err(error);
+    }
     Ok(edge)
 }
 
@@ -721,18 +774,51 @@ pub(crate) async fn retract(
         return Err("draft_retraction_unsupported".into());
     }
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    api::retract(
-        space.to_owned(),
-        open::physical(space, node)?,
-        kind,
-        voice(),
-    )
-    .await
+    if page_self(
+        &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
+        mode,
+    ) {
+        api::retract_as(
+            space.to_owned(),
+            open::physical(space, node)?,
+            kind,
+            "self".into(),
+            None,
+        )
+        .await
+    } else {
+        api::retract(
+            space.to_owned(),
+            open::physical(space, node)?,
+            kind,
+            voice(),
+        )
+        .await
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s630_1_ac1_ac3_f_pag_5_f_use_2_only_authenticated_page_own_is_self() {
+        assert!(page_self("page", WriteMode::Own));
+        assert!(!page_self("page", WriteMode::Draft));
+        assert!(!page_self("local/triage", WriteMode::Own));
+        assert!(!page_self("agent:local/deliberation", WriteMode::Own));
+        assert!(!page_self("local/deliberation", WriteMode::Own));
+        assert!(direct_page_write(
+            "caller:page;operation:raise-claim;question:q"
+        ));
+        assert!(direct_page_write("caller:page;operation:stance"));
+        assert!(!direct_page_write(
+            "caller:page;operation:transcript:t;turn:1"
+        ));
+        assert!(!direct_page_write(
+            "caller:page;operation:raise-claim;role-result:r;question:q"
+        ));
+    }
 
     #[test]
     fn s365_r2_existing_space_node_outside_question_is_refused() {
