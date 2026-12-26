@@ -488,7 +488,7 @@ export default function Map(props: { space: string; question: string; state?: st
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
-    <Show when={error()}><p role="alert" class="error">{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Attitudes</a></Show></p></Show>
+    <Show when={error()}><p role="alert" class="error">{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Open settings</a></Show></p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item) || disabledJudge(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
       <Show when={value().outcome}><p>{value().outcome}</p></Show>
