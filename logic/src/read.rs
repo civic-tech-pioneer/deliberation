@@ -869,15 +869,27 @@ async fn readable_attributions(space: &str, rows: &[&Attitude]) -> HashMap<Strin
         .map(|row| row.id.clone())
         .collect::<Vec<_>>();
     for batch in attribution_batches(&ids) {
-        if let Ok(found) = api::attributions(space.to_owned(), batch.to_vec()).await {
-            for entry in found {
-                if batch.contains(&entry.id) {
-                    result.insert(entry.id, entry.stated_by);
-                }
+        add_readable_attributions(
+            &mut result,
+            batch,
+            api::attributions(space.to_owned(), batch.to_vec()).await,
+        );
+    }
+    result
+}
+
+fn add_readable_attributions(
+    result: &mut HashMap<String, String>,
+    readable_ids: &[String],
+    lookup: Result<Vec<api::StatementAttribution>, String>,
+) {
+    if let Ok(found) = lookup {
+        for entry in found {
+            if readable_ids.contains(&entry.id) {
+                result.insert(entry.id, entry.stated_by);
             }
         }
     }
-    result
 }
 
 fn attribution_batches(ids: &[String]) -> impl Iterator<Item = &[String]> {
@@ -1059,6 +1071,31 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![1024, 1024, 2]
         );
+    }
+
+    #[test]
+    fn s630_2_ac3_f_use_2_attribution_failure_and_extra_ids_do_not_change_readable_rows() {
+        let readable = vec!["visible".to_owned()];
+        let mut result = HashMap::new();
+        add_readable_attributions(&mut result, &readable, Err("provider unavailable".into()));
+        assert!(result.is_empty());
+        add_readable_attributions(
+            &mut result,
+            &readable,
+            Ok(vec![
+                api::StatementAttribution {
+                    id: "hidden".into(),
+                    stated_by: "someone".into(),
+                    named_mod: None,
+                },
+                api::StatementAttribution {
+                    id: "visible".into(),
+                    stated_by: "person".into(),
+                    named_mod: None,
+                },
+            ]),
+        );
+        assert_eq!(result, HashMap::from([("visible".into(), "person".into())]));
     }
 
     fn s586_view(creator: &str, judges: &[&str], muted: &[&str]) -> jobs::View {
