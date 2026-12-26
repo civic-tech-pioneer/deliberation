@@ -358,7 +358,7 @@ while the reader has no stance on it (voice `self`, stated or draft) and a
 `stance` item only while the node has no person's stance (any voice not
 `agent:`).
 
-`write-mode` is `own` or `draft`. The authenticated host caller identity `page`, with `own`, uses C1 `state-as` and `retract-as` with voice `self`. Its stance replaces the person's current stance and moves the answer and cruxes at once. Its raise has the person as raiser and gives no stance. Other callers' `own` writes stay in the capability's agent voice; their `draft` writes stay pending for confirmation. A refused `self_state_not_granted` page raise removes a newly allocated node from deliberation's visible mapping and never drafts it. Existing page drafts remain pending. Callers cannot name an
+`write-mode` is `own` or `draft`. In a local space, the authenticated host caller identity `page`, with `own` on a direct page operation, uses C1 `state-as` and `retract-as` with voice `self`. Its stance replaces the person's current stance and moves the answer and cruxes at once. Its raise has the person as raiser and gives no stance. A page `own` retract can also remove a current older agent-voice raise whose source records a direct page raise; that older-voice path never removes a role or transcript raise, and an absent page raise returns `page_raise_not_found`. In shared spaces, a page `own` stance keeps the old draft path and a page raise keeps the old agent-statement refusal. Other callers' `own` writes stay in the capability's agent voice; their `draft` writes stay pending for confirmation. Only a new direct page raise refused with `self_state_not_granted` loses its visible mapping; every other error and caller keeps the mapping and the original error. Existing page drafts remain pending. Callers cannot name an
 arbitrary author or role voice. The
 caller is in C1 provenance. A role's identity and voice are supplied by C1's
 role mechanism. An edge is a subject whose source or target may be another
@@ -564,8 +564,8 @@ Its lens control uses the kit's styling and the three C4 voice choices. The newe
   typed live demo calls `open` in `demo` on the viewer's question, then
   `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims;
   the map's Exploration and failure lines show the live status (F-PAG-6,
-  attitudes `F-SHW-1`). A stance on deliberation's own page counts immediately;
-  to move the answer. First-use grants and role enablement are needed as
+  attitudes `F-SHW-1`). A stance on deliberation's own page counts immediately
+  and moves the answer. First-use grants and role enablement are needed as
   section 5 says.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
   `args`, and on a bare reconnect `changed`. Timer ticks may emit `changed`
@@ -573,7 +573,7 @@ Its lens control uses the kit's styling and the three C4 voice choices. The newe
   changed events into one refresh at a time and reads answers and node details
   in batches of eight to stay below the host's 32 page calls per socket.
   C1 marks every
-  confirmed draft `agent-assisted:`. Earlier page drafts and agent drafts still carry their old voices and confirmation labels. C1 attribution reads are batched to at most 1024 ids and can fail without blocking the page.
+  confirmed draft `agent-assisted:`. Earlier page drafts and agent drafts still carry their old voices and confirmation labels.
 
 The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layout-ci.yml`) runs at 375 and 1280 px. It measures nested argument widths, the two-line crux clamp, transcript clipping, the selected-line frame and reduced motion. Its markup is a hand-written fixture using the page's CSS; the check also applies a bad frame and clipped transcript mutation to prove those measurements fail.
 
@@ -593,6 +593,7 @@ Realises: –  the questions the human answers or a later change settles.
   The human decides.
 - **Q4 Stances from words.** How sure before "I think X" is a drafted stance?
 - **Q5 Agents ahead.** How many unread agent nodes before exploration waits?
+- **Known limit (S630 R1.2).** Confirming an earlier page draft in Attitudes after a newer direct page stance on the same node can replace that newer stance. The page marks the older pending draft before linking to Attitudes; C1 confirmation has no compare-with-current guard.
 
 ## 8. Readings as roots
 

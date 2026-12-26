@@ -7,8 +7,10 @@ afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const root = { id: 'r', text: 'Plant shade trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
 
 it('S630-3 ac3 F-PAG-5 refusal keeps the entered claim and stance and shows the grant link', async () => {
+  let releaseStance = () => {};
   const call = vi.fn(async (name: string) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
+    if (name === 'api.stance') await new Promise<void>(resolve => { releaseStance = resolve; });
     if (name === 'api.stance' || name === 'api.raise-claim') return { err: 'self_state_not_granted' };
     return { ok: [] };
   });
@@ -22,7 +24,10 @@ it('S630-3 ac3 F-PAG-5 refusal keeps the entered claim and stance and shows the 
   claim.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Deliberation can't state as you yet. Allow it on Attitudes, then try again."));
   expect(claim.value).toBe('Trees lower summer heat');
-  expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toContain('attitudes.');
+  const grant = host.querySelector('[role="alert"] a') as HTMLAnchorElement;
+  expect(grant.textContent).toBe('Open Attitudes for this space');
+  expect(new URL(grant.href).hostname).toMatch(/^attitudes\./);
+  expect(new URL(grant.href).searchParams.get('space')).toBe('demo');
   expect(host.querySelectorAll('.map-node-card')).toHaveLength(1);
   const selected = host.querySelector('#stance-node') as HTMLSelectElement;
   selected.value = 'r'; selected.dispatchEvent(new Event('change', { bubbles: true }));
@@ -30,6 +35,10 @@ it('S630-3 ac3 F-PAG-5 refusal keeps the entered claim and stance and shows the 
   amount.value = '720'; amount.dispatchEvent(new Event('input', { bubbles: true }));
   selected.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 720, basis: 'opinion', mode: 'own' }));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  releaseStance();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Deliberation can't state as you yet."));
+  expect(document.activeElement).toBe(host.querySelector('[role="alert"]'));
   expect(amount.value).toBe('720');
   expect(host.textContent).not.toContain('Your stance counts now');
   expect(host.querySelectorAll('.map-node-card')).toHaveLength(1);
@@ -80,4 +89,47 @@ it('S630-3 ac2 F-PAG-5 F-STN-2 page claim is raised by the person without a stan
   await vi.waitFor(() => expect(host.textContent).toContain('Raised by you'));
   expect(call).toHaveBeenCalledWith('api.raise-claim', { space: 'demo', question: 'q', text: claim.text, target: null, polarity: null, mode: 'own' });
   expect(call.mock.calls.some(([name]) => name === 'api.stance')).toBe(false);
+});
+
+it.each([
+  ['self', 'caller:page;operation:raise-claim;question:q', true],
+  ['agent:local/deliberation', 'caller:page;operation:raise-claim;question:q', true],
+  ['agent:local/deliberation', 'caller:page;operation:raise-claim;role-result:r;question:q', false],
+  ['agent:local/other', 'caller:page;operation:raise-claim;question:q', false],
+  ['self', 'caller:page;operation:transcript:t;turn:1', false],
+])('S630 r1 F1.2 P1.6 Retract raise eligibility: %s %s', async (voice, source, expected) => {
+  const call = vi.fn(async (name: string, args: { node?: string }) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
+    if (name === 'api.inspect-question') return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice, kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: `local/deliberation:demo:${source}` }], arguments: [] } };
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(Array.from(host.querySelectorAll('.map-detail button')).some(button => button.textContent === 'Retract raise')).toBe(expected);
+});
+
+it('S630 r1 R1.2 P1.8 marks an older page draft and shows the current stance in the slider', async () => {
+  const entries = [
+    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 730, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
+    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 620, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
+  ];
+  window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => {
+    if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
+    if (name === 'api.worklist') return { ok: [{ kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm this draft in Attitudes' }] };
+    if (name === 'api.inspect-question') return { ok: { id: args.node, base: 730, credence: 730, settled: true, semantics: 'dfquad-1', entries, arguments: [] } };
+    return { ok: [] };
+  }), on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question="q" />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('older than your current stance'));
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
+  expect(host.querySelector('#detail-stance')?.previousElementSibling?.textContent).toContain('73.0%');
+  expect((host.querySelector('#detail-stance') as HTMLInputElement).value).toBe('730');
+  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('Older than your current stance');
 });

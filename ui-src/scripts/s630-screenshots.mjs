@@ -23,16 +23,20 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   for (const width of [375, 1280]) {
-    for (const scenario of ['stance', 'raise', 'refused', 'draft']) {
+    for (const scenario of ['stance', 'raise', 'refused', 'draft', 'old-raise', 'older-draft']) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
       await page.goto(`http://127.0.0.1:${server.address().port}/?case=${scenario}`);
       await page.locator('.map-node-card').first().waitFor();
-      if (scenario === 'stance' || scenario === 'draft') {
+      if (['stance', 'draft', 'old-raise', 'older-draft'].includes(scenario)) {
         await page.locator('.map-node-card button').first().click();
         const detail = page.locator('.map-detail');
         await detail.waitFor();
-        await detail.getByText(scenario === 'stance' ? 'Retract' : 'agent (research)', { exact: true }).first().waitFor();
+        const marker = { stance: 'Retract', draft: 'agent (research)', 'old-raise': 'Retract raise', 'older-draft': 'Older than your current stance.' }[scenario];
+        await detail.getByText(marker, { exact: scenario !== 'older-draft' }).first().waitFor();
         await detail.screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+        if (scenario === 'older-draft') {
+          await page.locator('.map-draft-warning').screenshot({ path: join(images, `older-draft-worklist-${width}.png`), animations: 'disabled' });
+        }
       } else if (scenario === 'raise') {
         const card = page.locator('.map-node-card').filter({ hasText: 'Shade trees cool the sidewalk' });
         await card.getByText('Raised by you').waitFor();

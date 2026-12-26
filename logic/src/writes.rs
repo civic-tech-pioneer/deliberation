@@ -17,11 +17,37 @@ fn page_self(caller: &str, mode: WriteMode) -> bool {
     caller == "page" && matches!(mode, WriteMode::Own)
 }
 
-fn direct_page_write(source: &str) -> bool {
-    matches!(
-        source.split(';').nth(1),
-        Some("operation:raise-claim" | "operation:raise-edge" | "operation:stance")
-    ) && !source.contains(";role-result:")
+#[derive(Debug, PartialEq, Eq)]
+enum StoreRoute {
+    SelfState,
+    AgentState,
+    Draft,
+}
+
+fn store_route(
+    space: &str,
+    kind: &str,
+    mode: WriteMode,
+    direct_page: bool,
+    caller: &str,
+) -> StoreRoute {
+    match mode {
+        WriteMode::Draft => StoreRoute::Draft,
+        WriteMode::Own
+            if direct_page
+                && page_self(caller, mode)
+                && space.starts_with("shared:")
+                && kind == STANCE =>
+        {
+            StoreRoute::Draft
+        }
+        WriteMode::Own
+            if direct_page && page_self(caller, mode) && !space.starts_with("shared:") =>
+        {
+            StoreRoute::SelfState
+        }
+        WriteMode::Own => StoreRoute::AgentState,
+    }
 }
 
 #[cfg(test)]
@@ -66,9 +92,9 @@ async fn write(
 ) -> Result<String, String> {
     let (details, question) = provenance_details;
     let source = provenance_source(
-        details.0,
+        details.operation,
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-        details.1,
+        details.role_result,
     );
     store(
         space,
@@ -77,9 +103,17 @@ async fn write(
         value,
         basis,
         mode,
-        raise_source(&source, kind, question),
+        WriteSource {
+            value: raise_source(&source, kind, question),
+            direct_page: details.direct_page,
+        },
     )
     .await
+}
+
+struct WriteSource {
+    value: String,
+    direct_page: bool,
 }
 
 async fn store(
@@ -89,22 +123,36 @@ async fn store(
     value: Vec<u8>,
     basis: &str,
     mode: WriteMode,
-    source: String,
+    source: WriteSource,
 ) -> Result<String, String> {
     open::declare().await?;
     let physical = open::physical(space, node)?;
-    let direct_page = direct_page_write(&source);
-    let provenance = SourceProvenance { source };
+    let provenance = SourceProvenance {
+        source: source.value,
+    };
     let voice = voice();
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
-    match mode {
-        WriteMode::Own
-            if direct_page
-                && page_self(
-                    &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
-                    mode,
-                ) =>
-        {
+    let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
+    match store_route(
+        space,
+        kind.rsplit('#').next().unwrap_or(&kind),
+        mode,
+        source.direct_page,
+        &caller,
+    ) {
+        StoreRoute::Draft => {
+            api::draft(
+                space.to_owned(),
+                physical,
+                kind,
+                value,
+                basis.to_owned(),
+                provenance,
+                voice,
+            )
+            .await
+        }
+        StoreRoute::SelfState => {
             api::state_as(
                 space.to_owned(),
                 physical,
@@ -117,20 +165,8 @@ async fn store(
             )
             .await
         }
-        WriteMode::Own => {
+        StoreRoute::AgentState => {
             api::state(
-                space.to_owned(),
-                physical,
-                kind,
-                value,
-                basis.to_owned(),
-                provenance,
-                voice,
-            )
-            .await
-        }
-        WriteMode::Draft => {
-            api::draft(
                 space.to_owned(),
                 physical,
                 kind,
@@ -222,7 +258,30 @@ fn prepare_claim_target(
     Ok(())
 }
 
-type Details<'a> = (&'a str, Option<&'a str>);
+#[derive(Clone, Copy)]
+pub(crate) struct Details<'a> {
+    operation: &'a str,
+    role_result: Option<&'a str>,
+    direct_page: bool,
+}
+
+impl<'a> Details<'a> {
+    pub(crate) fn internal(operation: &'a str, role_result: Option<&'a str>) -> Self {
+        Self {
+            operation,
+            role_result,
+            direct_page: false,
+        }
+    }
+
+    fn page(operation: &'a str) -> Self {
+        Self {
+            operation,
+            role_result: None,
+            direct_page: true,
+        }
+    }
+}
 
 pub(crate) async fn raise_claim(
     space: &str,
@@ -232,7 +291,17 @@ pub(crate) async fn raise_claim(
     polarity: Option<Polarity>,
     mode: WriteMode,
 ) -> Result<String, String> {
-    raise_claim_with_role_result(space, question, text, target, polarity, mode, None).await
+    raise_claim_with(
+        space,
+        question,
+        text,
+        target,
+        polarity,
+        mode,
+        Details::page("raise-claim"),
+        Details::page("raise-edge"),
+    )
+    .await
 }
 
 pub(crate) async fn raise_claim_with_role_result(
@@ -251,8 +320,8 @@ pub(crate) async fn raise_claim_with_role_result(
         target,
         polarity,
         mode,
-        ("raise-claim", role_result),
-        ("raise-edge", role_result),
+        Details::internal("raise-claim", role_result),
+        Details::internal("raise-edge", role_result),
     )
     .await
 }
@@ -337,7 +406,7 @@ impl ConfirmedClaimPath for RealConfirmedClaimPath {
     }
 
     async fn claim(&mut self, space: &str, text: &str) -> Result<String, String> {
-        open::claim(space, text).await
+        open::claim(space, text).await.map(|(id, _)| id)
     }
 
     async fn finish(&mut self, input: &ConfirmedClaimInput<'_>, claim: &str) -> Result<(), String> {
@@ -347,7 +416,8 @@ impl ConfirmedClaimPath for RealConfirmedClaimPath {
             claim,
             input.target,
         )
-        .await?;
+        .await?
+        .0;
         // C1 subject IDs are allocated, not derived from our public IDs. Persist both mappings
         // before appending an attitude, or a quit could allocate a second physical subject (#156).
         crate::commit::committed(|| Ok(()))?;
@@ -547,7 +617,7 @@ pub(crate) async fn raise_edge(
         source,
         target,
         mode,
-        ("raise-edge", None),
+        Details::page("raise-edge"),
     )
     .await
 }
@@ -569,12 +639,7 @@ pub(crate) async fn raise_claim_with(
     if let Some(target) = target {
         checked_node(space, target).await?;
     }
-    let existing = open::snapshot(space)?
-        .subjects
-        .into_iter()
-        .map(|s| s.public_id)
-        .collect::<std::collections::BTreeSet<_>>();
-    let claim = open::claim(space, text).await?;
+    let (claim, allocated) = open::claim(space, text).await?;
     if let Err(error) = write(
         space,
         &claim,
@@ -586,10 +651,16 @@ pub(crate) async fn raise_claim_with(
     )
     .await
     {
-        if !existing.contains(&claim) {
-            open::forget_new_subject(space, &claim)?;
-        }
-        return Err(error);
+        return Err(failed_raise(
+            space,
+            &claim,
+            allocated,
+            mode,
+            claim_details,
+            &caller::identity().unwrap_or_default(),
+            error,
+            open::forget_new_subject,
+        ));
     }
     if let (Some(target), Some(polarity)) = (target, polarity) {
         raise_edge_with(
@@ -619,12 +690,7 @@ pub(crate) async fn raise_edge_with(
     checked_question(space, question).await?;
     checked_node(space, source).await?;
     checked_node(space, target).await?;
-    let existing = open::snapshot(space)?
-        .subjects
-        .into_iter()
-        .map(|s| s.public_id)
-        .collect::<std::collections::BTreeSet<_>>();
-    let edge = open::edge(space, polarity_name(polarity), source, target).await?;
+    let (edge, allocated) = open::edge(space, polarity_name(polarity), source, target).await?;
     if let Err(error) = write(
         space,
         &edge,
@@ -636,12 +702,43 @@ pub(crate) async fn raise_edge_with(
     )
     .await
     {
-        if !existing.contains(&edge) {
-            open::forget_new_subject(space, &edge)?;
-        }
-        return Err(error);
+        return Err(failed_raise(
+            space,
+            &edge,
+            allocated,
+            mode,
+            details,
+            &caller::identity().unwrap_or_default(),
+            error,
+            open::forget_new_subject,
+        ));
     }
     Ok(edge)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the cleanup seam takes the write context, original error and injected mapping mutation"
+)]
+fn failed_raise(
+    space: &str,
+    node: &str,
+    allocated: bool,
+    mode: WriteMode,
+    details: Details<'_>,
+    caller: &str,
+    error: String,
+    forget: impl FnOnce(&str, &str) -> Result<(), String>,
+) -> String {
+    if allocated
+        && details.direct_page
+        && page_self(caller, mode)
+        && error == "self_state_not_granted"
+    {
+        // A cleanup error must not hide the permission refusal the person needs to act on.
+        let _ = forget(space, node);
+    }
+    error
 }
 
 pub(crate) async fn stance(
@@ -655,7 +752,7 @@ pub(crate) async fn stance(
         BasisKind::Opinion => "opinion",
         BasisKind::Assessment => "assessment",
     };
-    stance_with(space, node, per_mille, basis, mode, ("stance", None)).await
+    stance_with(space, node, per_mille, basis, mode, Details::page("stance")).await
 }
 
 pub(crate) async fn stance_with(
@@ -773,19 +870,44 @@ pub(crate) async fn retract(
     if matches!(mode, WriteMode::Draft) {
         return Err("draft_retraction_unsupported".into());
     }
+    let is_raise = kind == RAISE;
     let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     if page_self(
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         mode,
     ) {
-        api::retract_as(
+        let physical = open::physical(space, node)?;
+        let current = api::current(
             space.to_owned(),
-            open::physical(space, node)?,
-            kind,
-            "self".into(),
-            None,
+            vec![kind.clone()],
+            Some(vec![physical.clone()]),
         )
-        .await
+        .await?;
+        if is_raise {
+            let selected = ["self", "agent:local/deliberation"]
+                .into_iter()
+                .find(|voice| {
+                    current.iter().any(|entry| {
+                        entry.subject == physical
+                            && entry.kind == kind
+                            && entry.voice == *voice
+                            && (*voice == "self" || direct_page_raise_source(&entry.prov.source))
+                    })
+                })
+                .ok_or("page_raise_not_found")?;
+            if selected == "self" {
+                api::retract_as(space.to_owned(), physical, kind, "self".into(), None).await
+            } else {
+                api::retract(space.to_owned(), physical, kind, voice()).await
+            }
+        } else {
+            if !current.iter().any(|entry| {
+                entry.subject == physical && entry.kind == kind && entry.voice == "self"
+            }) {
+                return Err("page_stance_not_found".into());
+            }
+            api::retract_as(space.to_owned(), physical, kind, "self".into(), None).await
+        }
     } else {
         api::retract(
             space.to_owned(),
@@ -795,6 +917,15 @@ pub(crate) async fn retract(
         )
         .await
     }
+}
+
+fn direct_page_raise_source(source: &str) -> bool {
+    (source == "caller:page;operation:raise-claim"
+        || source.starts_with("caller:page;operation:raise-claim;")
+        || source == "caller:page;operation:raise-edge"
+        || source.starts_with("caller:page;operation:raise-edge;"))
+        && !source.contains(";role-result:")
+        && !source.contains(";operation:transcript:")
 }
 
 #[cfg(test)]
@@ -808,16 +939,122 @@ mod tests {
         assert!(!page_self("local/triage", WriteMode::Own));
         assert!(!page_self("agent:local/deliberation", WriteMode::Own));
         assert!(!page_self("local/deliberation", WriteMode::Own));
-        assert!(direct_page_write(
+        assert!(Details::page("stance").direct_page);
+        assert!(!Details::internal("stance", None).direct_page);
+        assert!(!Details::internal("raise-claim", Some("result")).direct_page);
+    }
+
+    #[test]
+    fn s630_r1_f1_2_only_direct_page_raises_are_eligible_for_take_back() {
+        assert!(direct_page_raise_source(
             "caller:page;operation:raise-claim;question:q"
         ));
-        assert!(direct_page_write("caller:page;operation:stance"));
-        assert!(!direct_page_write(
-            "caller:page;operation:transcript:t;turn:1"
+        assert!(direct_page_raise_source(
+            "caller:page;operation:raise-claim"
         ));
-        assert!(!direct_page_write(
+        assert!(direct_page_raise_source(
+            "caller:page;operation:raise-edge;question:q"
+        ));
+        assert!(!direct_page_raise_source(
             "caller:page;operation:raise-claim;role-result:r;question:q"
         ));
+        assert!(!direct_page_raise_source(
+            "caller:page;operation:transcript:t;turn:1"
+        ));
+        assert!(!direct_page_raise_source(
+            "caller:local/triage;operation:raise-claim;question:q"
+        ));
+    }
+
+    #[test]
+    fn s630_r1_r1_1_shared_page_stance_drafts_and_raise_keeps_main_refusal_path() {
+        assert_eq!(
+            store_route("shared:x", STANCE, WriteMode::Own, true, "page"),
+            StoreRoute::Draft
+        );
+        assert_eq!(
+            store_route("shared:x", RAISE, WriteMode::Own, true, "page"),
+            StoreRoute::AgentState
+        );
+        assert_eq!(
+            store_route("shared:x", STANCE, WriteMode::Own, true, "local/triage"),
+            StoreRoute::AgentState
+        );
+        assert_eq!(
+            store_route("local", STANCE, WriteMode::Own, true, "page"),
+            StoreRoute::SelfState
+        );
+    }
+
+    #[test]
+    fn s630_r1_f1_3_cleanup_only_new_page_self_permission_refusal_and_preserves_error() {
+        for (allocated, mode, details, caller, error, forget_expected) in [
+            (
+                true,
+                WriteMode::Own,
+                Details::page("raise-claim"),
+                "page",
+                "self_state_not_granted",
+                true,
+            ),
+            (
+                false,
+                WriteMode::Own,
+                Details::page("raise-claim"),
+                "page",
+                "self_state_not_granted",
+                false,
+            ),
+            (
+                true,
+                WriteMode::Draft,
+                Details::page("raise-claim"),
+                "page",
+                "self_state_not_granted",
+                false,
+            ),
+            (
+                true,
+                WriteMode::Own,
+                Details::internal("raise-claim", None),
+                "page",
+                "self_state_not_granted",
+                false,
+            ),
+            (
+                true,
+                WriteMode::Own,
+                Details::page("raise-claim"),
+                "local/triage",
+                "self_state_not_granted",
+                false,
+            ),
+            (
+                true,
+                WriteMode::Own,
+                Details::page("raise-claim"),
+                "page",
+                "conflict",
+                false,
+            ),
+        ] {
+            let mut forgot = false;
+            let original = failed_raise(
+                "s",
+                "node",
+                allocated,
+                mode,
+                details,
+                caller,
+                error.into(),
+                |_, _| {
+                    forgot = true;
+                    Err("cleanup_failed".into())
+                },
+            );
+            assert_eq!(original, error);
+            assert_eq!(forgot, forget_expected);
+        }
     }
 
     #[test]
