@@ -37,10 +37,8 @@ if [ -f wit/world.wit ]; then
   test -f ../system-one/fake/mod.toml || { echo 'missing judge fake checkout' >&2; exit 1; }
   step python3 scripts/ac1_cross_mod_contracts.py
   step python3 scripts/c4_contracts.py
-  # CI runs this as its own failing job; a local check.sh still runs the whole gate.
-  if [ "${S630_ORIGIN_STORE_CI_JOB:-}" != true ]; then
-    step python3 scripts/regress_S630_origin_store.py
-  fi
+  step python3 -B -m unittest discover -s scripts -p 'test_regress_S630_origin_store.py'
+  step python3 scripts/regress_S630_origin_store.py
   step python3 scripts/regress_S558_run_demo_never_raw_409.py
   step python3 scripts/regress_S563_open_never_raw_409.py
 fi

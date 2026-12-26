@@ -61,10 +61,12 @@ def reads(port, question, root, claim):
 def main():
     with tempfile.TemporaryDirectory(prefix='.s630-origin-', dir=ROOT.parent) as temp:
         temp = Path(temp)
-        # The old preview's provider paths are relative to its mod folder, so
-        # the detached checkout must sit beside attitudes, as the real mod does.
+        # Provider paths are relative to each mod, so both detached checkouts
+        # sit beside attitudes and get distinct preview homes and stores.
         old = ROOT.parent / f'{temp.name}-checkout'
-        cache = temp / 'cache'
+        current = ROOT.parent / f'{temp.name}-current-checkout'
+        cache = Path(os.environ.get('WATANE_DEV_CACHE') or
+                     Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'watane-dev')
         env = {**os.environ, 'WATANE_DEV_CACHE': str(cache)}
         try:
             present = subprocess.run(['git', 'cat-file', '-e', f'{PRE_S630_COMMIT}^{{commit}}'],
@@ -72,6 +74,7 @@ def main():
             if present.returncode != 0:
                 raise RuntimeError(f'pre-S630 fixture commit {PRE_S630_COMMIT} is unavailable; fetch the full repository history')
             command('git', 'worktree', 'add', '--detach', str(old), PRE_S630_COMMIT)
+            command('git', 'worktree', 'add', '--detach', str(current), 'HEAD')
             old_port = start(old, env)
             old_home = home(cache, old_port)
             args = {'space': SPACE, 'subject': None, 'question': 'Should the town plant trees?', 'positions': ['Yes', 'No']}
@@ -91,11 +94,12 @@ def main():
             before = reads(old_port, question, roots[0], claim)
             assert any(row['voice'] == 'agent:local/deliberation' for row in before['claim']['entries'])
             stop_process(old_home)
-            current_port = start(ROOT, env)
+            current_port = start(current, env)
             current_home = home(cache, current_port)
+            assert current_home != old_home, 'old and new previews must have separate stores'
             stop_process(current_home)
             shutil.copyfile(old_home / 'state/state.redb', current_home / 'state/state.redb')
-            current_port = start(ROOT, env)
+            current_port = start(current, env)
             after = reads(current_port, question, roots[0], claim)
             assert after == before, {'before': before, 'after': after}
             draft_detail = page(current_port, 'deliberation', 'api.inspect', {
@@ -110,16 +114,17 @@ def main():
                 'node': claim, 'kind': 'deliberation.raise', 'mode': 'own'}) == 'page_raise_not_found'
             print('regress_S630_origin_store: old reads, voices, draft and take-back passed')
         finally:
-            for mod in (ROOT, old):
+            for mod in (current, old):
                 if mod.exists():
                     try:
                         subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(mod)], env=env,
                                        text=True, capture_output=True, timeout=30, check=False)
                     except (OSError, subprocess.TimeoutExpired):
                         pass
-            subprocess.run(['git', 'worktree', 'remove', '--force', str(old)], cwd=ROOT,
-                           text=True, capture_output=True, check=False)
-            shutil.rmtree(old, ignore_errors=True)
+            for checkout in (current, old):
+                subprocess.run(['git', 'worktree', 'remove', '--force', str(checkout)], cwd=ROOT,
+                               text=True, capture_output=True, check=False)
+                shutil.rmtree(checkout, ignore_errors=True)
             subprocess.run(['git', 'worktree', 'prune', '--expire', 'now'], cwd=ROOT,
                            text=True, capture_output=True, check=False)
 

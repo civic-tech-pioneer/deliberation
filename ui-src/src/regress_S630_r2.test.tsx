@@ -57,8 +57,6 @@ it('regress_S630_counts_now_survives_change', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.stance', expect.anything()));
   await wait(300);
   expect(host.textContent).toContain('Your stance counts now');
-  handler({ type: 'changed' });
-  await vi.waitFor(() => expect(host.textContent).not.toContain('Your stance counts now'));
 });
 
 it('S630 r2 P2.2 a new page action clears the stance confirmation', async () => {
@@ -76,7 +74,7 @@ it('S630 r2 P2.2 a new page action clears the stance confirmation', async () => 
 });
 
 it('S630 r2 R2.1 shared-space stance waits for confirmation', async () => {
-  const call = vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes: [root] } } : name === 'api.stance' ? { ok: 'draft-1' } : { ok: [] });
+  const call = vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes: [root] } } : name === 'api.worklist' ? { ok: [{ kind: 'stance', node: 'r', priority: 1, detail: 'Needs stance' }] } : name === 'api.stance' ? { ok: 'draft-1' } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="shared:demo" question="q" />, host);
@@ -87,6 +85,10 @@ it('S630 r2 R2.1 shared-space stance waits for confirmation', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('Your stance is pending confirmation in Attitudes.'));
   expect(host.textContent).not.toContain('Your stance counts now');
   expect(call).toHaveBeenCalledWith('api.stance', { space: 'shared:demo', node: 'r', 'per-mille': 500, basis: 'opinion', mode: 'own' });
+  (host.querySelector('.kit-worklist button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-taken button')).not.toBeNull());
+  (host.querySelector('.map-taken button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance is pending confirmation in Attitudes.'));
 });
 
 it('S630 r2 P2.3 draft warning names each matching node and follows the taken item', async () => {

@@ -572,6 +572,7 @@ Its lens control uses the kit's styling and the three C4 voice choices. The newe
   even when no entry was written, causing extra re-reads. The page coalesces
   changed events into one refresh at a time and reads answers and node details
   in batches of eight to stay below the host's 32 page calls per socket.
+  A stance success note survives `changed` events and clears only on the person's next action or question change.
   C1 marks every
   confirmed draft `agent-assisted:`. Earlier page drafts and agent drafts still carry their old voices and confirmation labels.
 

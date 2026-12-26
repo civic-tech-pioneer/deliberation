@@ -5,7 +5,7 @@ import { createSignal } from 'solid-js';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
-it('F-PAG-5 ac2 removes the page stance status after another change', async () => {
+it('F-PAG-5 ac2 keeps the page stance status through another change', async () => {
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
   let confirmed = false;
   let changed: ((event: { type: string }) => void) | undefined;
@@ -24,7 +24,7 @@ it('F-PAG-5 ac2 removes the page stance status after another change', async () =
   await vi.waitFor(() => expect(host.textContent).toContain('Your stance counts now'));
   confirmed = true; changed?.({ type: 'changed' });
   await vi.waitFor(() => expect(host.querySelector('.map-answer-value')?.textContent).toContain('70.0%'));
-  expect(host.textContent).not.toContain('Your stance counts now');
+  expect(host.textContent).toContain('Your stance counts now');
 });
 it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
   const calls: string[] = [];
