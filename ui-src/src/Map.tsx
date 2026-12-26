@@ -306,7 +306,7 @@ export default function Map(props: { space: string; question: string; state?: st
     try {
       await api(name, { space: props.space, ...args });
       if (asked !== questionKey()) return;
-      if (name === 'stance') setDraftedNode((args as { node: string }).node);
+      if (name === 'stance') { skipStanceChange = false; setDraftedNode((args as { node: string }).node); }
       await refresh();
       if (asked !== questionKey()) return;
       if (detail()) await inspect(detail()!.id, true);
