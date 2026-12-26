@@ -362,6 +362,16 @@ pub(crate) fn snapshot(space: &str) -> Result<Snapshot, String> {
     })
 }
 
+/// A refused first statement must not leave a newly allocated node in the page's known subjects.
+/// C1's physical subject is immutable, but without an attitude or this mapping it is not exposed.
+pub(crate) fn forget_new_subject(space: &str, public_id: &str) -> Result<(), String> {
+    let mut data = load()?;
+    if let Some(subjects) = data["subjects"][space].as_object_mut() {
+        subjects.remove(public_id);
+    }
+    save(&data)
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "C1 subject fields plus edge metadata form one identity write"
@@ -377,10 +387,10 @@ async fn subject(
     source: Option<&str>,
     target: Option<&str>,
     polarity: Option<&str>,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     let public_id = format!("{kind}:{key}");
     if lookup(data, space, &public_id).is_some() {
-        return Ok(public_id);
+        return Ok((public_id, false));
     }
     let owned_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     let physical_id = api::subject(
@@ -392,15 +402,15 @@ async fn subject(
     )
     .await?;
     data["subjects"][space][&public_id] = json!({"id": physical_id, "kind": kind, "title": title, "source": source, "target": target, "polarity": polarity});
-    Ok(public_id)
+    Ok((public_id, true))
 }
 
-pub(crate) async fn claim(space: &str, text: &str) -> Result<String, String> {
+pub(crate) async fn claim(space: &str, text: &str) -> Result<(String, bool), String> {
     declare().await?;
     keyed_claim(space, &identity::claim_key(text), text).await
 }
 
-async fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, String> {
+async fn keyed_claim(space: &str, key: &str, text: &str) -> Result<(String, bool), String> {
     if identity::canonical_text(text).is_empty() {
         return Err("empty_claim".into());
     }
@@ -423,7 +433,9 @@ async fn keyed_claim(space: &str, key: &str, text: &str) -> Result<String, Strin
 }
 
 async fn position_claim(space: &str, question_key: &str, text: &str) -> Result<String, String> {
-    keyed_claim(space, &identity::position_key(question_key, text), text).await
+    keyed_claim(space, &identity::position_key(question_key, text), text)
+        .await
+        .map(|(id, _)| id)
 }
 
 pub(crate) async fn edge(
@@ -431,7 +443,7 @@ pub(crate) async fn edge(
     polarity: &str,
     source: &str,
     target: &str,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     declare().await?;
     if !matches!(polarity, "support" | "attack") {
         return Err("invalid_polarity".into());
@@ -525,7 +537,7 @@ async fn open_with_roots(
             }
             (id.to_string(), record.title)
         }
-        (None, Some(text)) => (claim(space, text).await?, text.to_string()),
+        (None, Some(text)) => (claim(space, text).await?.0, text.to_string()),
         _ => return Err("provide_exactly_one_subject_or_question".into()),
     };
     let mut data = load()?;
@@ -573,7 +585,7 @@ async fn open_with_roots(
             } else {
                 &title
             };
-            root_ids.push(claim(space, root_text).await?);
+            root_ids.push(claim(space, root_text).await?.0);
             data = load()?;
         } else {
             root_ids.push(subject_id.clone());
@@ -597,7 +609,8 @@ async fn open_with_roots(
         None,
         None,
     )
-    .await?;
+    .await?
+    .0;
     let framing = if readings {
         "readings"
     } else if positions.is_empty() {
@@ -827,7 +840,7 @@ mod tests {
                 None,
                 None
             )),
-            Ok(public_id.clone())
+            Ok((public_id.clone(), false))
         );
         assert_eq!(data, before);
         assert_eq!(

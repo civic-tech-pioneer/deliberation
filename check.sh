@@ -6,6 +6,10 @@
 # the factory's gate calls it too (factory/config.toml).
 set -eu
 cd "$(dirname "$0")"
+# Keep the selected watane-dev release ahead of an older Cargo-bin install.
+if [ -n "${WATANE_DEV_BIN_DIR:-}" ]; then
+  PATH="$WATANE_DEV_BIN_DIR:$PATH"; export PATH
+fi
 step() { echo "== $*"; "$@"; }
 [ -f .claude/factory/check-docs.sh ] && step sh .claude/factory/check-docs.sh
 # The C1 source and UI kit are copied contracts; the attitudes checkout is required.
@@ -33,6 +37,8 @@ if [ -f wit/world.wit ]; then
   test -f ../system-one/fake/mod.toml || { echo 'missing judge fake checkout' >&2; exit 1; }
   step python3 scripts/ac1_cross_mod_contracts.py
   step python3 scripts/c4_contracts.py
+  step python3 -B -m unittest discover -s scripts -p 'test_regress_S630_origin_store.py'
+  step python3 scripts/regress_S630_origin_store.py
   step python3 scripts/regress_S558_run_demo_never_raw_409.py
   step python3 scripts/regress_S563_open_never_raw_409.py
 fi

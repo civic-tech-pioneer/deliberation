@@ -130,6 +130,7 @@ def main():
             'reads': row['declared-reads'], 'writes': row['declared-writes'],
         })
         first = page(port, 'deliberation', 'api.open', args)
+        assert row['identity'] in page(port, 'attitudes', 'owner.self-state-access', {'space': SPACE})
         # F1.1 / F-USE-1: an over-long readable name must still allow a new
         # question and must not poison later C1 changed-event delivery.
         long_space = 'a' * 1000
@@ -417,18 +418,23 @@ def main():
             assert any(e['kind'].endswith('deliberation.raise') and e['basis'] == 'opinion'
                        and 'transcript:' in e['provenance'] and 'turn:1;speaker:Alice' in e['provenance']
                        for e in detail['entries']), detail
-        # F-MAP-4: confirming Alice's raise gives her the node; the capability cannot retract it.
+        # F-MAP-4: confirming Alice's transcript draft gives her the node.
         alice_raise = require_one(drafts, lambda d: d['subject'] == physical[0]
                                   and d['kind'].endswith('deliberation.raise'), 'Alice raise')
         page(port, 'attitudes', 'owner.confirm', {'space': SPACE, 'decisions': [
             {'id': alice_raise['id'], 'action': 'confirm', 'value': None},
         ]})
-        page(port, 'deliberation', 'api.retract', {'space': SPACE, 'node': claim_id,
-                                                  'kind': 'deliberation.raise', 'mode': 'own'})
         retained = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': claim_id,
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
         assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'self'
                    for e in retained['entries']), retained
+        # F-USE-2: a toolset/capability caller cannot retract the person's confirmed transcript raise.
+        mcp_error(preview, 'retract', {'space': SPACE, 'node': claim_id,
+                  'kind': 'deliberation.raise', 'mode': 'own'})
+        still_retained = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': claim_id,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
+        assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'self'
+                   for e in still_retained['entries']), still_retained
         # F-TRN-2, F-TRN-4: rule stances from nobody are rejected, with a reason.
         nobody = page(port, 'deliberation', 'api.import-transcript', {
             'space': SPACE, 'question': first,
@@ -714,7 +720,7 @@ def main():
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
         assert any(e['provenance'].endswith(';outside-knowledge') for e in detail['entries']), detail
         govern_judges([], None)
-        # F-STN-1: through api, a newer agent-voice stance replaces the older; retract removes it.
+        # F-STN-1: through the page API, a newer self stance replaces the older; retract removes it.
         for value in (300, 700):
             page(port, 'deliberation', 'api.stance', {
                 'space': SPACE, 'node': no, 'per-mille': value, 'basis': 'opinion', 'mode': 'own',
@@ -722,7 +728,7 @@ def main():
         assert no_answer() == 700
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
         stances = [e for e in detail['entries'] if e['kind'].endswith('deliberation.stance')]
-        assert [(e['voice'], e['per-mille']) for e in stances] == [('agent:local/deliberation', 700)], stances
+        assert [(e['voice'], e['per-mille']) for e in stances] == [('self', 700)], stances
         # F-STN-3: a stance is an opinion unless marked an assessment.
         assert stances[0]['basis'] == 'opinion' and no_answer(basis='assessment') == 500, stances
         page(port, 'deliberation', 'api.stance', {
@@ -733,6 +739,9 @@ def main():
             'space': SPACE, 'node': no, 'kind': 'deliberation.stance', 'mode': 'own',
         })
         assert no_answer() == 500
+        assert page_error(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': no, 'kind': 'deliberation.stance', 'mode': 'own',
+        }) == 'page_stance_not_found'
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
         assert not any(e['kind'].endswith('deliberation.stance') for e in detail['entries']), detail
         # F-MAP-3: a node is in the map only while it is raised and reaches a root through edges.
@@ -752,8 +761,11 @@ def main():
             'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
         })
         assert loose not in second_nodes()
-        # F-MAP-4 (#123 F1.1): nobody edits another author's node. Author A is the participant
-        # (a draft raise they confirm); author B is the page caller in its own voice.
+        assert page_error(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
+        }) == 'page_raise_not_found'
+        # F-MAP-4 (#123 F1.1): another wording is a new claim. Confirming a
+        # draft puts its first claim in the person's voice; a new page raise is theirs too.
         a_claim = page(port, 'deliberation', 'api.raise-claim', {
             'space': SPACE, 'question': second, 'text': 'Sunday hours suit shift workers',
             'target': no, 'polarity': 'support', 'mode': 'draft',
@@ -777,14 +789,19 @@ def main():
             'target': no, 'polarity': 'support', 'mode': 'own',
         })
         assert b_claim != a_claim and {a_claim, b_claim} <= second_nodes()
-        # B's retraction of A's raise removes nothing of A's.
-        try:
-            page(port, 'deliberation', 'api.retract', {
-                'space': SPACE, 'node': a_claim, 'kind': 'deliberation.raise', 'mode': 'own',
-            })
-        except AssertionError:
-            pass  # refused is as good as no effect
-        assert a_node() == a_before and a_raises() == a_raises_before, (a_node(), a_raises())
+        # S630 F-USE-2: a toolset caller's `own` does not retract A's confirmed self raise.
+        mcp_error(preview, 'retract', {'space': SPACE, 'node': a_claim,
+                  'kind': 'deliberation.raise', 'mode': 'own'})
+        assert a_raises() == a_raises_before, a_raises()
+        mcp_error(preview, 'stance', {'space': SPACE, 'node': a_claim,
+                  'per-mille': 600, 'basis': 'opinion', 'mode': 'own'})
+        a_detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': a_claim, 'lens': lens})
+        assert [e['voice'] for e in a_detail['entries'] if e['kind'].endswith('deliberation.stance')] == ['agent:local/deliberation'], a_detail
+        # F-PAG-5: the person can now retract that confirmed self raise on this page.
+        page(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': a_claim, 'kind': 'deliberation.raise', 'mode': 'own',
+        })
+        assert a_claim not in second_nodes()
         # S309: the capability seeds and replays its own cassette before live writes.
         demo_space = 'demo'
         demo_row = page(port, 'attitudes', 'owner.access', {'space': demo_space})
@@ -931,7 +948,9 @@ def main():
             time.sleep(.25)
         assert waiting and waiting['drafts'], waiting
         first_edge = require_one(role_map['nodes'], lambda node: node['kind'] == 'edge', 'first round edge')
-        page(port, 'deliberation', 'api.retract', {
+        # A toolset caller keeps deliberation's agent voice; the person's page
+        # cannot retract this role edge as if the person had raised it.
+        mcp_error(preview, 'retract', {
             'space': role_space, 'node': first_edge['id'], 'kind': 'deliberation.raise', 'mode': 'own',
         })
         cut_map = page(port, 'deliberation', 'api.map', role_shared)

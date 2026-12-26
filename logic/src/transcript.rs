@@ -329,8 +329,8 @@ pub(crate) async fn import(
                 None,
                 None,
                 mode,
-                (&source, None),
-                (&source, None),
+                writes::Details::internal(&source, None),
+                writes::Details::internal(&source, None),
             )
             .await?;
             if !nodes.contains(&claim) {
@@ -364,8 +364,8 @@ pub(crate) async fn import(
                         None,
                         None,
                         mode,
-                        (&source, None),
-                        (&source, None),
+                        writes::Details::internal(&source, None),
+                        writes::Details::internal(&source, None),
                     )
                     .await?;
                     let edge = writes::raise_edge_with(
@@ -375,7 +375,7 @@ pub(crate) async fn import(
                         &supporting,
                         &claim,
                         mode,
-                        (&source, None),
+                        writes::Details::internal(&source, None),
                     )
                     .await?;
                     for node in [supporting, edge] {
@@ -442,8 +442,8 @@ pub(crate) async fn import(
             None,
             None,
             mode,
-            (&source, None),
-            (&source, None),
+            writes::Details::internal(&source, None),
+            writes::Details::internal(&source, None),
         )
         .await?;
         let row = &mut result.lines[turn as usize - 1];
@@ -468,8 +468,8 @@ pub(crate) async fn import(
                     None,
                     None,
                     mode,
-                    (&source, None),
-                    (&source, None),
+                    writes::Details::internal(&source, None),
+                    writes::Details::internal(&source, None),
                 )
                 .await?;
                 let edge = writes::raise_edge_with(
@@ -479,7 +479,7 @@ pub(crate) async fn import(
                     &supporting,
                     &claim,
                     mode,
-                    (&source, None),
+                    writes::Details::internal(&source, None),
                 )
                 .await?;
                 for node in [supporting, edge] {
@@ -521,7 +521,7 @@ pub(crate) async fn import(
             value,
             "opinion",
             WriteMode::Draft,
-            (&source, None),
+            writes::Details::internal(&source, None),
         )
         .await?;
     }

@@ -2,6 +2,8 @@
 export function readableError(reason: unknown, subject?: string): string {
   const message = String(reason).replace(/^Error: /, '');
   const proposer = message.match(/^(proposer(?:-2)?) skipped:/)?.[1];
+  if (message.includes('self_state_not_granted')) return "Deliberation can't state as you yet. Allow it on Attitudes, then try again.";
+  if (message.includes('page_stance_not_found') || message.includes('page_raise_not_found')) return 'Already taken back.';
   if (message.includes('not_granted')) return 'Approve Deliberation in Attitudes to continue.';
   if (message.includes('too many page calls')) return 'Too many page calls at once. Wait a moment and try again.';
   if (message.includes('transcript_mapping_changed')) return 'This transcript was already imported with a different speaker mapping. Its map was not changed.';

@@ -9,10 +9,10 @@ const roots = [
   { id: 'b', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true },
 ];
 const pick = (host: HTMLElement, id: string) => { const s = host.querySelector('#stance-node') as HTMLSelectElement; s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); };
-const draft = (host: HTMLElement) => (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
-const NOTE = 'Your stance is pending confirmation';
+const draft = (host: HTMLElement) => (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
+const NOTE = 'Your stance counts now';
 
-it('regress_S380_pending_note_stays_while_draft_on_other_node_pending', async () => {
+it('regress_S380_success_note_clears_on_next_outside_change_even_with_a_pending_draft', async () => {
   let drafted = false;
   let changed: ((event: { type: string }) => void) | undefined;
   window.watane = { call: vi.fn(async (name: string) => {
@@ -29,7 +29,7 @@ it('regress_S380_pending_note_stays_while_draft_on_other_node_pending', async ()
   pick(host, 'b'); changed?.({ type: 'changed' });
   await new Promise(done => setTimeout(done, 50));
   pick(host, 'a');
-  expect(host.textContent).toContain(NOTE);
+  expect(host.textContent).not.toContain(NOTE);
 });
 
 it('regress_S380_pending_note_shows_for_transcript_node_draft', async () => {
@@ -48,7 +48,7 @@ it('regress_S380_pending_note_shows_for_transcript_node_draft', async () => {
   expect(host.textContent).toContain(NOTE);
 });
 
-it('regress_S380_transcript_pending_note_clears_only_after_that_draft_is_confirmed', async () => {
+it('regress_S380_transcript_success_note_survives_outside_change', async () => {
   let confirmed = false;
   let changed: ((event: { type: string }) => void) | undefined;
   window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => {
@@ -65,10 +65,10 @@ it('regress_S380_transcript_pending_note_clears_only_after_that_draft_is_confirm
   pick(host, 't'); draft(host);
   await vi.waitFor(() => expect(host.textContent).toContain(NOTE));
   confirmed = true; changed?.({ type: 'changed' });
-  await vi.waitFor(() => expect(host.textContent).not.toContain(NOTE));
+  await vi.waitFor(() => expect(host.textContent).toContain(NOTE));
 });
 
-it('regress_S380_taken_panel_note_clears_when_its_draft_is_confirmed', async () => {
+it('regress_S380_taken_panel_note_survives_outside_change', async () => {
   let drafted = false;
   let confirmed = false;
   let changed: ((event: { type: string }) => void) | undefined;
@@ -84,7 +84,7 @@ it('regress_S380_taken_panel_note_clears_when_its_draft_is_confirmed', async () 
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-taken')).not.toBeNull());
   (host.querySelector('.map-taken button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance is a draft'));
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance counts now'));
   confirmed = true; changed?.({ type: 'changed' });
-  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).not.toContain('Your stance is a draft'));
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance counts now'));
 });

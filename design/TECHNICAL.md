@@ -40,9 +40,12 @@ lens that map passes; nothing else crosses. The terms both use are in the index 
 
 Realises: F-USE-2, F-USE-3, F-ROL-2
 
-Only map writes: every write goes through C1 in a labelled voice, names its caller in provenance, and
-a person's stance only after that person confirms a draft (map, TECHNICAL 4 and 5; C1 enforces the
-voice). Credence reads the map it is given and writes nothing, so a change to a semantics cannot
+Only map writes: every write goes through C1 in a labelled voice and names its caller in provenance.
+Only the authenticated `page` caller of deliberation's own page uses C1 `state-as` and `retract-as`
+in the person's voice in a local space; a shared-space page stance keeps its draft path. All other callers retain agent or draft paths, and an agent's draft counts
+only after the person confirms it (map, TECHNICAL 4 and 5). Not protected: C1 takes deliberation's
+word that the person acted on its own page; C1 cannot independently verify that UI action.
+Credence reads the map it is given and writes nothing, so a change to a semantics cannot
 change what anyone stated.
 
 ## 13. Test plan

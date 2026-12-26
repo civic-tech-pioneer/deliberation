@@ -153,10 +153,12 @@ it('S328 r1 D1.1 F-CRD-5 each attitude appears once, in the table, with its acti
   await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes tbody tr')).toHaveLength(3));
   const detail = host.querySelector('.map-detail')!;
   expect(detail.querySelector('.map-attitude-values')).toBeNull();
-  for (const value of ['65.0%', '70.0%', '40.0%']) expect(detail.textContent!.split(value)).toHaveLength(2);
+  for (const value of ['65.0%', '70.0%', '40.0%']) expect(detail.querySelector('.map-detail-attitudes')!.textContent!.split(value)).toHaveLength(2);
+  expect(detail.querySelector('label[for="detail-stance"]')?.textContent).toContain('40.0%');
   const rows = Array.from(host.querySelectorAll('.map-detail-attitudes tbody tr')) as HTMLTableRowElement[];
-  expect(rows.map(row => Array.from(row.querySelectorAll('a')).map(link => link.textContent))).toEqual([[], ['Drop this draft in Attitudes'], ['Clear this stance in Attitudes']]);
-  expect(host.querySelectorAll('.map-detail a')).toHaveLength(2);
+  expect(rows.map(row => Array.from(row.querySelectorAll('a')).map(link => link.textContent))).toEqual([[], ['Drop this draft in Attitudes'], []]);
+  expect(rows[2].querySelector('button')?.textContent).toBe('Retract');
+  expect(host.querySelectorAll('.map-detail a')).toHaveLength(1);
 });
 
 it('S328 r1 D1.2 the detail text takes the inset of the kit card beside it, inside the page gutter', () => {

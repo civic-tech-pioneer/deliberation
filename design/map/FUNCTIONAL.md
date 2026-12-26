@@ -77,7 +77,7 @@ both capabilities use are in [the index](../FUNCTIONAL.md).
 ### 2.8 Interface (serves V9, V6)
 
 - **F-USE-1** The interface does everything the page does (attitudes `F-APP-5`): list, open, govern, pause and stop deliberations; read the map, answer, cruxes, worklist and every attitude behind a node; raise, give stances and impressions, retract, import a transcript. The page, granted mods and agents (as a toolset, attitudes `F-AGT-5`) use the same interface.
-- **F-USE-2** A caller raises claims and edges and gives stances or impressions in its own agent voice, or drafts them in the participant's name. Nothing becomes a person's stance without their confirmation.
+- **F-USE-2** Deliberation's own page lets the person raise claims and edges and give stances in their own voice at once. Every other caller raises claims and edges and gives stances or impressions in its agent voice, or drafts them in the participant's name. Nothing another caller gives becomes a person's stance without their confirmation.
 - **F-USE-3** Every write names its caller in its provenance.
 - **F-USE-4** A value from another capability enters a deliberation only as an attitude that an app states, with its source named in provenance (attitudes `F-AGG-4`).
 
@@ -89,7 +89,7 @@ The page meets attitudes' shared rules `F-APP-1` to `F-APP-5` and `F-SHW-1` to `
 - **F-PAG-2** The page opens a deliberation on a typed question, or on any subject in the space, with positions and a budget.
 - **F-PAG-3** The creator sets the budget, pauses, resumes and stops exploration, and chooses roles, judges (Jev by default) and muted voices.
 - **F-PAG-4** Every node opens to its stances and impressions: author, voice, basis, state, provenance and history (attitudes `F-APP-2`, F-CRD-5).
-- **F-PAG-5** A person raises claims and edges, gives stances, retracts their own, confirms drafts and imports a transcript from the page.
+- **F-PAG-5** A person raises claims and edges, gives stances and retracts them on deliberation's own page; these count at once as theirs. Drafts made by others in their name still wait for confirmation and can be confirmed or dropped in Attitudes. The person can import a transcript from the page.
 - **F-PAG-6** The demo: a question typed by the viewer, explored live by the proposers and the default judge.
 - **F-PAG-7** Reopening a question reads the round's saved progress, result, failures and pending drafts; it does not depend on the page having stayed open during exploration.
 - **F-SHW-D1** The map grows live: claims as cards, pros and cons apart, edges as visible things that can themselves be attacked; a new argument arrives with a short motion where it lands.

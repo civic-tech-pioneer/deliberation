@@ -8,7 +8,7 @@ const imported = { id: 'claim-1', text: 'Shade cools the street', kind: 'claim',
 const confirmed = () => localStorage.getItem('journey-confirmed') === 'yes';
 let record: unknown = null;
 const calls: { name: string; args: unknown }[] = [];
-const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? 'agent:local/deliberation' : 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state, provenance: state === 'draft' ? 'local/deliberation:journey:caller:page;operation:stance' : 'agent-assisted:page' });
+const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? 'agent:local/deliberation' : 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 700, basis: 'opinion', state, provenance: state === 'draft' ? 'local/deliberation:journey:caller:agent:research;operation:stance' : 'agent-assisted:research' });
 (window as unknown as { journey: unknown }).journey = {
   calls,
 };

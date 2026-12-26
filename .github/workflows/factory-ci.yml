@@ -51,6 +51,8 @@ jobs:
     if: ${{ !cancelled() }}  # a failed scope job means "code": the gate runs, never skips
     runs-on: ubuntu-latest  # gates run on Linux, releases on macOS (the human, 2026-12-01; S281)
     timeout-minutes: 30
+    env:
+      WATANE_VERSION: 0.2.0
     steps:
       - name: Planning files only
         if: needs.scope.outputs.code == 'false'
@@ -59,6 +61,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: deliberation
+          fetch-depth: 0  # S630 keeps a regression on a store written by origin/main.
           persist-credentials: false
       - name: C1 source and UI kit contract
         if: needs.scope.outputs.code != 'false'
@@ -66,7 +69,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: ed09c9d21075e304c5f9a3594a461ae36bfea4c8
+          ref: c7d575e7be730dfe5f3ab790412a6b9111f7a9a1
           fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
@@ -90,14 +93,13 @@ jobs:
         with:
           repository: civic-tech-pioneer/watane
           path: watane
-          ref: 7c02128abfe1367719f458d3abe44b42cb4a28c7
+          ref: 223e217d2cd0096746aff62866ce6735de2377c9
           persist-credentials: false
       - name: watane-dev from watane's Linux release (a mod's gate needs it)
         if: needs.scope.outputs.code != 'false' && hashFiles('deliberation/wit/world.wit') != ''
         env:
-          WATANE_VERSION: 0.1.5-rc.10
           # The archive's digest, pinned here: release assets can be replaced, a commit here cannot (S281 F1.1).
-          WATANE_SHA256: b93b1cdf8c521e7ba1b594df166792aee1092de5d916478afb4c22547c9d61f6
+          WATANE_SHA256: 4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68
         run: |
           set -euo pipefail
           a=watane-$WATANE_VERSION-x86_64-unknown-linux-gnu
@@ -111,7 +113,13 @@ jobs:
           # check.sh runs `cargo +nightly fmt`; a fresh nightly may come without rustfmt (ranking S249).
           rustup target add wasm32-wasip2 --toolchain stable  # doctor checks stable (ranking S249)
           rustup component add rustfmt --toolchain nightly
+      - name: Scripted Claude for live contracts
+        if: needs.scope.outputs.code != 'false'
+        run: cargo build --manifest-path watane/dev/Cargo.toml --bin fake-claude
       - name: gate
         if: needs.scope.outputs.code != 'false'
+        env:
+          WATANE_FAKE_CLAUDE: ${{ github.workspace }}/watane/target/debug/fake-claude
+          WATANE_DEV_BIN_DIR: ${{ runner.temp }}/watane-${{ env.WATANE_VERSION }}-x86_64-unknown-linux-gnu/bin
         working-directory: deliberation
         run: bash -c "$(sed -n 's/^gate *= *"\(.*\)".*/\1/p' factory/config.toml | head -1)"

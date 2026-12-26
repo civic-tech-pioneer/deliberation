@@ -5,7 +5,7 @@ import { createSignal } from 'solid-js';
 import Map from './Map';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
-it('F-PAG-5 ac2 removes the pending stance note after confirmation elsewhere', async () => {
+it('F-PAG-5 ac2 keeps the page stance status through another change', async () => {
   const node = { id: 'r', text: 'Plant trees', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
   let confirmed = false;
   let changed: ((event: { type: string }) => void) | undefined;
@@ -20,11 +20,11 @@ it('F-PAG-5 ac2 removes the pending stance note after confirmation elsewhere', a
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const select = host.querySelector('#stance-node') as HTMLSelectElement;
   select.value = 'r'; select.dispatchEvent(new Event('change', { bubbles: true }));
-  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Draft stance') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.textContent).toContain('Your stance is pending confirmation'));
+  (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'State your stance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Your stance counts now'));
   confirmed = true; changed?.({ type: 'changed' });
   await vi.waitFor(() => expect(host.querySelector('.map-answer-value')?.textContent).toContain('70.0%'));
-  expect(host.textContent).not.toContain('Your stance is pending confirmation');
+  expect(host.textContent).toContain('Your stance counts now');
 });
 it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and current-only inspection', async () => {
   const calls: string[] = [];
@@ -80,7 +80,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
     calls.push({ name, args });
     if (name === 'api.map') return { ok: { question: 'q', nodes: [node] } };
     if (name === 'api.worklist') return { ok: [{ kind: 'stance', node: 'r', priority: .5, detail: 'No current stance' }, { kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm this draft' }] };
-    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r', base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }, { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:self' }], arguments: [] } };
+    if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: 'r', base: 500, credence: 700, settled: true, semantics: 'dfquad-1', entries: [{ author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }, { author: 'alice', voice: 'person:alice', kind: 'local/deliberation#deliberation.stance', 'per-mille': 650, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:self' }], arguments: [] } };
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
@@ -101,7 +101,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
   const row = host.querySelector('.map-detail-attitudes tbody tr') as HTMLTableRowElement;
   expect(Array.from(row.cells).slice(1).map(cell => cell.textContent)).toEqual(['alicePerson · person:alice', 'opinion', 'stated', 'Recorded by Deliberation', 'Current only']);
   expect(Array.from(host.querySelectorAll('.map-detail-attitudes tbody td:first-child')).map(cell => cell.textContent)).toEqual(['65.0% · stance']);
-  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract page raise') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Retract raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(calls.some(call => call.name === 'api.retract' && call.args.kind === 'deliberation.raise' && call.args.mode === 'own')).toBe(true));
 });
 
@@ -119,15 +119,11 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes a')).toHaveLength(2));
+  await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes a')).toHaveLength(1));
   const links = Array.from(host.querySelectorAll('.map-detail-attitudes a')) as HTMLAnchorElement[];
   expect(links[0].textContent).toBe('Drop this draft in Attitudes');
   expect(links[0].href).toContain('space=demo#drafts');
-  expect(links[1].textContent).toBe('Clear this stance in Attitudes');
-  // F-PAG-5: the confirmed stance clears through a direct Attitudes target.
-  expect(links[1].href).toContain('subject=local%2Fdeliberation%23deliberation.claim%3A42');
-  expect(links[1].href).toContain('kind=local%2Fdeliberation%23deliberation.stance');
-  expect(links[1].href).not.toContain('#drafts');
+  expect(host.querySelector('.map-detail-attitudes button')?.textContent).toBe('Retract');
   expect(host.querySelector('.map-detail')?.textContent).not.toContain('Clear your confirmed stance in Attitudes');
 });
 

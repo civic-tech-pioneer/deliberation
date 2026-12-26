@@ -143,11 +143,11 @@ it('ac2_196_p2_2_clears_stance_draft_note_after_question_switch', async () => {
   const select = host.querySelector('#stance-node') as HTMLSelectElement;
   select.value = 'a'; select.dispatchEvent(new Event('change', { bubbles: true }));
   select.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(host.textContent).toContain('Your stance is pending confirmation'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Your stance counts now'));
   setQuestion('qb');
   await vi.waitFor(() => expect(host.textContent).toContain('Beta claim'));
   await tick();
-  expect(host.textContent).not.toContain('Your stance is pending confirmation');
+  expect(host.textContent).not.toContain('Your stance counts now');
   dispose();
 });
 

@@ -839,7 +839,7 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
     let Some(data) = data else {
         return inspect_transcript(space, node).await;
     };
-    inspect_data(space, node, lens, &data, &governances)
+    inspect_data(space, node, lens, &data, &governances).await
 }
 
 pub(crate) async fn inspect_question(
@@ -852,10 +852,10 @@ pub(crate) async fn inspect_question(
     if !data.active.contains(node) {
         return inspect_transcript(space, node).await;
     }
-    inspect_data(space, node, lens, &data, &[jobs::view(space, question)?])
+    inspect_data(space, node, lens, &data, &[jobs::view(space, question)?]).await
 }
 
-fn inspect_data(
+async fn inspect_data(
     space: &str,
     node: &str,
     lens: &Lens,
@@ -965,7 +965,7 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
             state: attitude.state.clone(),
             provenance: format!(
                 "{}:{}:{}",
-                attitude.prov.capability, attitude.prov.space, attitude.prov.source
+                attitude.prov.capability, attitude.prov.space, attitude.prov.source,
             ),
         })
         .collect();
