@@ -126,7 +126,7 @@ it.each(['draft first', 'stance first'])('S630 D2.2 pending draft beside current
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
-  await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('Confirming this draft will replace your current stance.'));
+  await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('Confirming the draft for Plant shade trees will replace your current stance.'));
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
   expect(host.querySelector('#detail-stance')?.previousElementSibling?.textContent).toContain('73.0%');

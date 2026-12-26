@@ -131,15 +131,10 @@ async fn store(
         source: source.value,
     };
     let voice = voice();
-    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
     let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
-    match store_route(
-        space,
-        kind.rsplit('#').next().unwrap_or(&kind),
-        mode,
-        source.direct_page,
-        &caller,
-    ) {
+    let route = store_route(space, kind, mode, source.direct_page, &caller);
+    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
+    match route {
         StoreRoute::Draft => {
             api::draft(
                 space.to_owned(),
@@ -884,7 +879,8 @@ pub(crate) async fn retract(
         )
         .await?;
         if is_raise {
-            let selected = ["self", "agent:local/deliberation"]
+            let agent_voice = voice();
+            let selected = ["self", agent_voice.as_str()]
                 .into_iter()
                 .find(|voice| {
                     current.iter().any(|entry| {
@@ -983,6 +979,22 @@ mod tests {
         assert_eq!(
             store_route("local", STANCE, WriteMode::Own, true, "page"),
             StoreRoute::SelfState
+        );
+    }
+
+    #[test]
+    fn s630_r2_p2_5_local_store_route_requires_direct_page_for_self_state() {
+        assert_eq!(
+            store_route("local", RAISE, WriteMode::Own, false, "page"),
+            StoreRoute::AgentState
+        );
+        assert_eq!(
+            store_route("local", RAISE, WriteMode::Own, true, "page"),
+            StoreRoute::SelfState
+        );
+        assert_eq!(
+            store_route("local", STANCE, WriteMode::Draft, true, "page"),
+            StoreRoute::Draft
         );
     }
 

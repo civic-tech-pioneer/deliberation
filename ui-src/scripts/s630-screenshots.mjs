@@ -23,7 +23,7 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   for (const width of [375, 1280]) {
-    for (const scenario of ['stance', 'raise', 'refused', 'draft', 'old-raise', 'older-draft']) {
+    for (const scenario of ['stance', 'raise', 'refused', 'draft', 'old-raise', 'older-draft', 'counts-now', 'shared-draft', 'empty-claim', 'retract-stance', 'retract-raise']) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
       await page.goto(`http://127.0.0.1:${server.address().port}/?case=${scenario}`);
       await page.locator('.map-node-card').first().waitFor();
@@ -36,7 +36,24 @@ try {
         await detail.screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
         if (scenario === 'older-draft') {
           await page.locator('.map-draft-warning').screenshot({ path: join(images, `older-draft-worklist-${width}.png`), animations: 'disabled' });
+          await page.locator('.kit-worklist button').first().click();
+          await page.locator('.map-taken .map-draft-warning').waitFor();
+          await page.locator('.map-taken').screenshot({ path: join(images, `older-draft-taken-${width}.png`), animations: 'disabled' });
         }
+      } else if (['counts-now', 'shared-draft'].includes(scenario)) {
+        await page.locator('#stance-node').selectOption('r');
+        await page.locator('.map-participate form').last().getByRole('button', { name: 'State your stance' }).click();
+        await page.locator('.map-participate [role="status"]').waitFor();
+        await page.locator('.map-participate form').last().screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+      } else if (scenario === 'empty-claim') {
+        await page.getByRole('button', { name: 'Raise claim' }).click();
+        await page.getByRole('alert').getByText('Enter a claim before raising it.').waitFor();
+        await page.getByRole('alert').screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+      } else if (['retract-stance', 'retract-raise'].includes(scenario)) {
+        await page.locator('.map-node-card button').first().click();
+        await page.locator('.map-detail button').filter({ hasText: scenario === 'retract-stance' ? 'Retract' : 'Retract raise' }).first().click();
+        await page.getByRole('alert').getByText('Already taken back.').waitFor();
+        await page.getByRole('alert').screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
       } else if (scenario === 'raise') {
         const card = page.locator('.map-node-card').filter({ hasText: 'Shade trees cool the sidewalk' });
         await card.getByText('Raised by you').waitFor();

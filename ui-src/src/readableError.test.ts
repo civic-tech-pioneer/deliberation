@@ -33,6 +33,8 @@ it('S380 r1 P1.6 semantics_unavailable explains the cycle and gives a next step'
 
 it('ac2_generic_and_judge_errors_are_sentences', () => {
   expect(readableError(new Error('claim_missing'))).toBe('Claim missing.');
+  expect(readableError('page_raise_not_found')).toBe('Already taken back.');
+  expect(readableError('page_stance_not_found')).toBe('Already taken back.');
   expect(readableError(new Error('JudgeError'), 'Trees give shade')).toBe('The judge could not assess Trees give shade. Please try again later.');
 });
 
