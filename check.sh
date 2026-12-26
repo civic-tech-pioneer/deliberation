@@ -6,6 +6,10 @@
 # the factory's gate calls it too (factory/config.toml).
 set -eu
 cd "$(dirname "$0")"
+# Keep the selected watane-dev release ahead of an older Cargo-bin install.
+if [ -n "${WATANE_DEV_BIN_DIR:-}" ]; then
+  PATH="$WATANE_DEV_BIN_DIR:$PATH"; export PATH
+fi
 step() { echo "== $*"; "$@"; }
 [ -f .claude/factory/check-docs.sh ] && step sh .claude/factory/check-docs.sh
 # The C1 source and UI kit are copied contracts; the attitudes checkout is required.

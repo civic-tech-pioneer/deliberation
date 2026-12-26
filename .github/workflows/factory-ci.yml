@@ -118,5 +118,6 @@ jobs:
         if: needs.scope.outputs.code != 'false'
         env:
           WATANE_FAKE_CLAUDE: ${{ github.workspace }}/watane/target/debug/fake-claude
+          WATANE_DEV_BIN_DIR: ${{ runner.temp }}/watane-0.2.0-x86_64-unknown-linux-gnu/bin
         working-directory: deliberation
         run: bash -c "$(sed -n 's/^gate *= *"\(.*\)".*/\1/p' factory/config.toml | head -1)"
