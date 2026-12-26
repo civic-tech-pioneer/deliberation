@@ -1,4 +1,4 @@
-/** F-PAG-5 browser journey for the real Map with a controlled C4 and Attitudes confirmation handoff (design/TECHNICAL.md section 6). */
+/** F-PAG-5 browser journey for an agent draft's Attitudes confirmation handoff in the real Map (design/TECHNICAL.md section 6). */
 import { chromium } from 'playwright';
 import { build } from 'vite';
 import solid from 'vite-plugin-solid';
@@ -33,7 +33,7 @@ try {
   }
   await page.getByRole('button', { name: 'Inspect and govern' }).click();
   if (!page.url().includes('question=q')) throw new Error('selected map missing from URL');
-  // F-PAG-5: the page offers the approved Attitudes confirmation handoff.
+  // F-PAG-5: an agent's pending draft still offers the Attitudes confirmation handoff.
   const link = page.locator('.map-worklist').getByRole('link', { name: 'Confirm pending drafts in Attitudes' });
   await link.waitFor();
   const href = await link.getAttribute('href');
