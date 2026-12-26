@@ -1,5 +1,5 @@
 //! Checked C4 map, answer, crux and inspection reads (TECHNICAL 2, 3, 5).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::answer::{self, BasisSelection, VoiceSelection};
 use crate::attitudes_agg::{self, Attitude as AggregateAttitude};
@@ -839,7 +839,7 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
     let Some(data) = data else {
         return inspect_transcript(space, node).await;
     };
-    inspect_data(space, node, lens, &data, &governances)
+    inspect_data(space, node, lens, &data, &governances).await
 }
 
 pub(crate) async fn inspect_question(
@@ -852,10 +852,39 @@ pub(crate) async fn inspect_question(
     if !data.active.contains(node) {
         return inspect_transcript(space, node).await;
     }
-    inspect_data(space, node, lens, &data, &[jobs::view(space, question)?])
+    inspect_data(space, node, lens, &data, &[jobs::view(space, question)?]).await
 }
 
-fn inspect_data(
+/// Only ids returned by our checked C1 reads may be passed on. An attribution outage never
+/// prevents the map or detail from loading; the original C1 provenance remains available.
+async fn readable_attributions(space: &str, rows: &[&Attitude]) -> HashMap<String, String> {
+    let mut result = HashMap::new();
+    let ids = rows
+        .iter()
+        .filter(|row| {
+            row.voice == "self"
+                && row.state == "stated"
+                && row.prov.source.starts_with("caller:page;")
+        })
+        .map(|row| row.id.clone())
+        .collect::<Vec<_>>();
+    for batch in attribution_batches(&ids) {
+        if let Ok(found) = api::attributions(space.to_owned(), batch.to_vec()).await {
+            for entry in found {
+                if batch.contains(&entry.id) {
+                    result.insert(entry.id, entry.stated_by);
+                }
+            }
+        }
+    }
+    result
+}
+
+fn attribution_batches(ids: &[String]) -> impl Iterator<Item = &[String]> {
+    ids.chunks(1024)
+}
+
+async fn inspect_data(
     space: &str,
     node: &str,
     lens: &Lens,
@@ -864,6 +893,31 @@ fn inspect_data(
 ) -> Result<NodeDetail, String> {
     let governance = &governances[0];
     let physical = open::physical(space, node)?;
+    let readable = data
+        .current
+        .iter()
+        .chain(data.drafts.iter())
+        .filter(|a| {
+            a.subject == physical
+                && [
+                    owned_kind("deliberation.raise"),
+                    owned_kind("deliberation.stance"),
+                    owned_kind("deliberation.impression"),
+                ]
+                .contains(&a.kind)
+        })
+        .filter(|a| {
+            a.kind != owned_kind("deliberation.impression")
+                || visible_impression(
+                    a,
+                    &data.current,
+                    &owned_kind("deliberation.impression"),
+                    lens,
+                    governances,
+                )
+        })
+        .collect::<Vec<_>>();
+    let attributions = readable_attributions(space, &readable).await;
     let entries = data
         .current
         .iter()
@@ -903,7 +957,8 @@ fn inspect_data(
                 per_mille: decode(&a.value).unwrap_or(500),
                 basis: a.basis.clone(),
                 state: a.state.clone(),
-                provenance: format!("{}:{}:{}", a.prov.capability, a.prov.space, source),
+                provenance: format!("{}:{}:{}{}", a.prov.capability, a.prov.space, source,
+                    attributions.get(&a.id).map_or_else(String::new, |by| format!(";stated-by:{by}"))),
             }
         })
         .collect();
@@ -952,6 +1007,12 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
     )
     .await?;
     let drafts = api::drafts((space).to_owned()).await?;
+    let readable = current
+        .iter()
+        .chain(drafts.iter())
+        .filter(|a| a.subject == physical && kinds.contains(&a.kind))
+        .collect::<Vec<_>>();
+    let attributions = readable_attributions(space, &readable).await;
     let entries = current
         .iter()
         .chain(drafts.iter())
@@ -964,8 +1025,13 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
             basis: attitude.basis.clone(),
             state: attitude.state.clone(),
             provenance: format!(
-                "{}:{}:{}",
-                attitude.prov.capability, attitude.prov.space, attitude.prov.source
+                "{}:{}:{}{}",
+                attitude.prov.capability,
+                attitude.prov.space,
+                attitude.prov.source,
+                attributions
+                    .get(&attitude.id)
+                    .map_or_else(String::new, |by| format!(";stated-by:{by}"))
             ),
         })
         .collect();
@@ -983,6 +1049,17 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s630_2_ac3_f_use_2_attributions_stop_at_provider_limit() {
+        let ids = (0..2050).map(|id| id.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            attribution_batches(&ids)
+                .map(|batch| batch.len())
+                .collect::<Vec<_>>(),
+            vec![1024, 1024, 2]
+        );
+    }
 
     fn s586_view(creator: &str, judges: &[&str], muted: &[&str]) -> jobs::View {
         jobs::View {
