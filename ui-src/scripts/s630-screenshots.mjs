@@ -1,0 +1,55 @@
+/** Capture the four S630 page states at phone and desktop widths with the real Map (TECHNICAL 6). */
+import { chromium } from 'playwright';
+import { build } from 'vite';
+import solid from 'vite-plugin-solid';
+import { createServer } from 'node:http';
+import { mkdtempSync, readFileSync, rmSync, existsSync, mkdirSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const root = join(here, '..', '..');
+const out = mkdtempSync(join(root, '.s630-screenshot-build-'));
+const images = join(root, 'factory', 'screenshots', 'S630');
+mkdirSync(images, { recursive: true });
+await build({ configFile: false, root: join(here, 's630-fixture'), base: './', logLevel: 'warn', plugins: [solid()], build: { outDir: out, emptyOutDir: true } });
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const server = createServer((req, res) => {
+  const path = join(out, new URL(req.url, 'http://x').pathname.replace(/\/+$/, '/index.html').replace(/\.\./g, ''));
+  if (!existsSync(path)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(readFileSync(path));
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  for (const width of [375, 1280]) {
+    for (const scenario of ['stance', 'raise', 'refused', 'draft']) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+      await page.goto(`http://127.0.0.1:${server.address().port}/?case=${scenario}`);
+      await page.locator('.map-node-card').first().waitFor();
+      if (scenario === 'stance' || scenario === 'draft') {
+        await page.locator('.map-node-card button').first().click();
+        const detail = page.locator('.map-detail');
+        await detail.waitFor();
+        await detail.getByText(scenario === 'stance' ? 'Retract' : 'agent (research)', { exact: true }).first().waitFor();
+        await detail.screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+      } else if (scenario === 'raise') {
+        const card = page.locator('.map-node-card').filter({ hasText: 'Shade trees cool the sidewalk' });
+        await card.getByText('Raised by you').waitFor();
+        await card.screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+      } else {
+        await page.locator('#stance-node').selectOption('r');
+        await page.locator('#stance-value').fill('720');
+        await page.locator('.map-participate form').last().getByRole('button', { name: 'State your stance' }).click();
+        await page.getByRole('alert').getByText("Deliberation can't state as you yet.").waitFor();
+        await page.getByRole('alert').screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
+      }
+      await page.close();
+    }
+  }
+  console.log('S630 screenshots captured at 375 and 1280 px');
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(out, { recursive: true, force: true });
+}

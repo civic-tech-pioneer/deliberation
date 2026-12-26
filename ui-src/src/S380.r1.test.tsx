@@ -9,8 +9,8 @@ const roots = [
   { id: 'b', text: 'Yes', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true },
 ];
 const pick = (host: HTMLElement, id: string) => { const s = host.querySelector('#stance-node') as HTMLSelectElement; s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); };
-const draft = (host: HTMLElement) => (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
-const NOTE = 'Your stance is pending confirmation';
+const draft = (host: HTMLElement) => (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
+const NOTE = 'Your stance counts now';
 
 it('regress_S380_pending_note_stays_while_draft_on_other_node_pending', async () => {
   let drafted = false;
@@ -84,7 +84,7 @@ it('regress_S380_taken_panel_note_clears_when_its_draft_is_confirmed', async () 
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-taken')).not.toBeNull());
   (host.querySelector('.map-taken button') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance is a draft'));
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).toContain('Your stance counts now'));
   confirmed = true; changed?.({ type: 'changed' });
-  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).not.toContain('Your stance is a draft'));
+  await vi.waitFor(() => expect(host.querySelector('.map-taken')?.textContent).not.toContain('Your stance counts now'));
 });

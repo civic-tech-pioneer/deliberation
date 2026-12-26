@@ -47,7 +47,7 @@ it('S331-4 ac2 F-WLS-1 crux, stance and draft items read as what the reader stil
   expect(rows[2]).toContain('Shade cools streets · Draft to confirm');
 });
 
-it('S331-4 ac3 F-SHW-5 F-PAG-5 a stance item is taken in place and drafts a stance', async () => {
+it('S331-4 ac3 F-SHW-5 F-PAG-5 a stance item is taken in place and states a stance', async () => {
   const { host, calls } = mount([{ kind: 'crux', node: 'r', priority: 0.4, detail: 'sway +0.300' }, { kind: 'confirm', node: 'c', priority: 1, detail: 'Confirm' }, { kind: 'impression', node: 'c', priority: 1, detail: 'Judge not available' }]);
   await vi.waitFor(() => expect(host.querySelectorAll('.kit-worklist li')).toHaveLength(3));
   const buttons = () => Array.from(host.querySelectorAll('.kit-worklist li button')) as HTMLButtonElement[];
@@ -56,9 +56,9 @@ it('S331-4 ac3 F-SHW-5 F-PAG-5 a stance item is taken in place and drafts a stan
   await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.map-taken')));
   const slider = host.querySelector('#taken-stance') as HTMLInputElement;
   slider.value = '720'; slider.dispatchEvent(new Event('input', { bubbles: true }));
-  (Array.from(host.querySelectorAll('.map-taken button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(calls.some(c => c.name === 'api.stance' && c.args.node === 'r' && c.args['per-mille'] === 720 && c.args.mode === 'draft')).toBe(true));
-  await vi.waitFor(() => expect(host.querySelector('.map-taken [role="status"]')?.textContent).toContain('Your stance is a draft'));
+  (Array.from(host.querySelectorAll('.map-taken button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(calls.some(c => c.name === 'api.stance' && c.args.node === 'r' && c.args['per-mille'] === 720 && c.args.mode === 'own')).toBe(true));
+  await vi.waitFor(() => expect(host.querySelector('.map-taken [role="status"]')?.textContent).toContain('Your stance counts now'));
   expect(host.querySelector('.map-detail')).toBeNull();
   buttons()[1].click();
   await vi.waitFor(() => expect(host.querySelector('.map-taken h3')?.textContent).toBe('Draft to confirm: Shade cools streets'));

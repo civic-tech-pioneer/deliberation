@@ -64,7 +64,7 @@ it('s309_orders_arguments_by_inspected_weight_and_shows_each_claim_raiser', asyn
 });
 
 it('s309_detail_sends_slider_value_and_retracts_only_own_node', async () => {
-  const entries = [{ author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }];
+  const entries = [{ author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' }];
   const host = mount(entries, [root], 'exploring', [{ kind: 'crux', node: 'r', priority: .8, detail: 'High value of information' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Crux'));
   expect(host.querySelector('.map-worklist button')?.textContent).toBe('Take item');
@@ -72,10 +72,10 @@ it('s309_detail_sends_slider_value_and_retracts_only_own_node', async () => {
   await vi.waitFor(() => expect(host.querySelector('.map-detail input[type="range"]')).not.toBeNull());
   const slider = host.querySelector('.map-detail input[type="range"]') as HTMLInputElement;
   slider.value = '730'; slider.dispatchEvent(new Event('input', { bubbles: true }));
-  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Draft stance') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 730, basis: 'opinion', mode: 'draft' }));
-  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).disabled).toBe(false));
-  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 730, basis: 'opinion', mode: 'own' }));
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).disabled).toBe(false));
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.retract', { space: 'demo', node: 'r', kind: 'deliberation.raise', mode: 'own' }));
 });
 
@@ -147,7 +147,7 @@ it('s314_ac1_voice_self_raise_reads_raised_by_you_in_list_and_inspect', async ()
 
 it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async () => {
   let nodes: unknown[] = [root];
-  const entry = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' };
+  const entry = { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:raise-claim' };
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
     if ((name === 'api.inspect' || name === 'api.inspect-question')) return { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [entry], arguments: [] } };
@@ -159,7 +159,7 @@ it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async (
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
-  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract page raise') as HTMLButtonElement).click();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).toBeNull());
   expect(host.textContent).not.toContain('Unknown claim');
 });
