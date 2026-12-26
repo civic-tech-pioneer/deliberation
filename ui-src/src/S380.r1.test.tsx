@@ -12,7 +12,7 @@ const pick = (host: HTMLElement, id: string) => { const s = host.querySelector('
 const draft = (host: HTMLElement) => (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
 const NOTE = 'Your stance counts now';
 
-it('regress_S380_success_note_clears_on_next_outside_change_even_with_a_pending_draft', async () => {
+it('regress_S380_success_note_clears_on_next_node_choice_even_with_a_pending_draft', async () => {
   let drafted = false;
   let changed: ((event: { type: string }) => void) | undefined;
   window.watane = { call: vi.fn(async (name: string) => {

@@ -31,6 +31,7 @@ both capabilities use are in [the index](../FUNCTIONAL.md).
 - **F-MAP-1** An author raises a claim with its text. Two authors who raise the same text raise the same claim, except a position or a reading belongs to its question (F-DEL-2, F-DEL-6). Case, spacing and a final full stop do not count; a question mark does.
 - **F-MAP-2** An author raises an edge: a polarity, a source node and a target node, which may be an edge. The same three make the same edge.
 - **F-MAP-3** A node stays in the map while one raiser has not retracted it and it reaches a root through edges.
+  After a take-back removes other claims from the map, the page names those claims, says that the person's stances on them are kept, and offers a way to revisit each one.
 - **F-MAP-4** Nobody edits another author's node. Other words are a new claim.
 - **F-MAP-5** An ordinary claim or edge may sit in several deliberations of a space; it is one subject with one set of stances. A position or a reading is scoped to its question (F-DEL-2, F-DEL-6).
 
