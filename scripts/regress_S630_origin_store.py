@@ -64,14 +64,14 @@ def main():
         # The old preview's provider paths are relative to its mod folder, so
         # the detached checkout must sit beside attitudes, as the real mod does.
         old = ROOT.parent / f'{temp.name}-checkout'
-        cache = Path(os.environ.get('S630_MIGRATION_CACHE', temp / 'cache'))
-        present = subprocess.run(['git', 'cat-file', '-e', f'{PRE_S630_COMMIT}^{{commit}}'],
-                                 cwd=ROOT, text=True, capture_output=True)
-        if present.returncode != 0:
-            raise RuntimeError(f'pre-S630 fixture commit {PRE_S630_COMMIT} is unavailable; fetch the full repository history')
-        command('git', 'worktree', 'add', '--detach', str(old), PRE_S630_COMMIT)
+        cache = temp / 'cache'
         env = {**os.environ, 'WATANE_DEV_CACHE': str(cache)}
         try:
+            present = subprocess.run(['git', 'cat-file', '-e', f'{PRE_S630_COMMIT}^{{commit}}'],
+                                     cwd=ROOT, text=True, capture_output=True)
+            if present.returncode != 0:
+                raise RuntimeError(f'pre-S630 fixture commit {PRE_S630_COMMIT} is unavailable; fetch the full repository history')
+            command('git', 'worktree', 'add', '--detach', str(old), PRE_S630_COMMIT)
             old_port = start(old, env)
             old_home = home(cache, old_port)
             args = {'space': SPACE, 'subject': None, 'question': 'Should the town plant trees?', 'positions': ['Yes', 'No']}
@@ -111,9 +111,17 @@ def main():
             print('regress_S630_origin_store: old reads, voices, draft and take-back passed')
         finally:
             for mod in (ROOT, old):
-                subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(mod)], env=env,
-                               text=True, capture_output=True, timeout=30, check=False)
-            command('git', 'worktree', 'remove', '--force', str(old))
+                if mod.exists():
+                    try:
+                        subprocess.run(['watane-dev', 'serve', '--stop', '--dir', str(mod)], env=env,
+                                       text=True, capture_output=True, timeout=30, check=False)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+            subprocess.run(['git', 'worktree', 'remove', '--force', str(old)], cwd=ROOT,
+                           text=True, capture_output=True, check=False)
+            shutil.rmtree(old, ignore_errors=True)
+            subprocess.run(['git', 'worktree', 'prune', '--expire', 'now'], cwd=ROOT,
+                           text=True, capture_output=True, check=False)
 
 
 if __name__ == '__main__':

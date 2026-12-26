@@ -14,7 +14,7 @@ const oldRaise = entry('agent:local/deliberation', 'raise', 500, 'stated', 'call
 const oldPageDraft = entry('agent:local/deliberation', 'stance', 300, 'draft', 'caller:page;operation:stance');
 const agentDraft = entry('agent:local/deliberation', 'stance', 300, 'draft', 'caller:agent:research;operation:stance');
 const details: Record<string, unknown[]> = {
-  r: scenario === 'stance' ? [stance] : scenario === 'draft' ? [agentDraft] : scenario === 'old-raise' ? [oldRaise] : scenario === 'older-draft' ? [stance, oldPageDraft] : [],
+  r: ['stance', 'retract-stance'].includes(scenario) ? [stance] : scenario === 'draft' ? [agentDraft] : ['old-raise', 'retract-raise'].includes(scenario) ? [oldRaise] : scenario === 'older-draft' ? [stance, oldPageDraft] : [],
   c: [raise],
 };
 (window as unknown as { watane: unknown }).watane = {
@@ -27,7 +27,9 @@ const details: Record<string, unknown[]> = {
     if (name === 'api.inspect-question' || name === 'api.inspect') return { ok: { id: args.node, base: ['stance', 'older-draft'].includes(scenario) ? 760 : 500, credence: args.node === 'r' ? root.credence : 500, settled: true, semantics: 'dfquad-1', entries: details[args.node ?? ''] ?? [], arguments: [] } };
     if (name === 'api.stance-target') return { ok: { subject: 'local/deliberation#deliberation.claim:1', kind: kind('stance') } };
     if (scenario === 'refused' && name === 'api.stance') return { err: 'self_state_not_granted' };
+    if (scenario === 'retract-stance' && name === 'api.retract') return { err: 'page_stance_not_found' };
+    if (scenario === 'retract-raise' && name === 'api.retract') return { err: 'page_raise_not_found' };
     return { ok: [] };
   },
 };
-render(() => <main><Map space="demo" question="q" /></main>, document.getElementById('root')!);
+render(() => <main><Map space={scenario === 'shared-draft' ? 'shared:demo' : 'demo'} question="q" /></main>, document.getElementById('root')!);
