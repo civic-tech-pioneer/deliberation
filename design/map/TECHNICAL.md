@@ -593,7 +593,7 @@ Realises: –  the questions the human answers or a later change settles.
   The human decides.
 - **Q4 Stances from words.** How sure before "I think X" is a drafted stance?
 - **Q5 Agents ahead.** How many unread agent nodes before exploration waits?
-- **Known limit (S630 R1.2).** Confirming an earlier page draft in Attitudes after a newer direct page stance on the same node can replace that newer stance. The page marks the older pending draft before linking to Attitudes; C1 confirmation has no compare-with-current guard.
+- **Known limit (S630 R1.2).** Confirming a pending page draft in Attitudes when a direct page stance exists on the same node can replace that stance. C4 entries expose no time or order, so the page warns of replacement without claiming which entry is older; C1 confirmation has no compare-with-current guard.
 
 ## 8. Readings as roots
 

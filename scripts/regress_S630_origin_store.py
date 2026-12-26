@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 from c4_contracts import page, page_error
 
 ROOT = Path(__file__).resolve().parents[1]
+# This parent predates S630; origin/main will contain S630 after the slice merges.
+PRE_S630_COMMIT = 'f6f7ce283b28d170c6d916338ca7a1b45bef663c'
 SPACE = 's630-origin-store'
 LENS = {'voices': 'both', 'basis': 'both', 'dropped': []}
 
@@ -63,8 +65,11 @@ def main():
         # the detached checkout must sit beside attitudes, as the real mod does.
         old = ROOT.parent / f'{temp.name}-checkout'
         cache = Path(os.environ.get('S630_MIGRATION_CACHE', temp / 'cache'))
-        base = command('git', 'merge-base', 'HEAD', 'origin/main')
-        command('git', 'worktree', 'add', '--detach', str(old), base)
+        present = subprocess.run(['git', 'cat-file', '-e', f'{PRE_S630_COMMIT}^{{commit}}'],
+                                 cwd=ROOT, text=True, capture_output=True)
+        if present.returncode != 0:
+            raise RuntimeError(f'pre-S630 fixture commit {PRE_S630_COMMIT} is unavailable; fetch the full repository history')
+        command('git', 'worktree', 'add', '--detach', str(old), PRE_S630_COMMIT)
         env = {**os.environ, 'WATANE_DEV_CACHE': str(cache)}
         try:
             old_port = start(old, env)

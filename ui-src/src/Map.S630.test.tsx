@@ -112,11 +112,11 @@ it.each([
   expect(Array.from(host.querySelectorAll('.map-detail button')).some(button => button.textContent === 'Retract raise')).toBe(expected);
 });
 
-it('S630 r1 R1.2 P1.8 marks an older page draft and shows the current stance in the slider', async () => {
-  const entries = [
-    { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 730, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
-    { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 620, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' },
-  ];
+it.each(['draft first', 'stance first'])('S630 D2.2 pending draft beside current stance, %s', async order => {
+  const stance = { author: 'self', voice: 'self', kind: 'local/deliberation#deliberation.stance', 'per-mille': 730, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:caller:page;operation:stance' };
+  const draft = { author: 'self', voice: 'agent:local/deliberation', kind: 'local/deliberation#deliberation.stance', 'per-mille': 620, basis: 'opinion', state: 'draft', provenance: 'local/deliberation:demo:caller:page;operation:stance' };
+  // C4 entries expose no timestamp or order field; either chronology must get truthful copy.
+  const entries = order === 'draft first' ? [draft, stance] : [stance, draft];
   window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root] } };
     if (name === 'api.worklist') return { ok: [{ kind: 'confirm', node: 'r', priority: 1, detail: 'Confirm this draft in Attitudes' }] };
@@ -126,10 +126,10 @@ it('S630 r1 R1.2 P1.8 marks an older page draft and shows the current stance in 
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
-  await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('older than your current stance'));
+  await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('Confirming this draft will replace your current stance.'));
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
   expect(host.querySelector('#detail-stance')?.previousElementSibling?.textContent).toContain('73.0%');
   expect((host.querySelector('#detail-stance') as HTMLInputElement).value).toBe('730');
-  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('Older than your current stance');
+  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('Confirming this draft will replace your current stance.');
 });
