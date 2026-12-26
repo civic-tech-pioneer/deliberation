@@ -199,7 +199,6 @@ export default function Map(props: { space: string; question: string; state?: st
   const MARK_MS = 8000;
   const markTimers = new Set<ReturnType<typeof setTimeout>>();
   let readFor = '';
-  let skipStanceChange = false;
   const clearStanceNotice = () => { setDraftedNode(''); setTakenDrafted(''); };
   const mark = <T,>(set: (update: (current: Record<string, T>) => Record<string, T>) => void, ids: [string, T][]) => {
     if (!ids.length) return;
@@ -300,18 +299,17 @@ export default function Map(props: { space: string; question: string; state?: st
   const write = async (name: string, args: object) => {
     const asked = questionKey();
     clearStanceNotice();
-    if (name === 'stance') skipStanceChange = true;
     writeError = false; setError('');
     setBusy(true);
     try {
       await api(name, { space: props.space, ...args });
       if (asked !== questionKey()) return;
-      if (name === 'stance') { skipStanceChange = false; setDraftedNode((args as { node: string }).node); }
+      if (name === 'stance') setDraftedNode((args as { node: string }).node);
       await refresh();
       if (asked !== questionKey()) return;
       if (detail()) await inspect(detail()!.id, true);
       if (asked === questionKey()) setError('');
-    } catch (reason) { if (asked === questionKey()) { if (name === 'stance') skipStanceChange = false; writeError = true; setError(readableError(reason)); queueMicrotask(() => errorPanel?.focus()); } }
+    } catch (reason) { if (asked === questionKey()) { writeError = true; setError(readableError(reason)); queueMicrotask(() => errorPanel?.focus()); } }
     finally { if (asked === questionKey()) setBusy(false); }
   };
   const present = (id: string, seen = new Set<string>()): string => {
@@ -413,14 +411,14 @@ export default function Map(props: { space: string; question: string; state?: st
   const steer = async (node: string, mode: Steer) => {
     const asked = questionKey();
     setBusy(true);
-    try { await api('steer', { space: props.space, question: props.question, node, mode }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
+    try { await api('steer', { space: props.space, question: props.question, node, mode }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) { writeError = false; setError(''); } }
     catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
     finally { if (asked === questionKey()) setBusy(false); }
   };
   const confirmRoundDraft = async (draft: string) => {
     const asked = questionKey();
     setBusy(true);
-    try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
+    try { await api('confirm-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) { writeError = false; setError(''); } }
     catch (reason) {
       if (asked !== questionKey()) return;
       if (String(reason).includes('node_missing')) setRefusedDrafts(ids => [...ids, draft]);
@@ -431,7 +429,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const dismissRoundDraft = async (draft: string) => {
     const asked = questionKey();
     setBusy(true);
-    try { await api('dismiss-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) setError(''); }
+    try { await api('dismiss-round-draft', { space: props.space, question: props.question, draft }); if (asked !== questionKey()) return; await refresh(); if (asked === questionKey()) { writeError = false; setError(''); } }
     catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
     finally { if (asked === questionKey()) setBusy(false); }
   };
@@ -486,7 +484,7 @@ export default function Map(props: { space: string; question: string; state?: st
     setDetail(null);
     void refresh();
   });
-  onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) { if (skipStanceChange) skipStanceChange = false; else clearStanceNotice(); void refresh(); } }); });
+  onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
@@ -551,6 +549,6 @@ export default function Map(props: { space: string; question: string; state?: st
       <Proposals node={value().id} load={node => api<ProposalRecord[]>('proposals', { space: props.space, question: props.question, node })} present={present} onOpen={id => void inspect(id)} /></section>}</Show>
     <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) { writeError = true; setError('Enter a claim before raising it.'); return; } void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>
     <form onSubmit={event => { event.preventDefault(); if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise edge</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'own' }); }}><h4>Give a stance</h4><Show when={draftedNode()}><p role="status">{props.space.startsWith('shared:') ? 'Your stance is pending confirmation in Attitudes.' : 'Your stance counts now. The answer and cruxes include it.'}</p></Show><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => setStanceNode(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">State your stance</button></form></section>
+    <form onSubmit={event => { event.preventDefault(); if (!stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'own' }); }}><h4>Give a stance</h4><Show when={draftedNode()}><p role="status">{props.space.startsWith('shared:') ? 'Your stance is pending confirmation in Attitudes.' : 'Your stance counts now. The answer and cruxes include it.'}</p></Show><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => { clearStanceNotice(); setStanceNode(event.currentTarget.value); }}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button disabled={busy()} type="submit">State your stance</button></form></section>
   </section>;
 }
