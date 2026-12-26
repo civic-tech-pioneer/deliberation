@@ -4,6 +4,25 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S630: what a person says on deliberation's page counts at once as theirs (Initiative part: dogfood-triage / D2)
+Main line (story DT4). Sketched 2026-12-26 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs: it changes which calls may speak as the person. No spec-check of its own: deliberation's consult read the owning sections.
+Ledger: https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md. Part D2, verbatim: "a stance, claim or edge the person gives on deliberation's own page counts at once as theirs (attitudes F-AGT-6, C-state); every other caller (a calling mod such as triage, roles, the extractor, toolset agents, timers) keeps its agent voice or drafts; the page can retract that stance; F-PAG-5 and F-USE-2 rewritten with the map TECHNICAL lines on page drafts. VISION unchanged: V6 covers what agents do in a person's name".
+Builds on attitudes A4 (S626), merged: attitudes main c7d575e7, `api.state-as`, `api.retract-as`, `api.attributions`.
+Story and demo: Merlijn opens a tested top item of his board on deliberation's page and gives his stance on the crux. The answer moves at once, and he never visits Attitudes.
+Contract C-state (provider attitudes, built), verbatim: "In a local space, a mod approved to write a kind can state and retract attitudes of that kind as the participant's or as an agent's, as it says, and each counts at once. When it acts for another mod it can name that mod; the participant and every reader see both. The named mod is the caller's word, not checked. Agent statements made for different mods on one subject and kind stay current side by side. An approval given before this exists does not allow statements as the participant's until the participant, told what it means, allows that; what it allowed before still works. A shared space refuses direct statements by mods as today. Existing calls and compiled consumers are unchanged."
+
+Outcomes:
+1. On deliberation's page a person's stance on a node counts at once as theirs: the credence, the answer and the cruxes move with it, a newer stance replaces it, and "retract" on the page removes it, with no visit to Attitudes (F-PAG-5, F-STN-1).
+2. A claim or an edge the person raises on the page is theirs at once, shown as raised by them and not in deliberation's agent voice; raising still gives no stance (F-PAG-5, F-STN-2).
+3. Every other caller keeps what it has today: another mod, a toolset agent, a role, the extractor, an imported transcript and a timer state in their own agent voice or draft, also when they ask for the person's voice. A drafted stance still needs the person's confirmation (F-USE-2, F-ROL-2, F-TRN-3).
+4. When attitudes returns `self_state_not_granted`, the page stores nothing, keeps what the person entered, and says "Deliberation can't state as you yet. Allow it on Attitudes, then try again." with the link; it is never turned into a draft. Page drafts made before this slice stay pending and can still be confirmed or dropped (F-PAG-5).
+5. A question, map and stance made by the current release read the same after the update, and nodes the page raised before keep the raiser they had. Tested from a store written by origin/main's code (F-PAG-7, F-MAP-5).
+6. F-PAG-5 and F-USE-2 say this: what a person gives on deliberation's own page is theirs at once; nothing any other caller gives becomes a person's stance without their confirmation. TECHNICAL 4 and 5 and design/TECHNICAL.md say what the code does, with a Not protected line: attitudes takes deliberation's word that the person acted on its page (F-USE-2).
+
+- Design (`deputy compares`; the page as built, its kit and tokens, no new layout). Who: a person who disagrees with a claim and wants the answer to take that in. The stance control stays; after it, the percentage reads as the person's own, with a quiet "Retract"; no text tells them to confirm. The pending mark and the link to Attitudes stay only on drafts that others made in their name. Works at 375 px and by keyboard.
+- Touches: `logic/src/` (`writes.rs`, `catalog.rs`, `read.rs`, `lib.rs`), `wit/`, `ui-src/`, `ui/`, `tests/`, `scripts/`, `design/`, `check.sh`, `.github/workflows/factory-ci.yml` (watane pin 0.1.5-rc.10 to the published 0.2.0, Linux archive digest `4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68`).
+- Constraints: C4 stays additive, so triage's compiled copy keeps working. Only the host's caller identity decides that a call came from the page, never an argument. Shared spaces stay as they are. Fakes only (no real Claude, Jev or key). Leaves out: a stance through another mod as the person, and any change in attitudes or triage.
+
 ## Sketched
 
 
@@ -20,6 +39,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-26 (Deputy Scissors) S630: only deliberation's own page speaks as the person; a claim or edge raised there before this slice keeps its old raiser. Undo: cheap.
 - 2026-12-21 (Deputy Paper) S614 sketched for triage S613 r2 BLOCKED (verified: runner.rs MAX_ATTEMPTS caps role_disabled judge steps; map TECHNICAL 4 exempts only proposers). Extends the existing proposer rule to judges; the role-wait schedule is not "polling for an answer" under the async-first hold. Not widening attitudes api.roles (owner_only stays). Undo: cheap.
 - 2026-12-19 (Deputy Scissors) S595 sketched from ready ledger part without its own spec-check (the decompose consults read the handler and its TECHNICAL section; contract C1-SP as built by attitudes#212). Undo: cheap.
 - 2026-12-18 (Deputy Scissors) S586 r2 STALLED (4/9, 4/9): F2.1 (live C4 check cannot hold a round open) ACCEPTED as a known limit (map TECHNICAL 4, beside AR2.1), no sibling mock change; one focused round on the Govern re-read path with a cut rule for the cross-tab case. r3 0/5 approve. Undo: a sibling mock change in agentic-harness that holds a round open.
