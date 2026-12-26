@@ -53,8 +53,7 @@ A judge owns its `judge-claim` and `judge-edge` voices by their shared checked l
 When a labelled impression exists for the same judge and node, it supersedes the legacy unlabelled impression even if the labelled voice is muted. Legacy unlabelled impressions retain
 their direct capability voice and provenance label, and remain readable.
 Legacy impressions can be muted only by their shared voice until re-judged under a labelled relay.
-A C5 proposer uses its own role voice. A page stance stays a C1 draft for
-confirmation on Attitudes. Other direct writes continue in the capability
+A C5 proposer uses its own role voice. A stance from deliberation's own page is a direct C1 self statement and counts immediately. Other direct writes continue in the capability
 voice; outside caller stances can still replace each other. Judge
 disagreement considers only current impressions in each judge voice.
 Roots: the union of current `setup` roots, by id. A question's map: every
@@ -349,7 +348,7 @@ C1 raises, stances and impressions with author, voice, basis, state and provenan
 Raises are for VoiceMark attribution and retraction controls, not percentages.
 C1 has no history read, so `inspect` returns current entries only, and the
 page says so. The map uses `inspect-question` so detail applies that question's judges and mutes; the legacy unscoped `inspect` shows only impressions allowed by every question containing the node.
-For a relay shown by unscoped `inspect` across several questions, resolved provenance uses `participant:multiple-questions`, which the page labels as participants in multiple questions. New direct C4 raises record `question:<id>` in provenance; the page marks a raise from another question only when that id differs from the selected question. Page raises share the capability voice, so a later raise of the same claim from another question replaces the earlier raise and its `question:` id; the mark then shows on one side only: the earlier question shows "also raised from another question", the later one shows nothing. Older and other raises without this field have no cross-question marker.
+For a relay shown by unscoped `inspect` across several questions, resolved provenance uses `participant:multiple-questions`, which the page labels as participants in multiple questions. New direct C4 raises record `question:<id>` in provenance; the page marks a raise from another question only when that id differs from the selected question. New page raises share the person's self voice, so a later raise of the same claim from another question replaces the earlier self raise and its `question:` id. Earlier page raises retain their agent voice and raiser. Older and other raises without this field have no cross-question marker.
 Transcript-only detail shows the node's raises and stances with provenance, but no impressions.
 `root-credence` gives per-mille,
 semantics and settled. `crux` gives VoI and sway as finite floats, top three
@@ -359,23 +358,14 @@ while the reader has no stance on it (voice `self`, stated or draft) and a
 `stance` item only while the node has no person's stance (any voice not
 `agent:`).
 
-`write-mode` is `own` or `draft`. A person's page stance is a
-`draft` for the participant to confirm. The page shows its pending state and a
-link to the attitudes page, where the participant confirms it; only then
-does it count and move the answer and cruxes. Callers cannot name an
+`write-mode` is `own` or `draft`. The authenticated host caller identity `page`, with `own`, uses C1 `state-as` and `retract-as` with voice `self`. Its stance replaces the person's current stance and moves the answer and cruxes at once. Its raise has the person as raiser and gives no stance. Other callers' `own` writes stay in the capability's agent voice; their `draft` writes stay pending for confirmation. A refused `self_state_not_granted` page raise removes a newly allocated node from deliberation's visible mapping and never drafts it. Existing page drafts remain pending. Callers cannot name an
 arbitrary author or role voice. The
 caller is in C1 provenance. A role's identity and voice are supplied by C1's
 role mechanism. An edge is a subject whose source or target may be another
 edge. `raise-claim` either has both target and polarity or neither. Raising
 never gives a stance. A stance is 0–1000; an impression is an assessment.
-`retract` with `mode: own` clears only deliberation's own C1 voice, including
-page-raised nodes that carry its voice; a page stance is a draft and is dropped
-by the participant on the Attitudes page. The detail puts that draft's Drop
-link beside its percentage. A confirmed person's stance has C1 voice `self`.
-Deliberation has no participant-authenticated C1 clear for it, so its detail
-offers only an Attitudes link: `stance-target` hands the participant to
-Attitudes' current-stance Retract control, where a confirmed stance is
-cleared. C1's voice check is unchanged.
+`retract` with `mode: own` clears the person's self voice only for the authenticated page caller; for other callers it clears deliberation's agent voice. The page puts Retract beside the person's current stance. Old drafts retain their Drop link to Attitudes. `stance-target` remains available for a caller to open Attitudes' current stance view.
+Only the direct C4 `raise-claim`, `raise-edge`, `stance` and `retract` exports select that page path. An import or draft confirmation called from the page remains an extractor or role action. Not protected: Attitudes takes deliberation's word that these direct calls came from the person's page action; it cannot verify the UI action itself.
 
 The world imports C1 API, C5 sessions, C7 timers and timer sink,
 C8 judge, and host state and caller; it exports `api`, timer sink and
@@ -573,7 +563,7 @@ it claims (attitudes `F-APP-5`).
   typed live demo calls `open` in `demo` on the viewer's question, then
   `govern` with `proposer`, `proposer-2`, `jev`, one round and four claims;
   the map's Exploration and failure lines show the live status (F-PAG-6,
-  attitudes `F-SHW-1`). The person may confirm a draft stance in Attitudes
+  attitudes `F-SHW-1`). A stance on deliberation's own page counts immediately;
   to move the answer. First-use grants and role enablement are needed as
   section 5 says.
 - **Live.** The page re-reads on Watane's `event`/`changed` with matching
@@ -582,11 +572,7 @@ it claims (attitudes `F-APP-5`).
   changed events into one refresh at a time and reads answers and node details
   in batches of eight to stay below the host's 32 page calls per socket.
   C1 marks every
-  confirmed draft `agent-assisted:`, so a page-authored draft and an
-  agent-authored draft share the same label after confirmation. The kit
-  shows `agent:local/deliberation` on a person's row when the capability
-  supplied its agent voice; hiding that voice id needs an Attitudes kit
-  change.
+  confirmed draft `agent-assisted:`. Earlier page drafts and agent drafts still carry their old voices and confirmation labels. C1 attribution reads are batched to at most 1024 ids and can fail without blocking the page.
 
 The Chromium layout check (`ui-src/scripts/layout.mjs`, `.github/workflows/layout-ci.yml`) runs at 375 and 1280 px. It measures nested argument widths, the two-line crux clamp, transcript clipping, the selected-line frame and reduced motion. Its markup is a hand-written fixture using the page's CSS; the check also applies a bad frame and clipped transcript mutation to prove those measurements fail.
 
@@ -619,9 +605,8 @@ Realises: –  the rules in force with their reasons.
 
 | Rule in force | Reason | Cost to undo |
 |---|---|---|
-| A page raise uses deliberation's capability voice, so it cannot be identified as the person's own raise. | C1 stamps the immediate caller; a participant-signed raise needs C1 support. | A C1 change and a voice migration. |
 | A quit between allocating a C1 subject and committing its local public-to-physical mapping can leave an unreachable C1 subject, and a retried confirmation may allocate another. | The gap is narrow and closing it needs C1 to allocate and record the mapping in one write. | An idempotent C1 allocation keyed by the draft receipt. |
-| A page raise with the same text replaces the extractor's raise; the transcript record still identifies the source turn. | Both use the capability voice. | Per-role voices in C1. |
+| An older page raise with the same text can replace the extractor's raise; new page raises use self and keep the extractor's agent raise alongside. | Older raises used the capability voice and retain that attribution. | Migrating old raises to self would change what the person said. |
 | After a proposer role is enabled on an open question, the old off line may stay about 40 seconds until pickup. | C4 `api.map` exposes no pending-role state to tell waiting from pickup. | A pending-role field in `map`. |
 | If one caller creates a paused preview and another caller retries it, creator authorization refuses the retry with `not_creator`; use a new empty preview space. | Only the creator governs a question. | A preview owned by the space, not the caller. |
 | A role-refused preview can add a paused question in a space whose only live attitudes come from another capability. | C1 `replay` checks roles before live attitudes, and deliberation reads no other capability. | The check order in attitudes C1. |
