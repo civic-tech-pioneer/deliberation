@@ -383,7 +383,7 @@ export default function Map(props: { space: string; question: string; state?: st
   /** The worklist's needs in words (F-WLS-1); each item is taken in place (F-SHW-5). */
   const needLabel = (kind: string) => kind === 'crux' ? 'Crux without your stance' : kind === 'stance' ? 'Needs a stance' : kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression';
   const openWork = () => workItems().filter(item => liveNodes().some(node => node.id === item.node));
-  const hasOlderPageDraft = (node: string) => {
+  const hasPageDraftBesideStance = (node: string) => {
     const entries = summaries()[node]?.entries ?? [];
     return entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).startsWith('caller:page;'))
       && entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self' && entry.state === 'stated');
@@ -510,7 +510,7 @@ export default function Map(props: { space: string; question: string; state?: st
       </article>}</For>
     </details>
     <div class="map-board"><div class="map-side"><div class="map-worklist"><For each={[questionKey()]}>{() => <Worklist items={kitItems()} onTake={take} />}</For><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
-      <Show when={openWork().some(item => item.kind === 'confirm' && hasOlderPageDraft(item.node))}><p class="map-draft-warning" role="status">A pending page draft is older than your current stance. Confirming it in Attitudes will replace that stance.</p></Show>
+      <Show when={openWork().some(item => item.kind === 'confirm' && hasPageDraftBesideStance(item.node))}><p class="map-draft-warning" role="status">Confirming this draft will replace your current stance.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
         <Show when={item().kind === 'confirm'} fallback={<>
@@ -538,7 +538,7 @@ export default function Map(props: { space: string; question: string; state?: st
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <Show when={!nodes.some(node => node.id === value().id) && !value().entries.some(entry => entry.kind.endsWith('deliberation.impression'))}><p>This transcript claim is not connected to this question yet. Judge impressions appear here once it is connected.</p></Show>
       <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
-        <Show when={canDrop(entry) && value().entries.some(other => other.kind.endsWith('deliberation.stance') && other.voice === 'self' && other.state === 'stated')}><span>Older than your current stance. Confirming it will replace that stance. </span></Show>
+        <Show when={canDrop(entry) && value().entries.some(other => other.kind.endsWith('deliberation.stance') && other.voice === 'self' && other.state === 'stated')}><span>Confirming this draft will replace your current stance. </span></Show>
         <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
         <Show when={canOpen(entry)}><button type="button" class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.stance', mode: 'own' })}>Retract</button></Show>
       </> : undefined }))} /></div>

@@ -31,7 +31,7 @@ try {
         await page.locator('.map-node-card button').first().click();
         const detail = page.locator('.map-detail');
         await detail.waitFor();
-        const marker = { stance: 'Retract', draft: 'agent (research)', 'old-raise': 'Retract raise', 'older-draft': 'Older than your current stance.' }[scenario];
+        const marker = { stance: 'Retract', draft: 'agent (research)', 'old-raise': 'Retract raise', 'older-draft': 'Confirming this draft will replace your current stance.' }[scenario];
         await detail.getByText(marker, { exact: scenario !== 'older-draft' }).first().waitFor();
         await detail.screenshot({ path: join(images, `${scenario}-${width}.png`), animations: 'disabled' });
         if (scenario === 'older-draft') {
