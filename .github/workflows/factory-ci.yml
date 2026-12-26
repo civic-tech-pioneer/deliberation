@@ -51,6 +51,8 @@ jobs:
     if: ${{ !cancelled() }}  # a failed scope job means "code": the gate runs, never skips
     runs-on: ubuntu-latest  # gates run on Linux, releases on macOS (the human, 2026-12-01; S281)
     timeout-minutes: 30
+    env:
+      WATANE_VERSION: 0.2.0
     steps:
       - name: Planning files only
         if: needs.scope.outputs.code == 'false'
@@ -59,6 +61,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: deliberation
+          fetch-depth: 0  # S630 keeps a regression on a store written by origin/main.
           persist-credentials: false
       - name: C1 source and UI kit contract
         if: needs.scope.outputs.code != 'false'
@@ -95,7 +98,6 @@ jobs:
       - name: watane-dev from watane's Linux release (a mod's gate needs it)
         if: needs.scope.outputs.code != 'false' && hashFiles('deliberation/wit/world.wit') != ''
         env:
-          WATANE_VERSION: 0.2.0
           # The archive's digest, pinned here: release assets can be replaced, a commit here cannot (S281 F1.1).
           WATANE_SHA256: 4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68
         run: |
@@ -118,6 +120,6 @@ jobs:
         if: needs.scope.outputs.code != 'false'
         env:
           WATANE_FAKE_CLAUDE: ${{ github.workspace }}/watane/target/debug/fake-claude
-          WATANE_DEV_BIN_DIR: ${{ runner.temp }}/watane-0.2.0-x86_64-unknown-linux-gnu/bin
+          WATANE_DEV_BIN_DIR: ${{ runner.temp }}/watane-${{ env.WATANE_VERSION }}-x86_64-unknown-linux-gnu/bin
         working-directory: deliberation
         run: bash -c "$(sed -n 's/^gate *= *"\(.*\)".*/\1/p' factory/config.toml | head -1)"

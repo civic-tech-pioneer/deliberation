@@ -428,6 +428,13 @@ def main():
             'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
         assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'self'
                    for e in retained['entries']), retained
+        # F-USE-2: a toolset/capability caller cannot retract the person's confirmed transcript raise.
+        mcp_error(preview, 'retract', {'space': SPACE, 'node': claim_id,
+                  'kind': 'deliberation.raise', 'mode': 'own'})
+        still_retained = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': claim_id,
+            'lens': {'voices': 'both', 'basis': 'both', 'dropped': []}})
+        assert any(e['kind'].endswith('deliberation.raise') and e['voice'] == 'self'
+                   for e in still_retained['entries']), still_retained
         # F-TRN-2, F-TRN-4: rule stances from nobody are rejected, with a reason.
         nobody = page(port, 'deliberation', 'api.import-transcript', {
             'space': SPACE, 'question': first,
@@ -713,7 +720,7 @@ def main():
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
         assert any(e['provenance'].endswith(';outside-knowledge') for e in detail['entries']), detail
         govern_judges([], None)
-        # F-STN-1: through api, a newer agent-voice stance replaces the older; retract removes it.
+        # F-STN-1: through the page API, a newer self stance replaces the older; retract removes it.
         for value in (300, 700):
             page(port, 'deliberation', 'api.stance', {
                 'space': SPACE, 'node': no, 'per-mille': value, 'basis': 'opinion', 'mode': 'own',
@@ -732,6 +739,9 @@ def main():
             'space': SPACE, 'node': no, 'kind': 'deliberation.stance', 'mode': 'own',
         })
         assert no_answer() == 500
+        assert page_error(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': no, 'kind': 'deliberation.stance', 'mode': 'own',
+        }) == 'page_stance_not_found'
         detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': no, 'lens': lens})
         assert not any(e['kind'].endswith('deliberation.stance') for e in detail['entries']), detail
         # F-MAP-3: a node is in the map only while it is raised and reaches a root through edges.
@@ -751,6 +761,9 @@ def main():
             'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
         })
         assert loose not in second_nodes()
+        assert page_error(port, 'deliberation', 'api.retract', {
+            'space': SPACE, 'node': loose, 'kind': 'deliberation.raise', 'mode': 'own',
+        }) == 'page_raise_not_found'
         # F-MAP-4 (#123 F1.1): another wording is a new claim. Confirming a
         # draft puts its first claim in the person's voice; a new page raise is theirs too.
         a_claim = page(port, 'deliberation', 'api.raise-claim', {
@@ -776,6 +789,14 @@ def main():
             'target': no, 'polarity': 'support', 'mode': 'own',
         })
         assert b_claim != a_claim and {a_claim, b_claim} <= second_nodes()
+        # S630 F-USE-2: a toolset caller's `own` does not retract A's confirmed self raise.
+        mcp_error(preview, 'retract', {'space': SPACE, 'node': a_claim,
+                  'kind': 'deliberation.raise', 'mode': 'own'})
+        assert a_raises() == a_raises_before, a_raises()
+        mcp_error(preview, 'stance', {'space': SPACE, 'node': a_claim,
+                  'per-mille': 600, 'basis': 'opinion', 'mode': 'own'})
+        a_detail = page(port, 'deliberation', 'api.inspect', {'space': SPACE, 'node': a_claim, 'lens': lens})
+        assert [e['voice'] for e in a_detail['entries'] if e['kind'].endswith('deliberation.stance')] == ['agent:local/deliberation'], a_detail
         # F-PAG-5: the person can now retract that confirmed self raise on this page.
         page(port, 'deliberation', 'api.retract', {
             'space': SPACE, 'node': a_claim, 'kind': 'deliberation.raise', 'mode': 'own',

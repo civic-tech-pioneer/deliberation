@@ -120,13 +120,12 @@ const provenanceLabel = (entry: Entry, space: string) => {
 const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space) === 'recorded') &&
   entries.some(entry => entry.kind.endsWith('deliberation.impression') && (entrySource(entry, space).startsWith('judge:jev;') || entrySource(entry, space).includes(';judge:jev;')));
-const attitudesUrl = (space: string, drafts = true, target?: { subject: string; kind: string } | null) => {
+const attitudesUrl = (space: string, drafts = true) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
   if (!url.hostname.startsWith('attitudes.')) url.hostname = `attitudes.${url.hostname}`;
   url.pathname = '/';
   url.search = `?space=${encodeURIComponent(space)}`;
-  if (target) { url.searchParams.set('subject', target.subject); url.searchParams.set('kind', target.kind); }
   url.hash = drafts ? '#drafts' : '';
   return url.toString();
 };
@@ -163,7 +162,6 @@ export default function Map(props: { space: string; question: string; state?: st
   const [sourceNode, setSourceNode] = createSignal<string | null>(null);
   const [transcripts, setTranscripts] = createSignal<TranscriptRecord[]>([]);
   const [transcriptNodes, setTranscriptNodes] = createSignal<TranscriptNode[]>([]);
-  const [attitudeTarget, setAttitudeTarget] = createSignal<{ subject: string; kind: string } | null>(null);
   const [utterances, setUtterances] = createSignal<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>([]);
   const showTranscriptLine = (line: { transcript: string; turn: number }) => {
     setSelectedLine({ transcript: line.transcript, turn: line.turn });
@@ -174,6 +172,8 @@ export default function Map(props: { space: string; question: string; state?: st
     });
   };
   const [error, setError] = createSignal('');
+  let writeError = false;
+  let errorPanel: HTMLParagraphElement | undefined;
   const [busy, setBusy] = createSignal(false);
   const [draftedNode, setDraftedNode] = createSignal('');
   const [claimText, setClaimText] = createSignal('');
@@ -230,21 +230,7 @@ export default function Map(props: { space: string; question: string; state?: st
       if (detail() && !liveNodes(map.nodes).some(node => node.id === detail()!.id)) setDetail(null);
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
-      if (!afterWrite) {
-        const pending = [draftedNode(), takenDrafted()].filter(Boolean);
-        for (const id of new Set(pending)) {
-          if (worklist.some(item => item.kind === 'confirm' && item.node === id)) continue;
-          if (!map.nodes.some(node => node.id === id)) {
-            // C4 omits transcript-only drafts from this question's worklist.
-            // Inspect that node's attitudes before removing either pending note.
-            const inspected = await api<Detail>('inspect', { space: props.space, node: id, lens: lensArg() }).catch(() => null);
-            if (current !== request || !inspected || !Array.isArray(inspected.entries)) continue;
-            if (inspected.entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft')) continue;
-          }
-          if (draftedNode() === id) setDraftedNode('');
-          if (takenDrafted() === id) setTakenDrafted('');
-        }
-      }
+      if (!afterWrite) { setDraftedNode(''); setTakenDrafted(''); }
       if (current !== request) return;
       mark(setMovers, moved); mark(setArrived, fresh);
       // S331: sway on every node and the exploration plan; a backend without them leaves the map as it was.
@@ -274,9 +260,8 @@ export default function Map(props: { space: string; question: string; state?: st
       }
       if (current === request) {
         setSummaries(Object.fromEntries(details.filter((row): row is readonly [string, Detail] => row !== null)));
-        setError('');
       }
-    } catch (reason) { if (current === request) setError(readableError(reason)); }
+    } catch (reason) { if (current === request && !writeError) setError(readableError(reason)); }
   };
   let refreshing: Promise<void> | null = null;
   let refreshQueued = false;
@@ -301,18 +286,21 @@ export default function Map(props: { space: string; question: string; state?: st
     setSelectedLine(null);
     setSourceNode(null);
     try {
-      const [nextDetail, target, lines] = await Promise.all([
+      const [nextDetail, lines] = await Promise.all([
         api<Detail>('inspect-question', { space: props.space, question: props.question, node: id, lens: lensArg() }),
-        api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id }).catch(() => null),
         api<{ transcript: string; turn: number; speaker: string; quote: string | null }[]>('utterances', { space: props.space, node: id }).catch(() => []),
       ]);
       if (asked !== questionKey()) return;
-      setDetail(nextDetail); setAttitudeTarget(target); setUtterances(lines); setError('');
+      setDetail(nextDetail); setUtterances(lines);
+      const own = nextDetail.entries.find(entry => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self' && entry.state === 'stated');
+      if (own) setStanceValue(own['per-mille']);
+      writeError = false; setError('');
     }
     catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
   };
   const write = async (name: string, args: object) => {
     const asked = questionKey();
+    writeError = false; setError('');
     setBusy(true);
     try {
       await api(name, { space: props.space, ...args });
@@ -322,7 +310,7 @@ export default function Map(props: { space: string; question: string; state?: st
       if (asked !== questionKey()) return;
       if (detail()) await inspect(detail()!.id);
       if (asked === questionKey()) setError('');
-    } catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
+    } catch (reason) { if (asked === questionKey()) { writeError = true; setError(readableError(reason)); queueMicrotask(() => errorPanel?.focus()); } }
     finally { if (asked === questionKey()) setBusy(false); }
   };
   const present = (id: string, seen = new Set<string>()): string => {
@@ -365,9 +353,16 @@ export default function Map(props: { space: string; question: string; state?: st
     const node = item.detail.match(/\[([^\]]+)\]/)?.[1] ?? item.node;
     return readableError(item.detail.replace(/ ?\[[^\]]+\]/, ''), liveNodes().some(row => row.id === node) ? present(node) : 'this claim');
   };
-  /** A row's own actions in the detail (F-CRD-5): drop a page draft, or open your stance in Attitudes. */
+  /** A row's own actions in the detail (F-CRD-5): drop a page draft or retract a self stance. */
   const canDrop = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).includes('caller:page;');
   const canOpen = (entry: Entry) => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self';
+  const canRetractRaise = (entry: Entry) => {
+    const source = entrySource(entry, props.space);
+    return entry.kind.endsWith('deliberation.raise')
+      && (entry.voice === 'self' || entry.voice === 'agent:local/deliberation')
+      && /^caller:page;operation:raise-(?:claim|edge)(?:;|$)/.test(source)
+      && !source.includes(';role-result:') && !source.includes(';operation:transcript:');
+  };
   const isCrux = (id: string) => cruxes().some(crux => crux.node === id);
   const isRaiser = (entry: Entry) => entry.kind.endsWith('deliberation.raise') && !entrySource(entry, props.space).includes(';role-result:') && !entry.voice.includes('/proposer-');
   const raisers = (id: string) => summaries()[id]?.entries.filter(isRaiser) ?? [];
@@ -388,6 +383,11 @@ export default function Map(props: { space: string; question: string; state?: st
   /** The worklist's needs in words (F-WLS-1); each item is taken in place (F-SHW-5). */
   const needLabel = (kind: string) => kind === 'crux' ? 'Crux without your stance' : kind === 'stance' ? 'Needs a stance' : kind === 'confirm' ? 'Draft to confirm' : 'Needs an impression';
   const openWork = () => workItems().filter(item => liveNodes().some(node => node.id === item.node));
+  const hasOlderPageDraft = (node: string) => {
+    const entries = summaries()[node]?.entries ?? [];
+    return entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.state === 'draft' && entrySource(entry, props.space).startsWith('caller:page;'))
+      && entries.some(entry => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self' && entry.state === 'stated');
+  };
   const kitRows = createMemo(() => openWork().map(item => [item, { id: `${questionKey()}:${item.kind}:${item.node}`, subject: present(item.node), need: needLabel(item.kind), reason: item.detail, priority: Math.round(item.priority * 100) / 100 }] as const));
   const kitItems = () => kitRows().map(([, row]) => row);
   let takenPanel: HTMLElement | undefined;
@@ -472,11 +472,11 @@ export default function Map(props: { space: string; question: string; state?: st
       setFailures([]); setWorkItems([]); setSummaries({}); setSways({});
       setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
       setTaken(null); setTakenDrafted(''); setFromLine([]); setSelectedLine(null); setSourceNode(null);
-      setDraftedNode(''); setRefusedDrafts([]); setAttitudeTarget(null); setUtterances([]);
+      setDraftedNode(''); setRefusedDrafts([]); setUtterances([]);
       setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
       setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setTakenValue(500);
       setBusy(false); setSwayShown(''); setResearchFailed(false);
-      setPrior({}); setMovers({}); setArrived({}); setError('');
+      setPrior({}); setMovers({}); setArrived({}); writeError = false; setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
       readFor = '';
     }
@@ -488,7 +488,7 @@ export default function Map(props: { space: string; question: string; state?: st
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
-    <Show when={error()}><p role="alert" class="error">{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Open settings</a></Show></p></Show>
+    <Show when={error()}><p role="alert" class="error" tabindex="-1" ref={errorPanel}>{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Open Attitudes for this space</a></Show></p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item) || disabledJudge(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
       <Show when={value().outcome}><p>{value().outcome}</p></Show>
@@ -510,6 +510,7 @@ export default function Map(props: { space: string; question: string; state?: st
       </article>}</For>
     </details>
     <div class="map-board"><div class="map-side"><div class="map-worklist"><For each={[questionKey()]}>{() => <Worklist items={kitItems()} onTake={take} />}</For><Show when={kitItems().length === 0}><p class="map-empty">Nothing to do here.</p></Show>
+      <Show when={openWork().some(item => item.kind === 'confirm' && hasOlderPageDraft(item.node))}><p class="map-draft-warning" role="status">A pending page draft is older than your current stance. Confirming it in Attitudes will replace that stance.</p></Show>
       <Show when={openWork().some(item => item.kind === 'confirm')}><a href={attitudesUrl(props.space)}>Confirm pending drafts in Attitudes</a></Show>
       <Show when={taken()}>{item => <section class="map-taken" aria-label="Taken item" tabindex="-1" ref={takenPanel}><h3>{needLabel(item().kind)}: {present(item().node)}</h3>
         <Show when={item().kind === 'confirm'} fallback={<>
@@ -537,12 +538,13 @@ export default function Map(props: { space: string; question: string; state?: st
       <ul class="map-raiser-values"><For each={value().entries.filter(isRaiser)}>{entry => <li><VoiceMark voice={entry.voice} /><span>Raised by {judgeLabel(entry, props.space)}</span></li>}</For></ul>
       <Show when={!nodes.some(node => node.id === value().id) && !value().entries.some(entry => entry.kind.endsWith('deliberation.impression'))}><p>This transcript claim is not connected to this question yet. Judge impressions appear here once it is connected.</p></Show>
       <div class="map-detail-attitudes"><DetailAttitudes rows={value().entries.filter(entry => !entry.kind.endsWith('deliberation.raise')).map(entry => ({ subject: `${percent(entry['per-mille'])} · ${entry.kind.endsWith('deliberation.impression') ? 'impression' : 'stance'}`, author: judgeLabel(entry, props.space), voice: entry.voice === 'self' ? '' : entry.voice, basis: entry.basis, state: entry.state, provenance: provenanceLabel(entry, props.space), history: 'Current only', actions: canDrop(entry) || canOpen(entry) ? <>
+        <Show when={canDrop(entry) && value().entries.some(other => other.kind.endsWith('deliberation.stance') && other.voice === 'self' && other.state === 'stated')}><span>Older than your current stance. Confirming it will replace that stance. </span></Show>
         <Show when={canDrop(entry)}><a href={attitudesUrl(props.space)}>Drop this draft in Attitudes</a></Show>
         <Show when={canOpen(entry)}><button type="button" class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.stance', mode: 'own' })}>Retract</button></Show>
       </> : undefined }))} /></div>
       <Show when={utterances().length}><div class="map-detail-source"><h4>From the transcript · {utterances().length} source {utterances().length === 1 ? 'line' : 'lines'}</h4><ul><For each={utterances()}>{line => <li><button type="button" class="map-link" aria-current={selectedLine()?.transcript === line.transcript && selectedLine()?.turn === line.turn ? 'location' : undefined} onClick={() => showTranscriptLine(line)}>Transcript {line.transcript.slice(0, 12)}, turn {line.turn}, {line.speaker}</button><Show when={line.quote}>: “{line.quote}”</Show></li>}</For></ul></div></Show>
       <h4>Give a stance on {present(value().id)}</h4><label for="detail-stance">Your credence: {percent(stanceValue())}</label><input id="detail-stance" type="range" min="0" max="1000" step="10" value={stanceValue()} onInput={event => setStanceValue(Number(event.currentTarget.value))} /><button disabled={busy()} onClick={() => void write('stance', { node: value().id, 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'own' })}>State your stance</button>
-      <Show when={value().entries.some(entry => entry.kind.endsWith('deliberation.raise') && entry.voice === 'self' && entrySource(entry, props.space).startsWith('caller:page;') && !entrySource(entry, props.space).includes(';role-result:') && !entrySource(entry, props.space).includes(';operation:transcript:'))}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract raise</button></Show>
+      <Show when={value().entries.some(canRetractRaise)}><button class="secondary" disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul>
       <Proposals node={value().id} load={node => api<ProposalRecord[]>('proposals', { space: props.space, question: props.question, node })} present={present} onOpen={id => void inspect(id)} /></section>}</Show>
     <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (!claimText().trim()) { setError('Enter a claim before raising it.'); return; } void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button disabled={busy()} type="submit">Raise claim</button></form>

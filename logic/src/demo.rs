@@ -78,7 +78,7 @@ async fn replay(space: &str) -> Result<String, String> {
     }
     // The owned claim can be seeded without adding a question to the live list.
     // C1 decides whether the whole space is eligible for recorded replay.
-    let root = open::claim(space, QUESTION).await?;
+    let root = open::claim(space, QUESTION).await?.0;
     let item = open::demo_item(space, &root).await?;
     let replayed: Result<(), String> = async {
         proposer::declare("proposer").await?;
