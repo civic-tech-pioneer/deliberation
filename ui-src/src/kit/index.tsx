@@ -4,7 +4,7 @@ import './tokens.css';
 import geistLicence from './fonts/Geist-OFL.txt?url';
 import spaceMonoLicence from './fonts/SpaceMono-OFL.txt?url';
 
-export type Lens = { voices: 'people' | 'agents' | 'both'; basis: 'opinion' | 'assessment' | 'both' };
+export type Lens = { voices: 'people' | 'agents' | 'both' | 'people-first'; basis: 'opinion' | 'assessment' | 'both' };
 export type WorkItem = { id?: string; subject: string; need: string; reason: string; priority: number; claim?: { expires: number } };
 export type AttitudeRow = { subject: string; author: string; voice: string; basis: string; state: string; provenance: string; history?: string };
 export type AggregateNode = { id: string; label: string; reads: string[]; value?: number; previous?: number; note?: string };
@@ -46,7 +46,7 @@ export function AuthorVoice(props: { author: string; voice: string }) {
 }
 export function LensSwitch(props: Lens & { onChange: (lens: Lens) => void }) {
   return <fieldset class="kit-lens"><legend>Lens</legend>
-    <label>Voices <select aria-label="Voices" value={props.voices} onChange={event => props.onChange({ voices: event.currentTarget.value as Lens['voices'], basis: props.basis })}><option value="both">People and agents</option><option value="people">People</option><option value="agents">Agents</option></select></label>
+    <label>Voices <select aria-label="Voices" value={props.voices} onChange={event => props.onChange({ voices: event.currentTarget.value as Lens['voices'], basis: props.basis })}><option value="both">People and agents</option><option value="people">People</option><option value="agents">Agents</option><option value="people-first">People first</option></select></label>
     <label>Basis <select aria-label="Basis" value={props.basis} onChange={event => props.onChange({ voices: props.voices, basis: event.currentTarget.value as Lens['basis'] })}><option value="both">Opinions and assessments</option><option value="opinion">Opinions</option><option value="assessment">Assessments</option></select></label>
   </fieldset>;
 }

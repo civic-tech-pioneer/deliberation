@@ -1,6 +1,7 @@
 /** Deliberation management page, owned by design/TECHNICAL.md section 6. */
 import { createSignal, For, onMount, Show } from 'solid-js';
-import { LensSwitch, type Lens, Subject } from './kit';
+import { type Lens, Subject } from './kit';
+import C4LensSwitch from './C4LensSwitch';
 import Map from './Map';
 import Demo, { attitudesUrl } from './Demo';
 import { readableError } from './readableError';
@@ -189,7 +190,7 @@ export default function App() {
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>
     <Show when={error()}><p role="alert" class="error">{error()}<Show when={needsAttitudes()}>{' '}<a href={attitudesUrl(space().trim())}>Open Attitudes for this space</a>.</Show></p></Show>
     <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
-    <LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
+    <C4LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
     <Demo space={loaded()} onOpen={(demoSpace, id) => {
       setSpace(demoSpace);
       void refresh(demoSpace, id);

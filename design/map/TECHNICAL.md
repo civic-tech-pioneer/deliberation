@@ -505,6 +505,7 @@ Realises: F-PAG-*
 The page is built from the foundation's kit (foundation TECHNICAL section
 6) and calls only `deliberation.wit`, so it proves the interface does all
 it claims (attitudes `F-APP-5`).
+Its lens control uses the kit's styling and the three C4 voice choices. The newer kit also offers `people-first`, which C4 does not define; this page does not offer that choice.
 
 - **Management.** The deliberation list (F-PAG-1), the open form on a typed
   question or a subject picker over the space (F-PAG-2), governance for

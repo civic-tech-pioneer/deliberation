@@ -16,6 +16,7 @@ it('S630-3 ac3 F-PAG-5 refusal keeps the entered claim and stance and shows the 
   const host = document.createElement('div'); document.body.append(host);
   render(() => <Map space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
+  expect(host.querySelector('[aria-label="Voices"] option[value="people-first"]')).toBeNull();
   const claim = host.querySelector('#claim-text') as HTMLTextAreaElement;
   claim.value = 'Trees lower summer heat'; claim.dispatchEvent(new Event('input', { bubbles: true }));
   claim.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

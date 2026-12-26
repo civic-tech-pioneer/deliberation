@@ -1,7 +1,8 @@
 /** Live argument map and participation, owned by design/TECHNICAL.md sections 5–6. */
 import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { AggregateValue, AuthorVoice, LensSwitch, VoiceMark, Worklist, type AttitudeRow, type Lens, type WorkItem as KitItem } from './kit';
+import { AggregateValue, AuthorVoice, VoiceMark, Worklist, type AttitudeRow, type Lens, type WorkItem as KitItem } from './kit';
+import C4LensSwitch from './C4LensSwitch';
 import { readableError } from './readableError';
 import Proposals, { type ProposalRecord } from './Proposals';
 import Explore, { asExploration, type Exploration, type Steer } from './Explore';
@@ -496,7 +497,7 @@ export default function Map(props: { space: string; question: string; state?: st
       <Show when={value().drafts.length}><h4>Proposals waiting for your confirmation</h4><ul><For each={value().drafts}>{draft => <li><strong>{draft.proposer}</strong> · {draft.polarity === 'attack' ? 'against' : 'for'} {missingDraftTarget(draft.node) ? 'a claim no longer in this map' : present(draft.node)}: <q>{draft.text}</q> <Show when={refusedDrafts().includes(draft.id) || missingDraftTarget(draft.node)} fallback={<button disabled={busy()} onClick={() => void confirmRoundDraft(draft.id)}>Confirm proposal</button>}><Show when={!missingDraftTarget(draft.node)}><span>Target is no longer in this map</span> </Show><button disabled={busy()} onClick={() => void dismissRoundDraft(draft.id)}>Dismiss proposal</button></Show></li>}</For></ul></Show>
     </section>}</Show>
     <Show when={props.state === 'exploring' && !exploration()?.stopped && nodes.length > 0 && nodes.every(node => node.kind !== 'edge') && failures().length === 0}><p role="status">The proposer may be preparing an argument. New claims appear here when ready.</p></Show>
-    <LensSwitch {...lens()} onChange={setLens} />
+    <C4LensSwitch {...lens()} onChange={setLens} />
     <label for="map-dropped">Drop author or voice IDs from this lens (one per line)</label><textarea id="map-dropped" value={dropped().join('\n')} onChange={event => setDropped(event.currentTarget.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))} />
     <section class="map-answers" aria-label="Answer"><h3>Answer</h3><Index each={roots()}>{root => <article><strong>{present(root().root)}</strong><span class="map-answer-value"><Glide value={root()['per-mille']} previous={prior()[`answer:${root().root}`]} label={`Answer for ${present(root().root)}`} /></span><small>{root().settled ? 'Settled' : 'Still changing'} · {root().semantics}</small><Show when={research().find(row => row.node === root().root)}>{row => <p class="map-consensus">Consensus {row().consensus === null ? 'unavailable' : percent(row().consensus!)} · Spread {row()['spread-low'] === null || row()['spread-high'] === null ? 'unavailable' : `${percent(row()['spread-low']!)}–${percent(row()['spread-high']!)}`}</p>}</Show><Show when={root()['judge-disagrees']}><p>Judge disagrees</p></Show></article>}</Index></section>
     <details class="map-research" aria-label="Research view" onToggle={event => { if (event.currentTarget.open) { event.currentTarget.scrollIntoView?.({ block: 'start' }); event.currentTarget.querySelector('summary')?.focus(); } }}><summary tabindex="0">Research view · compare semantics</summary>
