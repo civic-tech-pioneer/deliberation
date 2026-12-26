@@ -1,6 +1,7 @@
 /** S631 detail persistence and stance event order (design/map/TECHNICAL.md section 6). @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'solid-js/web';
+import { createSignal } from 'solid-js';
 import Map from './Map';
 import App from './App';
 
@@ -13,8 +14,9 @@ const events = [
   { type: 'changed' },
 ];
 const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const timelines = orders.flatMap(order => [0, 1, 2, 3].map(replyAt => ({ order, replyAt })));
 
-it.each(orders.map(order => ({ order })))('S631 AC1 F-PAG-4 F-PAG-5 keeps detail across event order $order and reply', async ({ order }) => {
+it.each(timelines)('S631 AC1 F-PAG-4 F-PAG-5 keeps detail across event order $order and reply at $replyAt', async ({ order, replyAt }) => {
   let handler: (event: typeof events[number]) => void = () => {};
   let stated = false;
   let release: (() => void) | undefined;
@@ -31,20 +33,48 @@ it.each(orders.map(order => ({ order })))('S631 AC1 F-PAG-4 F-PAG-5 keeps detail
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
   const panel = host.querySelector('.map-detail') as HTMLElement;
+  panel.scrollTop = 42;
   const slider = panel.querySelector('#detail-stance') as HTMLInputElement;
   slider.value = '720'; slider.dispatchEvent(new Event('input', { bubbles: true }));
   const button = Array.from(panel.querySelectorAll('button')).find(row => row.textContent === 'State your stance') as HTMLButtonElement;
   button.click();
   await vi.waitFor(() => expect(release).toBeDefined());
-  handler(events[order[0]]); release!(); handler(events[order[1]]); handler(events[order[2]]);
+  const timeline = order.map(index => events[index]) as (typeof events[number] | 'reply')[];
+  timeline.splice(replyAt, 0, 'reply');
+  for (const step of timeline) {
+    if (step === 'reply') release!(); else handler(step);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
   await vi.waitFor(() => expect(panel.textContent).toContain('Credence 72.0%'));
   expect(host.querySelector('.map-detail')).toBe(panel);
   expect(panel.querySelector('#detail-stance')).toBe(slider);
   expect(slider.value).toBe('720');
+  expect(panel.scrollTop).toBe(42);
   expect(panel.textContent).toContain('Retract');
   expect(panel.textContent).toContain('Your stance counts now');
   expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
   dispose();
+});
+
+it('S631 AC2 F-PAG-4 closes detail by command, question change and disappearance', async () => {
+  let handler: (event: { type: string }) => void = () => {};
+  let visible = true;
+  const [question, setQuestion] = createSignal('q');
+  window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => name === 'api.map' ? { ok: { question: question(), nodes: visible ? [root(500)] : [] } } : name === 'api.inspect-question' ? { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } } : { ok: [] }), on: vi.fn(h => { handler = h; }) } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <Map space="demo" question={question()} />, host);
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  const open = async () => { (host.querySelector('.map-node-card button') as HTMLButtonElement).click(); await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull()); };
+  await open();
+  (Array.from(host.querySelectorAll('.map-detail button')).find(button => button.textContent === 'Close detail') as HTMLButtonElement).click();
+  expect(host.querySelector('.map-detail')).toBeNull();
+  await open();
+  setQuestion('other');
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
+  await open();
+  visible = false; handler({ type: 'changed' });
+  await vi.waitFor(() => expect(host.querySelector('.map-detail')).toBeNull());
 });
 
 it('S631 AC1 F-PAG-4 refresh keeps a half-moved slider and focus', async () => {
