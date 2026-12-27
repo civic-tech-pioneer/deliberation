@@ -74,7 +74,7 @@ it('s309_detail_sends_slider_value_and_retracts_only_own_node', async () => {
   slider.value = '730'; slider.dispatchEvent(new Event('input', { bubbles: true }));
   (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'State your stance') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.stance', { space: 'demo', node: 'r', 'per-mille': 730, basis: 'opinion', mode: 'own' }));
-  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).disabled).toBe(false));
+  await vi.waitFor(() => expect((Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('false'));
   (Array.from(host.querySelectorAll('.map-detail button')).find(b => b.textContent === 'Retract raise') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(window.watane.call)).toHaveBeenCalledWith('api.retract', { space: 'demo', node: 'r', kind: 'deliberation.raise', mode: 'own' }));
 });
