@@ -524,7 +524,7 @@ Its lens control uses the kit's styling and the three C4 voice choices. The newe
   A take-back of a raise compares the page's map before and after the write.
   Claims no longer reachable are named in a status line (first two names and
   a count for more), with a control to revisit each claim's last visible
-  detail. The line says the person's stances are kept; this does not put the
+  stance and a link to its current stance in Attitudes. The line says the person's stances are kept; this does not put the
   claim back in the map (F-MAP-3). An open detail keeps its DOM, scroll,
   focus and slider through C4 change events; its reading is updated in place.
   It closes on explicit close, question or space change, or disappearance.

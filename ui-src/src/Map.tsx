@@ -180,6 +180,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [removedClaims, setRemovedClaims] = createSignal<{ id: string; text: string; ownStance: number | null }[]>([]);
   const [removedOpen, setRemovedOpen] = createSignal<string | null>(null);
   const [removedExpanded, setRemovedExpanded] = createSignal(false);
+  const [removedTarget, setRemovedTarget] = createSignal<{ id: string; subject: string; kind: string } | null>(null);
   const [claimText, setClaimText] = createSignal('');
   const [claimTarget, setClaimTarget] = createSignal('');
   const [claimPolarity, setClaimPolarity] = createSignal<Polarity>('support');
@@ -313,7 +314,7 @@ export default function Map(props: { space: string; question: string; state?: st
       ? liveNodes().filter(node => node.kind === 'claim').map(node => ({ id: node.id, text: node.text, ownStance: summaries()[node.id]?.entries.find(entry => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self' && entry.state === 'stated')?.['per-mille'] ?? null }))
       : [];
     clearStanceNotice();
-    setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false);
+    setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false); setRemovedTarget(null);
     writeError = false; setError('');
     setBusy(true);
     try {
@@ -339,6 +340,20 @@ export default function Map(props: { space: string; question: string; state?: st
     const relation = node.polarity === 'attack' ? 'argues against' : 'supports';
     const path = new Set([...seen, id]);
     return `${presentPart(node.source ?? '', path)} ${relation} ${presentPart(node.target ?? '', path)}`;
+  };
+  const openRemoved = async (id: string) => {
+    const asked = questionKey();
+    setRemovedOpen(id); setRemovedTarget(null);
+    try {
+      const target = await api<{ subject: string; kind: string }>('stance-target', { space: props.space, node: id });
+      if (asked === questionKey() && removedOpen() === id) setRemovedTarget({ id, ...target });
+    } catch { /* The saved claim title and value remain available in the notice. */ }
+  };
+  const removedStanceUrl = (target: { subject: string; kind: string }) => {
+    const url = new URL(attitudesUrl(props.space, false));
+    url.searchParams.set('subject', target.subject);
+    url.searchParams.set('kind', target.kind);
+    return url.toString();
   };
   /** One end of a link: a disputed link reads in brackets, "X argues against [Y supports Z]" (#88). */
   const presentPart = (id: string, seen = new Set<string>()): string => nodes.find(row => row.id === id)?.kind === 'edge' && !seen.has(id) ? `[${present(id, seen)}]` : present(id, seen);
@@ -496,7 +511,7 @@ export default function Map(props: { space: string; question: string; state?: st
       setTranscripts([]); setTranscriptNodes([]); setExploration(null); setRound(null);
       setTaken(null); setTakenDrafted(''); setFromLine([]); setSelectedLine(null); setSourceNode(null);
       setDraftedNode(''); setRefusedDrafts([]); setUtterances([]);
-      setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false);
+      setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false); setRemovedTarget(null);
       setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
       setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setTakenValue(500);
       setBusy(false); setSwayShown(''); setResearchFailed(false);
@@ -514,7 +529,7 @@ export default function Map(props: { space: string; question: string; state?: st
     <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error" tabindex="-1" ref={errorPanel}>{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Open Attitudes for this space</a></Show></p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item) || disabledJudge(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
-    <Show when={removedClaims().length}><section class="map-removed-notice" role="status" aria-label="Claims taken off the map"><p>This also took {removedClaims().slice(0, 2).map(row => row.text).join(', ')}{removedClaims().length > 2 ? ` and ${removedClaims().length - 2} more` : ''} off the map. {removedClaims().some(row => row.ownStance !== null) ? 'Your stance on it is kept.' : 'Any stance you gave is kept.'}</p><div class="actions"><For each={removedClaims().slice(0, removedExpanded() ? undefined : 2)}>{row => <button type="button" class="map-link" onClick={() => setRemovedOpen(row.id)}>View {row.text}</button>}</For><Show when={removedClaims().length > 2 && !removedExpanded()}><button type="button" class="map-link" onClick={() => setRemovedExpanded(true)}>View remaining claims</button></Show></div><Show when={removedClaims().find(row => row.id === removedOpen())}>{row => <section class="map-removed-detail" aria-label="Claim taken off the map"><h3>{row().text}</h3><p>This claim is off the map. Its last visible detail is shown here.</p><Show when={row().ownStance !== null}><p>Your stance: {percent(row().ownStance!)}</p></Show></section>}</Show></section></Show>
+    <Show when={removedClaims().length}><section class="map-removed-notice" role="status" aria-label="Claims taken off the map"><p>This also took {removedClaims().slice(0, 2).map(row => row.text).join(', ')}{removedClaims().length > 2 ? ` and ${removedClaims().length - 2} more` : ''} off the map. {removedClaims().some(row => row.ownStance !== null) ? 'Your stance on it is kept.' : 'Any stance you gave is kept.'}</p><div class="actions"><For each={removedClaims().slice(0, removedExpanded() ? undefined : 2)}>{row => <button type="button" class="map-link" onClick={() => void openRemoved(row.id)}>View {row.text}</button>}</For><Show when={removedClaims().length > 2 && !removedExpanded()}><button type="button" class="map-link" onClick={() => setRemovedExpanded(true)}>View remaining claims</button></Show></div><Show when={removedClaims().find(row => row.id === removedOpen())}>{row => <section class="map-removed-detail" aria-label="Claim taken off the map"><h3>{row().text}</h3><p>This claim is off the map. {row().ownStance !== null ? 'Your last visible stance is shown here.' : 'Its earlier detail is no longer available here.'}</p><Show when={row().ownStance !== null}><p>Your stance: {percent(row().ownStance!)}</p><Show when={removedTarget()?.id === row().id}><a href={removedStanceUrl(removedTarget()!)}>Open current stance in Attitudes</a></Show></Show></section>}</Show></section></Show>
     <Show when={round()}>{value => <section class="map-explore" aria-label="Question round" ><h3>Question round {value().number}</h3><p role="status">{value().state === 'done' ? 'Round finished' : value().state === 'waiting' ? 'Round waiting to resume' : value().state === 'running' ? 'Round in progress' : `Round ${value().state}`}</p>
       <Show when={value().outcome}><p>{value().outcome}</p></Show>
       <For each={value().steps.filter(step => step.failure)}>{step => <p role="alert">{step.name}: {roundFailure(step.failure!)}</p>}</For>
