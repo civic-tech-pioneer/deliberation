@@ -14,6 +14,7 @@ it('S631 AC1 F-MAP-3 F-PAG-5 names a claim removed by retract and keeps its stan
     if (name === 'api.map') return { ok: { question: 'q', nodes: retracted ? [claim('r', 'Plant shade trees')] : [claim('r', 'Plant shade trees'), claim('a', 'Shade cools the street'), edge] } };
     if (name === 'api.inspect-question') return { ok: { id: args.node, base: 500, credence: 720, settled: true, semantics: 'dfquad-1', entries: args.node === 'e' ? [entry('raise')] : args.node === 'a' ? [entry('stance')] : [], arguments: [] } };
     if (name === 'api.retract') { retracted = true; return { ok: null }; }
+    if (name === 'api.stance-target') return { ok: { subject: 'local/deliberation#claim:a', kind: 'local/deliberation#deliberation.stance' } };
     return { ok: [] };
   });
   window.watane = { call, on: vi.fn() } as never;
@@ -31,6 +32,8 @@ it('S631 AC1 F-MAP-3 F-PAG-5 names a claim removed by retract and keeps its stan
   expect(host.querySelector('.map-detail')).toBeNull();
   (notice.querySelector('button') as HTMLButtonElement).click();
   expect(host.querySelector('.map-removed-detail')?.textContent).toContain('72.0%');
+  await vi.waitFor(() => expect(host.querySelector<HTMLAnchorElement>('.map-removed-detail a')?.href).toContain('subject=local%2Fdeliberation%23claim%3Aa'));
+  expect(host.querySelector<HTMLAnchorElement>('.map-removed-detail a')?.href).toContain('kind=local%2Fdeliberation%23deliberation.stance');
 });
 
 it('S631 AC1 F-PAG-5 limits the notice to two names and a count', async () => {
