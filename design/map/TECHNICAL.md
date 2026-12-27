@@ -604,6 +604,7 @@ Realises: –  the questions the human answers or a later change settles.
 - **Known limit (S630 R1.2).** Confirming a pending page draft in Attitudes when a direct page stance exists on the same node can replace that stance. C4 entries expose no time or order, so the page warns of replacement without claiming which entry is older; C1 confirmation has no compare-with-current guard.
 - **Known limit (S630 R2.2, retract).** A competing raise can land between the page's current-entry check and retract, so the retract can remove that newer raise.
 - **Known limit (S630 R2.2, cleanup).** A competing raise can reuse a newly allocated mapping before a refused page raise forgets it; that mapping can then be removed.
+- **Known limit (S631 AR1.1).** A claim that left through someone else's concurrent change since the page's last map read can be named in the notice after this person's take-back.
 
 ## 8. Readings as roots
 
