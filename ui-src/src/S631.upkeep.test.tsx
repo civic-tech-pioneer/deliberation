@@ -25,13 +25,17 @@ const make = async (fail = false, missingDraft = false) => {
   return { host, call, select };
 };
 
-it('S631 AC1 F-PAG-5 another write and worklist take clear the stance note', async () => {
+it('S631 AC1 F-PAG-5 another write clears the stance note', async () => {
   const { host, call } = await make();
   const claim = host.querySelector('#claim-text') as HTMLTextAreaElement;
   claim.value = 'Street trees help'; claim.dispatchEvent(new Event('input', { bubbles: true }));
   claim.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.raise-claim')).toBe(true));
   expect(host.textContent).not.toContain('Your stance counts now');
+});
+
+it('S631 AC1 F-PAG-5 taking a worklist item clears the stance note', async () => {
+  const { host } = await make();
   (host.querySelector('.kit-worklist button') as HTMLButtonElement).click();
   expect(host.textContent).not.toContain('Your stance counts now');
 });
