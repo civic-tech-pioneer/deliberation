@@ -31,7 +31,7 @@
 .live-map ol { padding-left: 1.5rem; }
 .live-map ol li { display: flex; flex-wrap: wrap; gap: .5rem; }
 .map-detail { border-top: 1px solid var(--kit-border); padding-top: 1rem; padding-inline: 16px; }
-.map-removed-notice { border: 1px solid var(--kit-accent); border-radius: var(--kit-r); padding: .8rem 1rem; margin-block: 1rem; }
+.map-removed-notice { border: 1px solid var(--kit-accent); border-radius: var(--kit-r); padding: .8rem 1rem; margin-block: 1rem; scroll-margin-top: 1rem; }
 .map-removed-notice p { margin-block: .3rem .6rem; }
 .map-removed-notice .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .map-removed-detail { border-top: 1px solid var(--kit-border); margin-top: .8rem; padding-top: .6rem; }

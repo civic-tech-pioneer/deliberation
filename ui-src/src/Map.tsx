@@ -177,6 +177,8 @@ export default function Map(props: { space: string; question: string; state?: st
   let writeError = false;
   let errorPanel: HTMLParagraphElement | undefined;
   const [busy, setBusy] = createSignal(false);
+  const [busyPressDropped, setBusyPressDropped] = createSignal(false);
+  const blockedWrite = () => { if (!busy()) return false; setBusyPressDropped(true); return true; };
   const [draftedNode, setDraftedNode] = createSignal('');
   const [stanceNoticeAt, setStanceNoticeAt] = createSignal<'detail' | 'taken' | 'form' | null>(null);
   const [removedClaims, setRemovedClaims] = createSignal<{ id: string; text: string; ownStance: number | null }[]>([]);
@@ -191,6 +193,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const [edgePolarity, setEdgePolarity] = createSignal<Polarity>('support');
   const [stanceNode, setStanceNode] = createSignal('');
   const [stanceValue, setStanceValue] = createSignal(500);
+  const [formValue, setFormValue] = createSignal(500);
   const [stanceBasis, setStanceBasis] = createSignal<'opinion' | 'assessment'>('opinion');
   const [sways, setSways] = createSignal<Record<string, Sway>>({});
   const [exploration, setExploration] = createSignal<Exploration | null>(null);
@@ -246,7 +249,6 @@ export default function Map(props: { space: string; question: string; state?: st
       if (openId && detail()?.id === openId) {
         if (!liveNodes(map.nodes).some(node => node.id === openId) && !transcriptNodes().some(node => node.id === openId)) { setDetail(null); setDetailReadFailed(false); }
         else if (openDetail) updateDetail(openDetail);
-        else setDetailReadFailed(true);
       }
       setFailures(worklist.filter(item => item.kind === 'failure'));
       setWorkItems(worklist.filter(item => item.kind !== 'failure'));
@@ -282,6 +284,7 @@ export default function Map(props: { space: string; question: string; state?: st
         const freshSummaries = Object.fromEntries(details.filter((row): row is readonly [string, Detail] => row !== null));
         setSummaries(freshSummaries);
         if (openId && detail()?.id === openId && !openDetail && freshSummaries[openId]) updateDetail(freshSummaries[openId]);
+        else if (openId && detail()?.id === openId && !openDetail) setDetailReadFailed(true);
         if (!writeError) setError('');
       }
     } catch (reason) { if (current === request && !writeError) setError(readableError(reason)); }
@@ -317,15 +320,18 @@ export default function Map(props: { space: string; question: string; state?: st
     catch (reason) { if (asked === questionKey()) setError(readableError(reason)); }
   };
   const write = async (name: string, args: object, noticeAt: 'detail' | 'taken' | 'form' = 'form') => {
-    if (busy()) return;
+    if (blockedWrite()) return;
     const asked = questionKey();
     const focusedControl = document.activeElement;
+    const attachedTo = name === 'retract' && (args as { kind?: string }).kind === 'deliberation.raise'
+      ? nodes.find(node => node.kind === 'edge' && node.source === (args as { node?: string }).node)?.target : null;
     const before = name === 'retract' && (args as { kind?: string }).kind === 'deliberation.raise'
       ? liveNodes().filter(node => node.kind === 'claim').map(node => ({ id: node.id, text: node.text, ownStance: summaries()[node.id]?.entries.find(entry => entry.kind.endsWith('deliberation.stance') && entry.voice === 'self' && entry.state === 'stated')?.['per-mille'] ?? null }))
       : [];
     clearStanceNotice();
     setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false); setRemovedTarget(null);
     writeError = false; setError('');
+    setBusyPressDropped(false);
     setBusy(true);
     try {
       await api(name, { space: props.space, ...args });
@@ -334,18 +340,27 @@ export default function Map(props: { space: string; question: string; state?: st
         setDraftedNode((args as { node: string }).node); setStanceNoticeAt(noticeAt);
         if ((args as { node: string }).node === detail()?.id) setDetailSliderDirty(false);
       }
+      if (name === 'retract' && (args as { kind?: string }).kind === 'deliberation.stance' && (args as { node?: string }).node === detail()?.id) setDetailSliderDirty(false);
       await refresh();
       if (asked !== questionKey()) return;
+      let noticeAppeared = false;
       if (before.length) {
         const remaining = new Set(liveNodes().map(node => node.id));
         const removed = before.filter(node => node.id !== (args as { node?: string }).node && !remaining.has(node.id));
         setRemovedClaims(removed);
-        if (removed.length) queueMicrotask(() => { removedPanel?.scrollIntoView?.({ block: 'start' }); removedPanel?.focus(); });
+        noticeAppeared = removed.length > 0;
+        if (noticeAppeared) queueMicrotask(() => { removedPanel?.scrollIntoView?.({ block: 'start' }); removedPanel?.focus({ preventScroll: true }); });
       }
-      if (focusedControl instanceof HTMLElement && !focusedControl.isConnected && detail()) queueMicrotask(() => detailPanel?.focus());
+      if (!noticeAppeared && focusedControl instanceof HTMLElement && !focusedControl.isConnected) queueMicrotask(() => {
+        if (detail()) detailPanel?.focus({ preventScroll: true });
+        else if (name === 'retract' && (args as { kind?: string }).kind === 'deliberation.raise') {
+          const card = Array.from(document.querySelectorAll<HTMLElement>('.map-node-card')).find(row => row.dataset.nodeId === attachedTo);
+          (card ?? mapHeading)?.focus({ preventScroll: true });
+        }
+      });
       if (asked === questionKey()) setError('');
     } catch (reason) { if (asked === questionKey()) { writeError = true; setError(readableError(reason)); queueMicrotask(() => errorPanel?.focus()); } }
-    finally { if (asked === questionKey()) setBusy(false); }
+    finally { if (asked === questionKey()) { setBusy(false); setBusyPressDropped(false); } }
   };
   const present = (id: string, seen = new Set<string>()): string => {
     if (seen.has(id)) return 'Unknown argument';
@@ -450,6 +465,7 @@ export default function Map(props: { space: string; question: string; state?: st
   let takenPanel: HTMLElement | undefined;
   let detailPanel: HTMLElement | undefined;
   let removedPanel: HTMLElement | undefined;
+  let mapHeading: HTMLHeadingElement | undefined;
   const expandRemoved = () => {
     const first = removedClaims()[2]?.id;
     setRemovedExpanded(true);
@@ -471,7 +487,7 @@ export default function Map(props: { space: string; question: string; state?: st
     queueMicrotask(() => takenPanel?.focus());
   };
   const draftTaken = async (item: WorkItem) => {
-    if (busy()) return;
+    if (blockedWrite()) return;
     const asked = questionKey();
     await write('stance', { node: item.node, 'per-mille': takenValue(), basis: stanceBasis(), mode: 'own' }, 'taken');
     if (asked === questionKey() && !error()) setTakenDrafted(item.node);
@@ -547,8 +563,8 @@ export default function Map(props: { space: string; question: string; state?: st
       setDraftedNode(''); setRefusedDrafts([]); setUtterances([]);
       setRemovedClaims([]); setRemovedOpen(null); setRemovedExpanded(false); setRemovedTarget(null);
       setClaimText(''); setClaimTarget(''); setEdgeSource(''); setEdgeTarget(''); setStanceNode('');
-      setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setTakenValue(500);
-      setBusy(false); setSwayShown(''); setResearchFailed(false); setDetailReadFailed(false); setDetailSliderDirty(false);
+      setClaimPolarity('support'); setEdgePolarity('support'); setStanceBasis('opinion'); setStanceValue(500); setFormValue(500); setTakenValue(500);
+      setBusy(false); setBusyPressDropped(false); setSwayShown(''); setResearchFailed(false); setDetailReadFailed(false); setDetailSliderDirty(false);
       setPrior({}); setMovers({}); setArrived({}); writeError = false; setError('');
       markTimers.forEach(timer => clearTimeout(timer)); markTimers.clear();
       readFor = '';
@@ -560,8 +576,9 @@ export default function Map(props: { space: string; question: string; state?: st
   onMount(() => { (window.watane as Watane).on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === props.space && event.args.question === props.question)) void refresh(); }); });
   onCleanup(() => { request++; markTimers.forEach(timer => clearTimeout(timer)); });
   return <section class="live-map" aria-label="Live argument map">
-    <header><p class="eyebrow">Live argument map</p><h2>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
+    <header><p class="eyebrow">Live argument map</p><h2 tabindex="-1" ref={mapHeading}>Answer and arguments</h2><p>Answers change as claims and stances arrive.</p></header>
     <Show when={error()}><p role="alert" class="error" tabindex="-1" ref={errorPanel}>{error()}<Show when={error().startsWith("Deliberation can't state as you yet.")}> <a href={attitudesUrl(props.space, false)}>Open Attitudes for this space</a></Show></p></Show>
+    <Show when={busyPressDropped()}><p role="status">Still saving. Try again in a moment.</p></Show>
     <Show when={failures().length}><section class="map-failures" aria-label="Unavailable work"><h3>What needs attention</h3><ul><For each={failures()}>{item => <li>{failureText(item)} <Show when={disabledProposer(item) || disabledJudge(item)}><a href={attitudesUrl(props.space)}>Open Attitudes for this space</a></Show></li>}</For></ul></section></Show>
     <Show when={removedClaims().length}><section class="map-removed-notice" aria-label="Claims taken off the map" tabindex="-1" ref={removedPanel}>
       <p role="status">This also took {removedNames()} off the map.{removedStanceLine()}</p>
@@ -601,7 +618,7 @@ export default function Map(props: { space: string; question: string; state?: st
       <Show when={exploration()}>{value => <Explore value={value()} present={present} busy={busy()} onSteer={(node, mode) => void steer(node, mode)} />}</Show>
     <For each={[questionKey()]}>{() => <Transcript records={transcripts()} mapNodes={nodes.map(node => node.id)} labels={Object.fromEntries(transcriptNodes().map(node => [node.id, present(node.id)]))} kinds={Object.fromEntries(transcriptNodes().map(node => [node.id, node.kind]))} selected={sourceNode() ?? detail()?.id} selectedLine={selectedLine()} onShow={ids => { setSelectedLine(null); setSourceNode(null); setDetail(null); setFromLine(ids); }} onOpen={id => void openTranscriptNode(id)} onImport={async (text, speakers, quotes, agent) => { try { await api('import-transcript', { space: props.space, question: props.question, text, speakers, quotes, agent }); } finally { void refresh(); } }} />}</For>
     </div>
-    <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} {...swayHandlers(node.id)}>
+    <section class="map-grid" aria-label="Claims"><h3>Claims and arguments</h3><For each={nodes.filter(node => node.kind !== 'edge')}>{node => <article class={cardClass('map-node-card', node.id)} data-node-id={node.id} tabindex="-1" {...swayHandlers(node.id)}>
       <div class="map-card-heading"><strong>{node.text}</strong><span class="map-marks">{renderMarks(node.id)}<Show when={isCrux(node.id)}><span class="map-crux-mark">Crux</span></Show></span></div>
       {renderRaisers(node.id)}{renderSway(node.id)}<small>{node.settled ? 'Settled' : 'Still changing'}</small>
       <div class="map-credence-track" role="meter" aria-label={`${node.text} credence`} aria-valuenow={node.credence} aria-valuemin="0" aria-valuemax="1000"><span class="map-credence-fill" style={{ width: `${node.credence / 10}%` }} /></div>
@@ -625,8 +642,8 @@ export default function Map(props: { space: string; question: string; state?: st
       <Show when={value().entries.some(canRetractRaise)}><button class="secondary" aria-disabled={busy()} onClick={() => void write('retract', { node: value().id, kind: 'deliberation.raise', mode: 'own' })}>Retract raise</button></Show>
       <h4>Arguments and weights</h4><ul><For each={value().arguments}>{argument => <li>{presentPart(argument.source)} {argument.polarity === 'attack' ? 'argues against' : 'supports'} {presentPart(value().id)} · weight {argument.weight.toFixed(2)}</li>}</For></ul>
       <Proposals node={value().id} load={node => api<ProposalRecord[]>('proposals', { space: props.space, question: props.question, node })} present={present} onOpen={id => void inspect(id)} /></section>}</Show>
-    <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (busy()) return; if (!claimText().trim()) { writeError = true; setError('Enter a claim before raising it.'); return; } void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button aria-disabled={busy()} type="submit">Raise claim</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (busy()) return; if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button aria-disabled={busy()} type="submit">Raise edge</button></form>
-    <form onSubmit={event => { event.preventDefault(); if (busy() || !stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': stanceValue(), basis: stanceBasis(), mode: 'own' }); }}><h4>Give a stance</h4><Show when={draftedNode() && stanceNoticeAt() === 'form'}><p role="status">{props.space.startsWith('shared:') ? 'Your stance is pending confirmation in Attitudes.' : 'Your stance counts now. The answer and cruxes include it.'}</p></Show><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => { clearStanceNotice(); writeError = false; setError(''); setStanceNode(event.currentTarget.value); }}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={stanceValue()} onInput={event => { setStanceValue(Number(event.currentTarget.value)); setDetailSliderDirty(true); }} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button aria-disabled={busy()} type="submit">State your stance</button></form></section>
+    <section class="map-participate" aria-label="Take part"><h3>Take part</h3><form onSubmit={event => { event.preventDefault(); if (blockedWrite()) return; if (!claimText().trim()) { writeError = true; setError('Enter a claim before raising it.'); return; } void write('raise-claim', { question: props.question, text: claimText().trim(), target: claimTarget() || null, polarity: claimTarget() ? claimPolarity() : null, mode: 'own' }); }}><h4>Raise a claim</h4><label for="claim-text">Claim</label><textarea id="claim-text" value={claimText()} onInput={event => setClaimText(event.currentTarget.value)} /><label for="claim-target">Target (optional)</label><select id="claim-target" value={claimTarget()} onChange={event => setClaimTarget(event.currentTarget.value)}><option value="">No target</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="claim-polarity">Relation</label><select id="claim-polarity" value={claimPolarity()} onChange={event => setClaimPolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button aria-disabled={busy()} type="submit">Raise claim</button></form>
+    <form onSubmit={event => { event.preventDefault(); if (blockedWrite()) return; if (!edgeSource() || !edgeTarget()) return; void write('raise-edge', { question: props.question, polarity: edgePolarity(), source: edgeSource(), target: edgeTarget(), mode: 'own' }); }}><h4>Connect nodes</h4><label for="edge-source">Source</label><select id="edge-source" value={edgeSource()} onChange={event => setEdgeSource(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-target">Target</label><select id="edge-target" value={edgeTarget()} onChange={event => setEdgeTarget(event.currentTarget.value)}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="edge-polarity">Relation</label><select id="edge-polarity" value={edgePolarity()} onChange={event => setEdgePolarity(event.currentTarget.value as Polarity)}><option value="support">Supports</option><option value="attack">Attacks</option></select><button aria-disabled={busy()} type="submit">Raise edge</button></form>
+    <form onSubmit={event => { event.preventDefault(); if (blockedWrite() || !stanceNode()) return; void write('stance', { node: stanceNode(), 'per-mille': formValue(), basis: stanceBasis(), mode: 'own' }); }}><h4>Give a stance</h4><Show when={draftedNode() && stanceNoticeAt() === 'form'}><p role="status">{props.space.startsWith('shared:') ? 'Your stance is pending confirmation in Attitudes.' : 'Your stance counts now. The answer and cruxes include it.'}</p></Show><label for="stance-node">Node</label><select id="stance-node" value={stanceNode()} onChange={event => { clearStanceNotice(); writeError = false; setError(''); setStanceNode(event.currentTarget.value); }}><option value="">Choose a node</option><For each={linkableNodes()}>{node => <option value={node.id}>{linkableLabel(node.id)}</option>}</For></select><label for="stance-value">Credence (per mille)</label><input id="stance-value" type="number" min="0" max="1000" value={formValue()} onInput={event => setFormValue(Number(event.currentTarget.value))} /><label for="stance-basis">Basis</label><select id="stance-basis" value={stanceBasis()} onChange={event => setStanceBasis(event.currentTarget.value as 'opinion' | 'assessment')}><option value="opinion">Opinion</option><option value="assessment">Assessment</option></select><button aria-disabled={busy()} type="submit">State your stance</button></form></section>
   </section>;
 }
