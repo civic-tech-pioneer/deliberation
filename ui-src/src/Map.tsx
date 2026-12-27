@@ -1,5 +1,5 @@
 /** Live argument map and participation, owned by design/TECHNICAL.md sections 5–6. */
-import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { AggregateValue, AuthorVoice, VoiceMark, Worklist, type AttitudeRow, type Lens, type WorkItem as KitItem } from './kit';
 import C4LensSwitch from './C4LensSwitch';
@@ -224,7 +224,7 @@ export default function Map(props: { space: string; question: string; state?: st
     setResearchFailed(false);
     try {
       const args = { space: props.space, question: props.question, lens: lensArg() };
-      const openId = detail()?.id ?? null;
+      const openId = untrack(() => detail()?.id ?? null);
       const [map, answer, crux, worklist, researchRows, openDetail] = await Promise.all([
         api<MapView>('map', args),
         api<Root[]>('answer', { ...args, semantics: null }),
@@ -244,7 +244,7 @@ export default function Map(props: { space: string; question: string; state?: st
       setNodes(reconcile(map.nodes, { key: 'id' })); setRoots(answer); setCruxes(crux); setResearch(Array.isArray(researchRows) ? researchRows : []);
       setResearchFailed(researchRows === null);
       if (openId && detail()?.id === openId) {
-        if (!liveNodes(map.nodes).some(node => node.id === openId)) { setDetail(null); setDetailReadFailed(false); }
+        if (!liveNodes(map.nodes).some(node => node.id === openId) && !transcriptNodes().some(node => node.id === openId)) { setDetail(null); setDetailReadFailed(false); }
         else if (openDetail) updateDetail(openDetail);
         else setDetailReadFailed(true);
       }
