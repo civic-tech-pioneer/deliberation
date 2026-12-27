@@ -554,3 +554,20 @@ Outcomes:
 - Constraints: C4 stays additive, so triage's compiled copy keeps working. Only the host's caller identity decides that a call came from the page, never an argument. Shared spaces stay as they are. Fakes only (no real Claude, Jev or key). Leaves out: a stance through another mod as the person, and any change in attitudes or triage.
 - Done 2026-12-26 (PR #233, rebase 2cefda64; builder Codex, reviewer Claude; 4 rounds plus one deputy read; adversary HELD, user-sim ACCEPTED r4; gate 20 min of its 30, old-store regression about 4 min of it; about 10.5 h in flight). Leftovers #235, and #236 (the node detail closes after a stance), #234 (taking back an edge can hide a claim).
 Digest: a stance, claim or argument given on deliberation's page counts at once as yours, and you can take it back there, also claims added before this update. D2 done.
+
+### S631: after you act on a node, the page shows it there, and says when a claim leaves the map (upkeep: #236, #234, #235)
+Upkeep lane (the first in deliberation since S589; three main-line slices since). Sketched 2026-12-26 by Deputy Scissors. Builder Codex, reviewer Claude. No spec-check (each item is its issue's own check). The adversary does not run: no write path, grant or caller rule changes.
+Story: Merlijn answers a crux on the page (dogfood-triage DT4), sees his percentage and Retract right where he acted, and is never surprised by a claim that vanished.
+
+Outcomes:
+1. The node detail stays open on the same node through every refresh: after a stance, a retract or a raise made there, and after a change from elsewhere. It shows the new value, "Your stance counts now" and Retract in the detail itself, and keeps scroll, focus and a half-moved slider. It closes only when the person closes it, the question or space changes, or the node leaves the map (#236, F-PAG-4, F-PAG-5).
+2. When a take-back removes other claims from the map, the page says so after the act, by name: which claims left, and that the person's own stances on them are kept. A claim that left can be reached again from that notice. Nothing new is asked before the act, and F-MAP-3 stays as it is (#234).
+3. The points of #235, its deputy ruling included: steering, confirming and dismissing a round draft clear the note. The note shows once, where the person acted.
+
+- Design (`deputy compares`; the page's existing panel, kit and tokens, no new layout). Who: a person answering cruxes, also on a phone. After "State your stance" in the detail: the detail stays, its own row reads the new percentage with a quiet Retract, and the note stands by the control that was used. After a take-back that empties more: one status line, "This also took <claim> off the map. Your stance on it is kept." with a link that opens the claim. More than two claims: the first two by name and a count. Works at 375 px and by keyboard.
+- Touches: `ui-src/`, `ui/`, `check.sh`, `scripts/` (tests only), `design/map/FUNCTIONAL.md` (one requirement line for outcome 2) and `design/map/TECHNICAL.md`. Rust only if the page cannot learn which claims left from the calls it has.
+- Constraints: C4 (`wit/`) unchanged. The gate job stays under 22 minutes and no test is skipped or weakened. Leaves out: a way to undo a take-back, and any change in attitudes or triage.
+- Protects: core (the person sees what they said), else polish.
+- PR body: `Fixes #236`, `Fixes #234`, `Fixes #235`; `Refs` with what is open for one fixed in part.
+- Done 2026-12-27 (PR #238; builder Codex, reviewer Claude; 3 rounds; gate 19 to 25 min; about 5 h in flight). Fixes #234, #235, #236; leftovers in the S631 issue.
+Digest: the detail of a claim stays open after you act in it and shows your new value there; a take-back names the other claims it took off the map.

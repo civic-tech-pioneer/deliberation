@@ -4,21 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S631: after you act on a node, the page shows it there, and says when a claim leaves the map (upkeep: #236, #234, #235)
-Upkeep lane (the first in deliberation since S589; three main-line slices since). Sketched 2026-12-26 by Deputy Scissors. Builder Codex, reviewer Claude. No spec-check (each item is its issue's own check). The adversary does not run: no write path, grant or caller rule changes.
-Story: Merlijn answers a crux on the page (dogfood-triage DT4), sees his percentage and Retract right where he acted, and is never surprised by a claim that vanished.
-
-Outcomes:
-1. The node detail stays open on the same node through every refresh: after a stance, a retract or a raise made there, and after a change from elsewhere. It shows the new value, "Your stance counts now" and Retract in the detail itself, and keeps scroll, focus and a half-moved slider. It closes only when the person closes it, the question or space changes, or the node leaves the map (#236, F-PAG-4, F-PAG-5).
-2. When a take-back removes other claims from the map, the page says so after the act, by name: which claims left, and that the person's own stances on them are kept. A claim that left can be reached again from that notice. Nothing new is asked before the act, and F-MAP-3 stays as it is (#234).
-3. The points of #235, its deputy ruling included: steering, confirming and dismissing a round draft clear the note. The note shows once, where the person acted.
-
-- Design (`deputy compares`; the page's existing panel, kit and tokens, no new layout). Who: a person answering cruxes, also on a phone. After "State your stance" in the detail: the detail stays, its own row reads the new percentage with a quiet Retract, and the note stands by the control that was used. After a take-back that empties more: one status line, "This also took <claim> off the map. Your stance on it is kept." with a link that opens the claim. More than two claims: the first two by name and a count. Works at 375 px and by keyboard.
-- Touches: `ui-src/`, `ui/`, `check.sh`, `scripts/` (tests only), `design/map/FUNCTIONAL.md` (one requirement line for outcome 2) and `design/map/TECHNICAL.md`. Rust only if the page cannot learn which claims left from the calls it has.
-- Constraints: C4 (`wit/`) unchanged. The gate job stays under 22 minutes and no test is skipped or weakened. Leaves out: a way to undo a take-back, and any change in attitudes or triage.
-- Protects: core (the person sees what they said), else polish.
-- PR body: `Fixes #236`, `Fixes #234`, `Fixes #235`; `Refs` with what is open for one fixed in part.
-
 ## Sketched
 
 
@@ -35,6 +20,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-27 (Deputy Scissors) S631 merged on r3 approve (r1 3/8, r2 3/4, r3 0/4; adversary not run: no boundary; user-sim REJECTED r1 (5), r2 (3), ACCEPTED r3). A press while a write runs is dropped and says so, never queued. AR1.1 recorded (map TECHNICAL 7); AR3.1 accepted, to record in the leftovers. Undo: cheap.
 - 2026-12-26 (Deputy Scissors) S631: a take-back that empties more of the map is announced after the act, never asked about before it; F-MAP-3 stays. Undo: cheap.
 - 2026-12-26 (Deputy Scissors) S630 merged on r4 approve (r1 4/11, r2 0/8, r3 0/5, r4 0/7; adversary HELD twice, then not run: no boundary change; user-sim REJECTED r1-r3, ACCEPTED r4). "Your stance counts now" stays until the person's next action, not until the next change (reverses S630-3's acceptance line): one stance sends the page three change events in random order. An old page raise can be taken back on the page. Shared spaces keep the draft path. Recorded in map TECHNICAL 7: R1.2 (confirming an old draft replaces the current stance, with a warning), R2.2 (two races). Undo: cheap.
 - 2026-12-26 (Deputy Scissors) S630: only deliberation's own page speaks as the person; a claim or edge raised there before this slice keeps its old raiser. Undo: cheap.
