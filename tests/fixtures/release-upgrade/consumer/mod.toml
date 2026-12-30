@@ -1,0 +1,2 @@
+name = "Deliberation upgrade probe"
+summary = "Checks the published 0.2.0 deliberation API after updating."

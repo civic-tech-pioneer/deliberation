@@ -1,5 +1,16 @@
 # Design change log
 
+## 2026-12-30: deliberation 0.2.1 release text
+
+Your existing questions, maps, statements, drafts, approvals, and enabled roles remain after updating from 0.2.0.
+You can now state a stance directly on Deliberation's page and see it counted immediately.
+The page shows which installed mod spoke through a judge, and keeps a note when a claim disappears or is acted on.
+Deliberation uses its installed publisher name for new kinds and voices, so published installations show their own names.
+For an approval made before this update, open Attitudes and choose “Let it state as you” once for that space before making a new direct page stance. Existing agent statements and drafts need no action.
+
+For mod makers: C4 adds `api.identity`; all published 0.2.0 C4 calls and types remain available.
+The C1 import is now attitudes 0.2.1; the agent and system-one imports retain their versions.
+
 ## 2026-12-14: fresh template review, round 1 fixed
 
 - VISION: goals V2, V3, V4, V5, V7, V9 reworded to name a kind of person (proposed); Why loses the sentences that said how the page works and "proved in ComputeNet's demos"; Later names needs, not foundation parts. No Trade-offs: the human stated none. No Priorities: every outcome of the old order of work is built; what waits is under Later.
