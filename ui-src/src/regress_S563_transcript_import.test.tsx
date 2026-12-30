@@ -16,6 +16,7 @@ it('regress_S563_transcript_import_refreshes_within_host_page_call_limit', async
   let refused = 0;
   let imported = false;
   const call = vi.fn(async (name: string) => {
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     inFlight++;
     peak = Math.max(peak, inFlight);
     if (inFlight > 32) { refused++; inFlight--; return { err: 'too many page calls' }; }
@@ -57,6 +58,7 @@ it('s563_p1_1_changed_mid_refresh_shows_latest_list_and_map', async () => {
   const handlers: ((event: unknown) => void)[] = [];
   let first = true;
   const call = vi.fn(async (name: string) => {
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     if (name === 'api.list') {
       if (first) {
         first = false;
@@ -97,7 +99,7 @@ it('s563_p1_5_import_status_does_not_wait_for_detail_reads', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question="q1" />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('#transcript-text')).not.toBeNull());
   const input = host.querySelector('#transcript-text') as HTMLTextAreaElement;
   input.value = 'Eve: Claim.'; input.dispatchEvent(new Event('input', { bubbles: true }));

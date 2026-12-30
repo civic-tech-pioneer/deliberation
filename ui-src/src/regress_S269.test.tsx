@@ -19,7 +19,7 @@ it('regress_S269_page_shows_judge_not_available_and_skipped_proposer', async () 
     return { ok: null };
   }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="bo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="bo" question="q1" />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Should the pool stay open until ten?'));
   await vi.waitFor(() => expect(host.textContent?.toLowerCase()).toContain('judge not available'));
   expect(host.textContent?.toLowerCase()).toContain('proposer could not start');
@@ -36,7 +36,7 @@ it('regress_S269_credence_fill_keeps_its_element_when_map_refreshes', async () =
     return { ok: null };
   }), on: vi.fn(handler => { changed = handler; }) };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="bo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="bo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-credence-fill')?.getAttribute('style')).toContain('width: 70%'));
   const fill = host.querySelector('.map-credence-fill');
   credence = 300;

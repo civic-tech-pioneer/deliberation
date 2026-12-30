@@ -15,7 +15,7 @@ it('regress_S630_raise_refusal_survives_change', async () => {
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#claim-text')).not.toBeNull());
   const claim = host.querySelector('#claim-text') as HTMLTextAreaElement;
   claim.value = 'Trees lower summer heat'; claim.dispatchEvent(new Event('input', { bubbles: true }));

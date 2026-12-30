@@ -17,7 +17,7 @@ const mount = (worklist: unknown[]) => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   return { host, calls };
 };
 

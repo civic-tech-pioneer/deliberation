@@ -59,7 +59,7 @@ test('ac1_opening_a_node_calls_proposals', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  dispose = render(() => <Map space="demo" question="q1" />, host);
+  dispose = render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-proposals li')?.textContent).toContain('→ added'));

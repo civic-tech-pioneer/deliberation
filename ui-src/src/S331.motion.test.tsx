@@ -15,7 +15,7 @@ const mount = (initial: unknown[]) => {
     return { ok: [] };
   }), on: vi.fn(callback => { handler = callback; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   return { host, state, change: () => handler?.({ type: 'changed' }) };
 };
 const card = (host: HTMLElement, text: string) => Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes(text)) as HTMLElement | undefined;

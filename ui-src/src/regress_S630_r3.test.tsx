@@ -21,7 +21,7 @@ it('regress_S630_counts_now_survives_own_events_after_reply', async () => {
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const selected = host.querySelector('#stance-node') as HTMLSelectElement;
   selected.value = 'r'; selected.dispatchEvent(new Event('change', { bubbles: true }));
@@ -47,7 +47,7 @@ it.each(['steer', 'confirm-round-draft', 'dismiss-round-draft'])('S630 r3 P3.4 %
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#claim-text')).not.toBeNull());
   const claim = host.querySelector('#claim-text') as HTMLTextAreaElement;
   claim.value = 'Trees lower heat'; claim.dispatchEvent(new Event('input', { bubbles: true }));

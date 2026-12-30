@@ -32,4 +32,4 @@ const details: Record<string, unknown[]> = {
     return { ok: [] };
   },
 };
-render(() => <main><Map space={scenario === 'shared-draft' ? 'shared:demo' : 'demo'} question="q" /></main>, document.getElementById('root')!);
+render(() => <main><Map identity="local/deliberation" space={scenario === 'shared-draft' ? 'shared:demo' : 'demo'} question="q" /></main>, document.getElementById('root')!);

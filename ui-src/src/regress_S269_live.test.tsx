@@ -15,7 +15,7 @@ it('regress_S269_live_map_refreshes_on_mod_changed_event', async () => {
     return { ok: null };
   }), on: vi.fn((h: (event: unknown) => void) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="bo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="bo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-credence-fill')?.getAttribute('style')).toContain('width: 70%'));
   credence = 300;
   handler?.({ type: 'event', from: 'deliberation', interface: 'mods:deliberation/changes@0.1.0', function: 'changed', args: { space: 'bo', question: 'q1' } });

@@ -51,8 +51,8 @@ const api = async <T,>(name: string, args: object): Promise<T> => {
   return result.ok as T;
 };
 const percent = (value: number) => `${(value / 10).toFixed(1)}%`;
-const entrySource = (entry: Entry, space: string) => {
-  const prefix = `local/deliberation:${space}:`;
+const entrySourceFor = (entry: Entry, space: string, identity: string) => {
+  const prefix = `${identity}:${space}:`;
   return entry.provenance.startsWith(prefix) ? entry.provenance.slice(prefix.length) : entry.provenance;
 };
 /** Outside caller's impression (design/TECHNICAL.md section 5): provenance `...;judge:caller:<caller>;participant:<p>;model:<m>[;outside-knowledge]`. */
@@ -64,8 +64,8 @@ const outsideJudge = (source: string) => {
   return { caller: decode(caller), participant: participant ? decode(participant) : undefined, model: source.match(/(?:^|;)model:([^;]*)/)?.[1], outside: /(?:^|;)outside-knowledge(?:;|$)/.test(source) };
 };
 const forWhom = (participant: string | undefined) => participant === 'page' ? 'you' : participant === 'multiple-questions' ? 'participants in multiple questions' : participant?.startsWith('agent:') ? `agent (${participant.slice(6)})` : participant ?? 'participant';
-const judgeLabel = (entry: Entry, space: string) => {
-  const source = entrySource(entry, space);
+const judgeLabelFor = (entry: Entry, space: string, identity: string) => {
+  const source = entrySourceFor(entry, space, identity);
   if (source === 'recorded' && entry.kind.endsWith('deliberation.impression')) return 'recorded judge (Jev)';
   if (entry.kind.endsWith('deliberation.raise')) {
     if (source.includes(';operation:transcript:')) {
@@ -79,12 +79,12 @@ const judgeLabel = (entry: Entry, space: string) => {
     if (entry.voice === 'self') return 'you';
     if (entry.voice.startsWith('person:')) return entry.voice.slice(7);
     if (source.startsWith('session:')) return 'proposer (agent session)';
-    if (entry.voice.startsWith('agent:') && entry.voice !== 'agent:local/deliberation') return `agent (${entry.voice.slice(6)})`;
+    if (entry.voice.startsWith('agent:') && entry.voice !== `agent:${identity}`) return `agent (${entry.voice.slice(6)})`;
     if (caller === 'page') return 'Deliberation (Capability)';
-    if (caller === 'local/deliberation') return 'Deliberation (Capability)';
+    if (caller === identity) return 'Deliberation (Capability)';
     if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
     if (caller) return caller;
-    if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
+    if (entry.voice === `agent:${identity}`) return 'Deliberation (Capability)';
     return entry.author === 'self' ? 'unattributed raise' : entry.author;
   }
   const outside = outsideJudge(source);
@@ -93,22 +93,22 @@ const judgeLabel = (entry: Entry, space: string) => {
     const participant = source.match(/(?:^|;)participant:([^;]+)/)?.[1];
     return `judge (Jev) for ${forWhom(participant)}`;
   }
-  if (entry.voice === 'agent:local/deliberation' && source.startsWith('caller:local/deliberation;')) return 'Deliberation (Capability)';
+  if (entry.voice === `agent:${identity}` && source.startsWith(`caller:${identity};`)) return 'Deliberation (Capability)';
   if (entry.voice === 'self') return 'you';
   const caller = source.match(/^caller:([^;]+)/)?.[1];
   if (caller === 'page') return 'Deliberation (Capability)';
   if (caller?.startsWith('agent:')) return `agent (${caller.slice(6)})`;
   if (caller) return caller;
-  if (entry.voice === 'agent:local/deliberation') return 'Deliberation (Capability)';
+  if (entry.voice === `agent:${identity}`) return 'Deliberation (Capability)';
   return entry.author === 'self' ? 'unattributed entry' : entry.author;
 };
-const provenanceLabel = (entry: Entry, space: string) => {
-  const source = entrySource(entry, space);
+const provenanceLabelFor = (entry: Entry, space: string, identity: string) => {
+  const source = entrySourceFor(entry, space, identity);
   if (source === 'recorded') return 'Recorded demo replay';
   const outside = outsideJudge(source);
   if (outside) return `Judged by ${outside.caller} for a participant${outside.model ? ` · model ${decodeURIComponent(outside.model)}` : ''}${outside.outside ? ' · outside my knowledge (counts one half)' : ''}`;
   if (source.startsWith('judge:jev;') || source.includes(';judge:jev;')) return 'Jev judged for a participant';
-  if (source.startsWith('caller:local/deliberation;')) return 'Deliberation background task';
+  if (source.startsWith(`caller:${identity};`)) return 'Deliberation background task';
   if (source === 'self' && entry.voice === 'self') return 'Your own entry';
   if (source.startsWith('agent-assisted:')) return 'Agent-assisted draft confirmed in Attitudes';
   if (source.startsWith('caller:page;')) return entry.state === 'draft' ? 'Drafted from this page' : 'From this page';
@@ -117,9 +117,9 @@ const provenanceLabel = (entry: Entry, space: string) => {
   if (source.startsWith('caller:')) return `From ${source.match(/^caller:([^;]+)/)?.[1]}`;
   return 'Recorded by Deliberation';
 };
-const hasRecordedAndLiveJudge = (entries: Entry[], space: string) =>
-  entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySource(entry, space) === 'recorded') &&
-  entries.some(entry => entry.kind.endsWith('deliberation.impression') && (entrySource(entry, space).startsWith('judge:jev;') || entrySource(entry, space).includes(';judge:jev;')));
+const hasRecordedAndLiveJudgeFor = (entries: Entry[], space: string, identity: string) =>
+  entries.some(entry => entry.kind.endsWith('deliberation.impression') && entrySourceFor(entry, space, identity) === 'recorded') &&
+  entries.some(entry => entry.kind.endsWith('deliberation.impression') && (entrySourceFor(entry, space, identity).startsWith('judge:jev;') || entrySourceFor(entry, space, identity).includes(';judge:jev;')));
 const attitudesUrl = (space: string, drafts = true) => {
   const url = new URL(window.location.href);
   url.hostname = url.hostname.replace(/^deliberation\./, 'attitudes.');
@@ -140,7 +140,11 @@ function DetailAttitudes(props: { rows: (AttitudeRow & { actions?: JSX.Element }
 export function Glide(props: { value: number; previous?: number; label: string }) {
   return <AggregateValue value={props.value / 10} previous={props.previous === undefined ? undefined : props.previous / 10} label={props.label} format={shown => `${shown.toFixed(1)}%`} />;
 }
-export default function Map(props: { space: string; question: string; state?: string }) {
+export default function Map(props: { space: string; question: string; identity: string; state?: string }) {
+  const entrySource = (entry: Entry, space: string) => entrySourceFor(entry, space, props.identity);
+  const judgeLabel = (entry: Entry, space: string) => judgeLabelFor(entry, space, props.identity);
+  const provenanceLabel = (entry: Entry, space: string) => provenanceLabelFor(entry, space, props.identity);
+  const hasRecordedAndLiveJudge = (entries: Entry[], space: string) => hasRecordedAndLiveJudgeFor(entries, space, props.identity);
   const [lens, setLens] = createSignal<Lens>({ voices: 'both', basis: 'both' });
   const [refusedDrafts, setRefusedDrafts] = createSignal<string[]>([]);
   const [dropped, setDropped] = createSignal<string[]>([]);
@@ -431,7 +435,7 @@ export default function Map(props: { space: string; question: string; state?: st
   const canRetractRaise = (entry: Entry) => {
     const source = entrySource(entry, props.space);
     return entry.kind.endsWith('deliberation.raise')
-      && (entry.voice === 'self' || entry.voice === 'agent:local/deliberation')
+      && (entry.voice === 'self' || entry.voice === `agent:${props.identity}`)
       && /^caller:page;operation:raise-(?:claim|edge)(?:;|$)/.test(source)
       && !source.includes(';role-result:') && !source.includes(';operation:transcript:');
   };

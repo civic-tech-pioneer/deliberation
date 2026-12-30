@@ -18,7 +18,7 @@ it('regress_S630_read_error_clears_on_good_refresh', async () => {
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('p.error')).not.toBeNull());
   failMap = false; handler({ type: 'changed' });
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map').length).toBeGreaterThan(1));
@@ -30,7 +30,7 @@ it('S630 r2 P2.1 empty claim message survives a good refresh', async () => {
   let handler: (event: { type: string }) => void = () => {};
   window.watane = { call: vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes: [root] } } : name === 'api.inspect-question' ? { ok: { id: 'r', entries: [], arguments: [] } } : { ok: [] }), on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#claim-text')).not.toBeNull());
   (host.querySelector('#claim-text') as HTMLTextAreaElement).form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   expect(host.querySelector('p.error')?.textContent).toContain('Enter a claim before raising it.');
@@ -49,7 +49,7 @@ it('regress_S630_counts_now_survives_change', async () => {
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const selected = host.querySelector('#stance-node') as HTMLSelectElement;
   selected.value = 'r'; selected.dispatchEvent(new Event('change', { bubbles: true }));
@@ -63,7 +63,7 @@ it('S630 r2 P2.2 a new page action clears the stance confirmation', async () => 
   const call = vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes: [root] } } : name === 'api.stance' ? { ok: 's1' } : name === 'api.inspect-question' ? { ok: { id: 'r', entries: [], arguments: [] } } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const selected = host.querySelector('#stance-node') as HTMLSelectElement;
   selected.value = 'r'; selected.dispatchEvent(new Event('change', { bubbles: true }));
@@ -77,7 +77,7 @@ it('S630 r2 R2.1 shared-space stance waits for confirmation', async () => {
   const call = vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes: [root] } } : name === 'api.worklist' ? { ok: [{ kind: 'stance', node: 'r', priority: 1, detail: 'Needs stance' }] } : name === 'api.stance' ? { ok: 'draft-1' } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="shared:demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="shared:demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const selected = host.querySelector('#stance-node') as HTMLSelectElement;
   selected.value = 'r'; selected.dispatchEvent(new Event('change', { bubbles: true }));
@@ -102,7 +102,7 @@ it('S630 r2 P2.3 draft warning names each matching node and follows the taken it
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-draft-warning')).toHaveLength(2));
   const warning = Array.from(host.querySelectorAll('.map-draft-warning')).map(row => row.textContent);
   expect(warning[0]).toContain('Trees cool streets');

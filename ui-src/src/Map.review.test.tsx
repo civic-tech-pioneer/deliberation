@@ -5,7 +5,7 @@ import Map from './Map';
 import { readableError } from './readableError';
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const root = { id: 'r', text: 'Should our street plant shade trees?', kind: 'claim', polarity: null, source: null, target: null, credence: 650, settled: true, raised: true };
-const mount = (entries: unknown[], nodes: unknown[] = [root], state = 'exploring', worklist: unknown[] = []) => {
+const mount = (entries: unknown[], nodes: unknown[] = [root], state = 'exploring', worklist: unknown[] = [], identity = 'local/deliberation') => {
   window.watane = { call: vi.fn(async (name: string, args: any) => {
     if (name === 'api.map') return { ok: { question: 'q', nodes } };
     if (name === 'api.worklist') return { ok: worklist };
@@ -13,9 +13,28 @@ const mount = (entries: unknown[], nodes: unknown[] = [root], state = 'exploring
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" state={state} />, host);
+  render(() => <Map identity={identity} space="demo" question="q" state={state} />, host);
   return host;
 };
+it('S651 ac1 published voices, background source, judge and page draft retain their labels and action', async () => {
+  // F-PAG-4, F-USE-1: the page uses the name supplied by its own logic.
+  const identity = 'publisher-key/deliberation';
+  const kind = (suffix: string) => `${identity}#deliberation.${suffix}`;
+  const source = (detail: string) => `${identity}:demo:${detail}`;
+  const entries = [
+    { author: 'self', voice: `agent:${identity}`, kind: kind('raise'), 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: source(`caller:${identity};operation:raise-claim`) },
+    { author: 'self', voice: `agent:${identity}`, kind: kind('stance'), 'per-mille': 700, basis: 'opinion', state: 'draft', provenance: source('caller:page;operation:stance') },
+    { author: 'self', voice: `agent:${identity}`, kind: kind('stance'), 'per-mille': 600, basis: 'opinion', state: 'stated', provenance: source(`caller:${identity};operation:stance`) },
+    { author: 'self', voice: `agent:${identity}/judge-claim/jev/judge/jev`, kind: kind('impression'), 'per-mille': 800, basis: 'assessment', state: 'stated', provenance: source('judge:jev;request:r1;participant:page') },
+  ];
+  const host = mount(entries, [root], 'exploring', [], identity);
+  await vi.waitFor(() => expect(host.querySelector('.map-raisers')?.textContent).toContain('Raised by Deliberation (Capability)'));
+  (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('Deliberation background task'));
+  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('judge (Jev) for you');
+  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain('Drop this draft in Attitudes');
+  expect(host.querySelector('.map-detail-attitudes')?.textContent).toContain(`agent:${identity}`);
+});
 it('regress_S309_recorded_proposer_raise_is_not_labelled_you', async () => {
   const host = mount([{ author: 'self', voice: 'agent:local/deliberation/proposer-claim/proposer', kind: 'local/deliberation#deliberation.raise', 'per-mille': 500, basis: 'opinion', state: 'stated', provenance: 'local/deliberation:demo:recorded' }]);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
@@ -56,7 +75,7 @@ it('s309_orders_arguments_by_inspected_weight_and_shows_each_claim_raiser', asyn
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card > .map-raisers').length).toBe(3));
   const cards = Array.from(host.querySelectorAll('.map-node-card'));
   expect(cards.map(card => card.querySelector(':scope > .map-raisers')?.textContent?.trim())).toEqual(['Raised by r', 'Raised by a', 'Raised by b']);
@@ -100,7 +119,7 @@ it('s309_marks_only_large_credence_movers_then_clears_the_ring', async () => {
     return { ok: [] };
   }), on: vi.fn(callback => { handler = callback; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card')).toHaveLength(2));
   vi.useFakeTimers();
   try {
@@ -155,7 +174,7 @@ it('s314_ac2_retracting_page_raise_closes_detail_without_unknown_claim', async (
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());

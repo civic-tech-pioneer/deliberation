@@ -85,7 +85,7 @@ it('regress_S331_r2_nested_argument_cards_keep_a_readable_line (D2.1, F-SHW-5)',
     edge('e1', 'support', 'a', 'r'), edge('e2', 'attack', 'b', 'e1'), edge('e3', 'attack', 'c', 'e2'), edge('e4', 'support', 'd', 'e3'), edge('e5', 'attack', 'e', 'e4'), edge('e6', 'attack', 'f', 'e5')];
   window.watane = { call: vi.fn(async (name: string) => name === 'api.map' ? { ok: { question: 'q', nodes } } : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-grid > .map-node-card')[0]?.querySelectorAll('.map-edge-card')).toHaveLength(6));
   const deepest = Array.from(host.querySelectorAll('.map-edge-card')).find(card => card.querySelector('.map-connector span')?.textContent === 'Level 6 claim')!;
   const chain: string[] = []; for (let el: Element | null = deepest; el && !el.classList.contains('map-grid'); el = el.parentElement) if (/map-(edge-card|replies|arguments|node-card)/.test(el.className)) chain.push(el.className.match(/map-(edge-card|replies|arguments|node-card)/)![0]);

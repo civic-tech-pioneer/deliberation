@@ -20,7 +20,7 @@ it('F-PAG-7 F-EXP-8 AF3 recovered role draft stays private until its creator con
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('Keep the library open'));
   expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('The role is unavailable.');
   (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
@@ -42,7 +42,7 @@ it('F-EXP-10 each failed role or judge step reads in its own words on the page',
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('[aria-label="Question round"] [role="alert"]').length).toBe(9));
   const lines = Array.from(host.querySelectorAll('[aria-label="Question round"] [role="alert"]'), node => node.textContent);
   expect(lines.slice(0, 5)).toEqual([
@@ -69,7 +69,7 @@ it('S615 AC2 F-PAG-7 a disabled judge role is shown as waiting', async () => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('judge-claim'));
   expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('judge-edge');
   expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('Keep the library open');
@@ -94,7 +94,7 @@ it('S555-2 ac1 ac2 F-ROL-3 refused draft is marked while another remains confirm
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('[aria-label="Question round"] button').length).toBe(2));
   (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"]')?.textContent).toContain('Dismiss proposal'));
@@ -117,7 +117,7 @@ it('S557-2 ac3 F-PAG-7 other confirmation errors keep the draft confirmable', as
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Confirm proposal'));
   expect(host.querySelector('.live-map > [role="alert"]')).toBeNull();
   (host.querySelector('[aria-label="Question round"] button') as HTMLButtonElement).click();
@@ -134,7 +134,7 @@ it('S557-2 ac3 F-PAG-7 cut-off draft stays dismissible after a reload', async ()
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Question round"] button')?.textContent).toBe('Dismiss proposal'));
   const roundText = host.querySelector('[aria-label="Question round"]')?.textContent ?? '';
   expect(roundText).toContain('for a claim no longer in this map'); // #183

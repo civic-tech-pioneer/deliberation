@@ -14,7 +14,7 @@ const mount = (nodes: unknown[], entries: (node: string) => unknown[], worklist:
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="pool" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="pool" question="q" />, host);
   return host;
 };
 it('regress_S309_live_proposer_not_labelled_recorded_demo', async () => {

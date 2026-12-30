@@ -11,7 +11,7 @@ const record = { id: 'abc123', lines: [
 const install = (handler: (name: string, args: any) => any) => {
   window.watane = { call: vi.fn(async (name: string, args: any) => ({ ok: handler(name, args) })), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  dispose = render(() => <Map space="pool" question="q1" />, host);
+  dispose = render(() => <Map identity="local/deliberation" space="pool" question="q1" />, host);
   return host;
 };
 const impression = (suffix: string) => ({ author: 'self', voice: 'agent:local/agent', kind: 'local/deliberation#deliberation.impression', 'per-mille': 600, basis: 'assessment', state: 'stated', provenance: `local/deliberation:pool:caller:local/agent;operation:impression;judge:caller:local/agent;${suffix}` });

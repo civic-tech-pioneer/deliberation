@@ -11,7 +11,7 @@ const mount = (entries: unknown[]) => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s314" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s314" question="q" />, host);
   return host;
 };
 const inspect = async (host: HTMLElement) => {

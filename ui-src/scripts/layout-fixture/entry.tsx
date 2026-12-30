@@ -11,4 +11,4 @@ const nodes = [claim('r', longCrux), ...['a', 'b', 'c', 'd', 'e', 'f'].map((id, 
   edge('e1', 'support', 'a', 'r'), edge('e2', 'attack', 'b', 'e1'), edge('e3', 'attack', 'c', 'e2'), edge('e4', 'support', 'd', 'e3'), edge('e5', 'attack', 'e', 'e4'), edge('e6', 'attack', 'f', 'e5')];
 const answers: Record<string, unknown> = { 'api.map': { ok: { question: 'q', nodes } }, 'api.cruxes': { ok: [{ node: 'r', voi: 0.4, sway: 0.3 }] } };
 (window as unknown as { watane: unknown }).watane = { call: async (name: string) => answers[name] ?? { ok: [] }, on: () => {} };
-render(() => <main><Map space="s" question="q" /></main>, document.getElementById('root')!);
+render(() => <main><Map identity="local/deliberation" space="s" question="q" /></main>, document.getElementById('root')!);

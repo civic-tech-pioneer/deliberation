@@ -11,6 +11,7 @@ it('F-PAG-6 regress_S386_live_map_shows_pickup_off_role_judge_failure_and_budget
   const node = { id: 'r', text: 'Should we plant trees?', kind: 'claim', polarity: null, source: null, target: null, credence: 500, settled: true, raised: true };
   const row = { id: 'q-live', subject: 's', title: 'Should we plant trees?', roots: ['r'], creator: 'page', state: 'exploring', budget: { claims: 4, rounds: 1 } };
   window.watane = { call: vi.fn(witChecked(async (name: string, args: Record<string, unknown>) => {
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     if (name === 'api.open') return { ok: 'q-live' };
     if (name === 'api.govern') return { ok: null };
     if (name === 'api.governance') return { ok: { budget: row.budget, roles: ['proposer', 'proposer-2'], judges: ['jev'], muted: [] } };
