@@ -42,7 +42,7 @@ def published(folder: Path, url: str, commit: str, name: str) -> Path:
     return dest
 
 
-def prepare(folder: Path) -> tuple[Path, Path, Path]:
+def prepare(folder: Path) -> tuple[Path, Path, Path, Path, Path]:
     old_att = published(folder, 'https://github.com/civic-tech-pioneer/attitudes.git',
                         PUBLISHED_ATT, 'old-attitudes')
     old_del = published(folder, 'https://github.com/civic-tech-pioneer/deliberation.git',
@@ -67,9 +67,18 @@ def prepare(folder: Path) -> tuple[Path, Path, Path]:
         'local_providers': {'attitudes': str(old_att), 'agent': str(AGENT), 'system-one': str(JUDGE)}}))
     (consumer / '.watane-dev.json').write_text(json.dumps({
         'local_providers': {'deliberation': str(old_del)}}))
-    for mod in (AGENT, JUDGE, old_att, old_del, consumer):
+    current_att = folder / 'current-attitudes'
+    current_del = folder / 'current-deliberation'
+    copy_mod(ATTITUDES, current_att)
+    copy_mod(ROOT, current_del)
+    (current_att / '.watane-dev.json').write_text(json.dumps({
+        'local_providers': {'agent': str(AGENT)}}))
+    (current_del / '.watane-dev.json').write_text(json.dumps({
+        'local_providers': {'attitudes': str(current_att), 'agent': str(AGENT),
+                            'system-one': str(JUDGE)}}))
+    for mod in (AGENT, JUDGE, old_att, old_del, consumer, current_att, current_del):
         command('watane-dev', 'test', '--dir', str(mod))
-    return old_att, old_del, consumer
+    return old_att, old_del, consumer, current_att, current_del
 
 
 def start(mode: str, home: Path, folders: list[Path]):
@@ -125,7 +134,8 @@ def saved(ready: dict, owner: dict, delib: dict, space: str, question: str, root
     }
 
 
-def check(mode: str, folder: Path, old_att: Path, old_del: Path, consumer: Path) -> None:
+def check(mode: str, folder: Path, old_att: Path, old_del: Path, consumer: Path,
+          current_att: Path, current_del: Path) -> None:
     home = folder / f'{mode}-home'
     space = f'published-upgrade-{mode}'
     first, ready = start(mode, home, [AGENT, JUDGE, old_att, old_del, consumer])
@@ -158,7 +168,7 @@ def check(mode: str, folder: Path, old_att: Path, old_del: Path, consumer: Path)
     finally:
         stop(first)
 
-    second, ready = start(mode, home, [AGENT, JUDGE, ATTITUDES, ROOT, consumer])
+    second, ready = start(mode, home, [AGENT, JUDGE, current_att, current_del, consumer])
     try:
         owner2, delib2, probe2 = (mod(ready, name) for name in
                                   ('attitudes', 'deliberation', 'deliberation-upgrade-probe'))
@@ -186,9 +196,9 @@ def main() -> None:
     assert RUNNER.is_file(), f'build runner first: {RUNNER}'
     with tempfile.TemporaryDirectory(prefix='.release-upgrade-', dir=ROOT.parent) as scratch:
         folder = Path(scratch)
-        old_att, old_del, consumer = prepare(folder)
+        old_att, old_del, consumer, current_att, current_del = prepare(folder)
         for mode in ('local', 'shared'):
-            check(mode, folder, old_att, old_del, consumer)
+            check(mode, folder, old_att, old_del, consumer, current_att, current_del)
 
 
 if __name__ == '__main__':
