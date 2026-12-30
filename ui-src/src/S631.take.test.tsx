@@ -19,7 +19,7 @@ it('S631 AC1 F-MAP-3 F-PAG-5 names a claim removed by retract and keeps its stan
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card')).toHaveLength(2));
   await vi.waitFor(() => expect(host.querySelector('.map-edge-card button')).not.toBeNull());
   (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
@@ -48,7 +48,7 @@ it('S631 AC1 F-PAG-5 limits the notice to two names and a count', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card')).toHaveLength(4));
   (host.querySelector('.map-edge-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -74,7 +74,7 @@ it('S631 F1.1 P1.1 leaves no also notice when only the retracted claim leaves', 
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());

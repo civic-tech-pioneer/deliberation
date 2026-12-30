@@ -9,7 +9,7 @@ const record = { id: 'abc123', lines: [{ turn: 12, speaker: 'Eve', text: null, c
 const install = (handler: (name: string, args: any) => any) => {
   window.watane = { call: vi.fn(async (name: string, args: any) => ({ ok: handler(name, args) })), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  dispose = render(() => <Map space="pool" question="q1" />, host);
+  dispose = render(() => <Map identity="local/deliberation" space="pool" question="q1" />, host);
   return host;
 };
 test('s343_ac1_map_imports_transcript_on_open_question_and_rereads', async () => {
@@ -106,7 +106,7 @@ test('regress_S343_withdrawn_quote_consent_rereads_transcripts', async () => {
     return { ok: [] };
   }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  dispose = render(() => <Map space="pool" question="q1" />, host);
+  dispose = render(() => <Map identity="local/deliberation" space="pool" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-transcript article')?.textContent).toContain('“Roots crack the sidewalks”'));
   const textarea = host.querySelector('#transcript-text') as HTMLTextAreaElement;
   textarea.value = 'Eve: Roots crack the sidewalks.'; textarea.dispatchEvent(new Event('input', { bubbles: true }));

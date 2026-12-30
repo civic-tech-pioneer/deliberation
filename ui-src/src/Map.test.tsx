@@ -16,7 +16,7 @@ it('F-PAG-5 ac2 keeps the page stance status through another change', async () =
     return { ok: [] };
   }), on: vi.fn(handler => { changed = handler; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const select = host.querySelector('#stance-node') as HTMLSelectElement;
   select.value = 'r'; select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -37,7 +37,7 @@ it('F-SHW-D2 (part) ac1_live_map_page shows edge cards, animated bars and curren
     return { ok: null };
   }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-edge-card')).not.toBeNull());
   expect(host.querySelectorAll('.map-edge-card .map-connector')[0]?.textContent).toBe('Trees give shadesupportsPlant trees');
   expect(host.querySelectorAll('.map-edge-card .map-connector')[1]?.textContent).toBe('Trees give shadeargues againstPlant trees');
@@ -65,7 +65,7 @@ it('s309_ac1_groups_arguments_by_target_and_weight_with_nested_edge_replies', as
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-edge-card').length).toBe(3));
   const card = Array.from(host.querySelectorAll('.map-node-card')).find(node => node.querySelector('.map-card-heading')?.textContent?.includes('Plant trees'))!;
   expect(Array.from(card.querySelectorAll('.map-arguments > .map-support > .map-edge-card')).map(node => node.querySelector('.map-connector')?.textContent)).toEqual(['ShadesupportsPlant trees', 'CostsupportsPlant trees']);
@@ -84,7 +84,7 @@ it('s309_ac2_worklist_and_detail_offer_actions_with_numeric_attitudes', async ()
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance'));
   expect(host.querySelector('.map-worklist')?.textContent).toContain('Needs a stance');
   expect(host.querySelector('.map-worklist a')?.getAttribute('href')).toContain('space=demo#drafts');
@@ -116,7 +116,7 @@ it('s309_ac3_labels_draft_drop_and_confirmed_stance_handoff_truthfully', async (
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelectorAll('.map-detail-attitudes a')).toHaveLength(1));
@@ -136,7 +136,7 @@ it('ac1_failures_name_claims_and_show_readable_refusals', async () => {
     return { err: 'not_granted' };
   }), on: vi.fn() };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('What needs attention'));
   expect(host.textContent).toContain('Plant trees');
   expect(host.querySelector('.map-failures')?.textContent).toContain('The judge could not assess Plant trees.');
@@ -155,7 +155,7 @@ it('ac2_bare_changed_event_reloads_map', async () => {
   });
   window.watane = { call, on: vi.fn((callback: (event: { type: string }) => void) => { handler = callback; }) };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map')).toHaveLength(1));
   handler?.({ type: 'changed' });
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.map')).toHaveLength(2));
@@ -182,7 +182,7 @@ it('regress_S286_edges_never_named_by_bare_polarity', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-edge-card')).not.toBeNull());
   expect(host.querySelector('section[aria-label="Cruxes"] button')?.textContent).toBe('Trees give shade supports Plant trees');
   expect(Array.from(host.querySelectorAll('option')).filter(o => o.textContent?.trim() === 'support')).toEqual([]);
@@ -212,7 +212,7 @@ it('regress_S300_role_disabled_skip_is_shown', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="default" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="default" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')?.textContent).toContain('Yes'));
   await vi.waitFor(() => expect(host.querySelector('.map-failures')?.textContent).toMatch(/proposer/i));
   expect(host.querySelector('.map-failures')?.textContent).not.toContain('try again');
@@ -226,7 +226,7 @@ it.each(['stopped', 'archived'])('regress_S303_%s_question_gets_no_retry_promise
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="default" question="q1" state={state} />, host);
+  render(() => <Map identity="local/deliberation" space="default" question="q1" state={state} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
   expect(host.querySelector('.map-failures')?.textContent).not.toMatch(/will retry/i);
 });
@@ -238,7 +238,7 @@ it('regress_S303_stopped_session_refused_gets_no_retry_promise', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="default" question="q1" state="stopped" />, host);
+  render(() => <Map identity="local/deliberation" space="default" question="q1" state="stopped" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-failures')).not.toBeNull());
   expect(host.querySelector('.map-failures')?.textContent).not.toMatch(/retries automatically/i);
 });
@@ -256,7 +256,7 @@ it('regress_S300_own_rows_show_no_raw_ids', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="page1" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="page1" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -278,7 +278,7 @@ it('s300_ac3_recorded_note_only_when_live_jev_is_also_current', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -298,7 +298,7 @@ it('s320_ac2_argument_detail_names_relation_once', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail h4')?.textContent).toBe('Give a stance on Plant trees'));
@@ -324,7 +324,7 @@ it('F-CRD-7 F-SHW-D6 ac1_ac2 shows consensus, spread and lens-scoped root and no
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-consensus')?.textContent).toContain('70.3%'));
   expect(host.querySelector('.map-consensus')?.textContent).toContain('66.0%–72.0%');
   (host.querySelector('.map-research summary') as HTMLElement).click();
@@ -351,7 +351,7 @@ it('F-CRD-7 ac3 names unavailable cyclic readings and refreshes the research len
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-consensus')?.textContent).toContain('Consensus unavailable · Spread unavailable'));
   expect(host.querySelector('.map-research')?.textContent).toContain('only DF-QuAD is defined');
   expect(host.querySelector('.map-research tbody')?.textContent).toContain('WLOUnavailable');
@@ -368,7 +368,7 @@ it('F-CRD-7 ac4 tells the reader when research cannot load', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-research [role="status"]')?.textContent).toContain('Consensus unavailable'));
 });
 
@@ -392,7 +392,7 @@ it('s563_f1_2_switching_question_discards_queued_old_map', async () => {
   const dispose = render(() => {
     const [question, setQuestion] = createSignal('q1');
     switchQuestion = setQuestion;
-    return <Map space="pool" question={question()} />;
+    return <Map identity="local/deliberation" space="pool" question={question()} />;
   }, host);
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.map', expect.objectContaining({ question: 'q1' })));
   switchQuestion('q2');
@@ -421,7 +421,7 @@ it('s563_f1_2_switching_loaded_question_hides_old_claim_while_next_read_waits', 
   const dispose = render(() => {
     const [question, setQuestion] = createSignal('q1');
     switchQuestion = setQuestion;
-    return <Map space="pool" question={question()} />;
+    return <Map identity="local/deliberation" space="pool" question={question()} />;
   }, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Claim of q1'));
   switchQuestion('q2');
@@ -448,7 +448,7 @@ it('S583 F-JDG-4 ac3 shows each labelled relay judge beside the others', async (
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelectorAll('.map-detail tbody tr').length).toBe(3));
@@ -468,7 +468,7 @@ it('s586_f_pag_4_transcript_only_detail_explains_missing_impressions_and_shared_
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question="q1" />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-transcript-claims button')).not.toBeNull());
   (host.querySelector('.map-transcript-claims button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('Judge impressions appear here once it is connected'));
@@ -486,7 +486,7 @@ it.each([['', false], [';question:q1', false], [';question:q2', true]])('regress
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="default" question="q1" />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="default" question="q1" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());

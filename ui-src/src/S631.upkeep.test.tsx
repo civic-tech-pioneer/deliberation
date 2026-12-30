@@ -16,7 +16,7 @@ const make = async (fail = false, missingDraft = false) => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   const select = host.querySelector('#stance-node') as HTMLSelectElement;
   select.value = 'r'; select.dispatchEvent(new Event('change', { bubbles: true }));

@@ -9,7 +9,7 @@ it('regress_S386_disabled_proposer_line_links_to_attitudes', async () => {
     : name === 'api.worklist' ? { ok: [{ kind: 'failure', node: 'q', priority: 0, detail: 'proposer skipped: role_disabled' }] }
     : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" state="exploring" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" state="exploring" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-failures li')).not.toBeNull());
   expect(host.querySelector('.map-failures li a')?.getAttribute('href') ?? '').toContain('attitudes.');
 });

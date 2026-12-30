@@ -4,12 +4,28 @@ import { render } from 'solid-js/web';
 import App from './App';
 
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
+const renderApp = (host: HTMLElement) => {
+  const call = window.watane.call;
+  window.watane.call = vi.fn((name: string, args: unknown) => name === 'api.identity'
+    ? Promise.resolve({ ok: 'local/deliberation' }) : call(name, args));
+  return render(() => <App />, host);
+};
+
+it('S651 ac1 reads its installed name from C4 and refuses a missing name', async () => {
+  const calls = vi.fn(async (name: string) => name === 'api.identity' ? { err: 'self_identity:unavailable' } : { ok: [] });
+  window.watane = { call: calls, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('installed identity'));
+  expect(calls).toHaveBeenCalledWith('api.identity', {});
+  expect(host.querySelector('.live-map')).toBeNull();
+});
 
 it('regress_S570_govern_shows_question_lists_after_switch', async () => {
   const rows = ['Bikes', 'Library'].map((title, index) => ({ id: `q${index + 1}`, subject: `s${index + 1}`, title, roots: [], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }));
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
   (host.querySelectorAll('button.secondary')[0] as HTMLButtonElement).click();
   (host.querySelectorAll('button.secondary')[1] as HTMLButtonElement).click();
@@ -27,7 +43,7 @@ it('regress_S586_changed_event_keeps_edited_box_enabled', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's-q1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] } : name === 'api.governance' ? (pending ? new Promise(() => {}) : { ok: saved }) : { ok: [] });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('7'));
   const box = host.querySelector('#govern-claims') as HTMLInputElement;
   box.value = '9'; box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -47,7 +63,7 @@ it('regress_S586_save_keeps_other_tab_rounds', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's-q1', title: 'Oaks', roots: [], creator: 'page', state: 'exploring', budget: saved.budget }] } : name === 'api.governance' ? { ok: saved } : { ok: [] });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
   await vi.waitFor(() => expect((host.querySelector('#govern-rounds') as HTMLInputElement).value).toBe('2'));
   const claims = host.querySelector('#govern-claims') as HTMLInputElement;
@@ -77,7 +93,7 @@ it('regress_S586_failed_reread_save_keeps_other_tab_budget', async () => {
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
   (host.querySelector('#roles') as HTMLTextAreaElement).value = 'sorter';
@@ -107,7 +123,7 @@ it('regress_S586_save_waits_for_changed_reread', async () => {
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
   (host.querySelector('#roles') as HTMLTextAreaElement).value = 'sorter';
@@ -134,7 +150,7 @@ it('regress_S589_first_successful_read_after_failure_is_not_an_outside_change', 
     return { ok: null };
   }), on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Could not load saved governance'));
   const roles = host.querySelector('#roles') as HTMLTextAreaElement;
   roles.value = 'sorter'; roles.dispatchEvent(new Event('input', { bubbles: true }));
@@ -157,7 +173,7 @@ it('regress_S586_failed_reread_keeps_save_usable', async () => {
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   const save = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Save governance') as HTMLButtonElement;
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('proposer'));
   await vi.waitFor(() => expect(save().disabled).toBe(false));
@@ -174,7 +190,7 @@ it('f_pag_3_ac2_cleared_edit_keeps_lists_until_explicit_clear_is_visible', async
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (host.querySelector('button.secondary') as HTMLButtonElement).click();
   const judges = host.querySelector('#judges') as HTMLTextAreaElement;
@@ -200,7 +216,7 @@ it('f_pag_3_p1_1_edited_list_survives_refresh_and_reselect_of_same_question', as
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (host.querySelector('button.secondary') as HTMLButtonElement).click();
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).disabled).toBe(false));
@@ -221,7 +237,7 @@ it('ac1_ac2_199_govern_switch_drops_previous_lists_and_preserves_untouched_lists
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
   const select = (index: number) => (Array.from(host.querySelectorAll('button')).filter(button => button.textContent === 'Inspect and govern')[index] as HTMLButtonElement).click();
   const edit = (id: string, value: string) => {
@@ -247,7 +263,7 @@ it.each([
   history.replaceState(null, '', '?space=pool');
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [] } : name === 'api.open' ? { err: code } : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const input = host.querySelector('#question') as HTMLInputElement;
   input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -262,7 +278,7 @@ it('p1_4_list_grant_refusal_links_to_attitudes', async () => {
   history.replaceState(null, '', '?space=pool');
   window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('[role=alert] a')?.getAttribute('href')).toBe(`${window.location.protocol}//attitudes.${window.location.host}/?space=pool`));
   dispose();
 });
@@ -276,7 +292,7 @@ it.each(['role_disabled', 'role_missing'])('p1_4_govern_%s_links_to_attitudes', 
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   await vi.waitFor(() => expect((Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Save governance') as HTMLButtonElement).disabled).toBe(false));
@@ -293,7 +309,7 @@ it('F-PAG-5 ac1 keeps the demo map in the URL for Back from Attitudes', async ()
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
   const url = new URL(window.location.href);
@@ -313,7 +329,7 @@ it('regress_S586_preview_from_other_space_selects_its_question_after_changed_bur
     return { ok: [] };
   }), on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Start offline preview') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('#space')).not.toBeNull());
   handlers.forEach(handler => { handler({ type: 'changed' }); handler({ type: 'changed' }); });
@@ -329,7 +345,7 @@ it('F-PAG-5 ac1 removes a stale question from the URL when refresh deselects it'
   const handlers: ((event: { type: string }) => void)[] = [];
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: listed ? [{ id: 'q-demo', subject: 's', title: 'Shade trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: [] }), on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
   listed = false; handlers.forEach(handler => handler({ type: 'changed' }));
   await vi.waitFor(() => expect(host.querySelector('.live-map')).toBeNull());
@@ -343,7 +359,7 @@ it('F-PAG-5 ac1 restores the selected map from its URL after Attitudes Back', as
     ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] }
     : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('.live-map')).not.toBeNull());
   expect(window.watane.call).toHaveBeenCalledWith('api.list', { space: 'journey' });
   expect(host.querySelector('#space')).toHaveProperty('value', 'journey');
@@ -362,7 +378,7 @@ it('ac1_page_shell lists deliberations and exposes creator controls through C4',
     on: vi.fn(),
   };
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Should we plant trees?'));
   expect(host.textContent).toContain('70%');
   expect(host.textContent).toContain('Open a deliberation');
@@ -383,7 +399,7 @@ it('regress_S269_list_refreshes_on_real_and_reconnect_events_for_its_space', asy
     return { ok: null };
   }), on: vi.fn((h: (event: unknown) => void) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Question 0'));
   count = 2;
   handler?.({ type: 'event', function: 'changed', args: { space: 'default', question: 'q1' } });
@@ -401,7 +417,7 @@ it('regress_S286_main_page_refusals_read_as_sentences', async () => {
       return { ok: null };
     }), on: vi.fn() } as never;
     const host = document.createElement('div'); document.body.append(host);
-    const dispose = render(() => <App />, host);
+    const dispose = renderApp(host);
     const input = host.querySelector('#question') as HTMLInputElement;
     input.value = 'Should we plant trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
@@ -419,7 +435,7 @@ it('ac4_commas_stay_inside_positions', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Should we keep it closed?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -433,7 +449,7 @@ it('F-DEL-6 F-PAG-2 ac1 opens readings through C4', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'What does access mean?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -447,7 +463,7 @@ it('F-DEL-6 ac2 refuses positions alongside readings before C4', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   for (const [selector, value] of [['#question', 'Meaning?'], ['#positions', 'Yes'], ['#readings', 'One\nTwo']]) {
     const field = host.querySelector(selector) as HTMLInputElement;
@@ -462,7 +478,7 @@ it('F-DEL-6 P1.3 refuses four readings and accepts one', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -480,7 +496,7 @@ it('F-DEL-6 S417 #139 P2.1 accepts three readings, the upper bound', async () =>
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -494,6 +510,7 @@ it('F-DEL-6 S417 #139 P2.1 accepts three readings, the upper bound', async () =>
 it('F-PAG-2 P1.3 labels each reading answer in the opened map', async () => {
   let opened = false;
   const call = vi.fn(async (name: string) => {
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     if (name === 'api.open-readings') { opened = true; return { ok: 'q-readings' }; }
     if (name === 'api.list') return { ok: opened ? [{ id: 'q-readings', subject: 's', title: 'Meaning?', roots: ['r1', 'r2'], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }] : [] };
     if (name === 'api.answer') return { ok: [{ root: 'r1', 'per-mille': 600, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }, { root: 'r2', 'per-mille': 300, semantics: 'dfquad-1', settled: false, 'judge-disagrees': false }] };
@@ -503,7 +520,7 @@ it('F-PAG-2 P1.3 labels each reading answer in the opened map', async () => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Meaning?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -519,7 +536,7 @@ it('ac2_rejects_out_of_range_govern_budget_before_rpc', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: name === 'api.list' ? [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] : [] } : { ok: null });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Trees?'));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   const claims = host.querySelector('#govern-claims') as HTMLInputElement;
@@ -535,7 +552,7 @@ it('ac2_rejects_out_of_range_open_budget_before_rpc', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' || name === 'api.answer' ? { ok: [] } : { ok: 'q1' });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Should we plant trees?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -549,7 +566,7 @@ it('ac2_rejects_out_of_range_open_budget_before_rpc', async () => {
 it('s296_ac2_one_round_uses_singular_governance_label', async () => {
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] } : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Trees?'));
   (Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Inspect and govern') as HTMLButtonElement).click();
   expect(host.textContent).toContain('10 claims, 1 round');
@@ -564,7 +581,7 @@ it('s300_ac2_creator_label_and_open_error_clear_on_edit', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('agent (preview)'));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -581,7 +598,7 @@ it('regress_S303_positions_and_budget_edits_clear_open_error', async () => {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Trees?'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -598,7 +615,7 @@ it('regress_S303_positions_and_budget_edits_clear_open_error', async () => {
 it('regress_S303_subject_id_is_in_disclosure', async () => {
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: [{ id: 'q1', subject: 's1', title: 'Trees?', roots: [], creator: 'page', state: 'exploring', budget: { claims: 10, rounds: 1 } }] } : { ok: [] }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('details summary')?.textContent).toBe('Question subject ID'));
   expect(host.querySelector('details .kit-subject')?.textContent).toContain('s1');
 });
@@ -614,7 +631,7 @@ it('s300_ac2_creator_page_and_navigation_clear_stale_open_error', async () => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <App />, host);
+  renderApp(host);
   await vi.waitFor(() => expect(host.textContent).toContain('Creator: you'));
   const question = host.querySelector('#question') as HTMLInputElement;
   question.value = 'Trees'; question.dispatchEvent(new Event('input', { bubbles: true }));
@@ -652,7 +669,7 @@ it('s586_f_pag_3_selected_question_shows_saved_governance_and_saves_it', async (
   const call = vi.fn(async (name: string, args: { question?: string }) => name === 'api.list' ? { ok: rows } : name === 'api.governance' ? { ok: saved.get(args.question ?? '') } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelectorAll('button.secondary')).toHaveLength(2));
   (host.querySelectorAll('button.secondary')[1] as HTMLButtonElement).click();
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement).value).toBe('sorter'));
@@ -679,7 +696,7 @@ it('s586_f_pag_3_deep_link_loads_governance_and_ignores_previous_question_read',
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('#roles') as HTMLTextAreaElement)?.value).toBe('sorter'));
   expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('8');
   (host.querySelectorAll('button.secondary')[0] as HTMLButtonElement).click();
@@ -696,7 +713,7 @@ it.each(['roles', 'judges', 'muted'])('s586_f_pag_3_clear_%s_is_visible_and_send
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [row] } : name === 'api.governance' ? { ok: { budget: row.budget, roles: ['proposer'], judges: ['jev'], muted: ['agent:noise'] } } : { ok: [] });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (host.querySelector('button.secondary') as HTMLButtonElement).click();
   await vi.waitFor(() => expect((host.querySelector(`#${field}`) as HTMLTextAreaElement).value).not.toBe(''));
@@ -719,7 +736,7 @@ it('s586_f_pag_3_offline_preview_uses_its_own_saved_governance', async () => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
   (host.querySelector('button.secondary') as HTMLButtonElement).click();
   await vi.waitFor(() => expect((host.querySelector('#govern-claims') as HTMLInputElement).value).toBe('10'));
@@ -738,7 +755,7 @@ it('s586_f_pag_2_conflict_alert_survives_changed_refresh', async () => {
   const call = vi.fn(async (name: string) => name === 'api.list' ? { ok: [] } : name === 'api.open' ? { err: 'state_conflict' } : { ok: [] });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false));
   const input = host.querySelector('#question') as HTMLInputElement;
   input.value = 'Trees?'; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -763,7 +780,7 @@ it('regress_S586_govern_form_follows_outside_governance_change', async () => {
   });
   window.watane = { call, on: vi.fn(handler => { handlers.push(handler); }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <App />, host);
+  const dispose = renderApp(host);
   await vi.waitFor(() => expect((host.querySelector('#muted') as HTMLTextAreaElement | null)?.value).toBe('agent:noisy-bot'));
   saved = { budget: { claims: 15, rounds: 1 }, roles: ['proposer'], judges: ['jev'], muted: ['agent:other'] };
   handlers.forEach(handler => handler({ type: 'changed' }));

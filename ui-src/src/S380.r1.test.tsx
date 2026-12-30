@@ -22,7 +22,7 @@ it('regress_S380_success_note_clears_on_next_node_choice_even_with_a_pending_dra
     return { ok: [] };
   }), on: vi.fn(handler => { changed = handler; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="b"]')).not.toBeNull());
   pick(host, 'a'); draft(host);
   await vi.waitFor(() => expect(host.textContent).toContain(NOTE));
@@ -41,7 +41,7 @@ it('regress_S380_pending_note_shows_for_transcript_node_draft', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="t"]')).not.toBeNull());
   pick(host, 't'); draft(host);
   await new Promise(done => setTimeout(done, 100));
@@ -60,7 +60,7 @@ it('regress_S380_transcript_success_note_survives_outside_change', async () => {
     return { ok: [] };
   }), on: vi.fn(handler => { changed = handler; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="t"]')).not.toBeNull());
   pick(host, 't'); draft(host);
   await vi.waitFor(() => expect(host.textContent).toContain(NOTE));
@@ -79,7 +79,7 @@ it('regress_S380_taken_panel_note_survives_outside_change', async () => {
     return { ok: [] };
   }), on: vi.fn(handler => { changed = handler; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist button')).not.toBeNull());
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-taken')).not.toBeNull());

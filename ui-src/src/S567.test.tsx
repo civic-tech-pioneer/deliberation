@@ -22,7 +22,7 @@ it('ac1_196_p2_1_drops_late_inspect_after_question_switch', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(aReads).toBe(2));
@@ -51,7 +51,7 @@ it('ac2_200_p3_2_drops_late_inspect_error_after_question_switch', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(aReads).toBe(2));
@@ -72,7 +72,7 @@ it('ac2_196_p2_2_clears_taken_work_after_question_switch', async () => {
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist button')).not.toBeNull());
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   expect(host.querySelector('.map-taken')).not.toBeNull();
@@ -91,7 +91,7 @@ it('ac2_196_p2_2_clears_transcript_selection_after_question_switch', async () =>
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-transcript button[aria-pressed]')).not.toBeNull());
   (host.querySelector('.map-transcript button[aria-pressed]') as HTMLButtonElement).click();
   expect(host.querySelector('.map-transcript button[aria-pressed=true]')).not.toBeNull();
@@ -113,7 +113,7 @@ it('regress_S567_taken_mark_cleared_after_question_switch', async () => {
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist li button')).not.toBeNull());
   (host.querySelector('.map-worklist li button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-worklist [role=status]')?.textContent).toBe('Taken'));
@@ -138,7 +138,7 @@ it('ac2_196_p2_2_clears_stance_draft_note_after_question_switch', async () => {
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
   const select = host.querySelector('#stance-node') as HTMLSelectElement;
   select.value = 'a'; select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -160,7 +160,7 @@ it('claim_target_from_previous_question_is_not_sent_under_next', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
   const target = host.querySelector('#claim-target') as HTMLSelectElement;
   target.value = 'a'; target.dispatchEvent(new Event('change', { bubbles: true }));
@@ -192,7 +192,7 @@ it('ac3_196_p2_3_stale_refresh_keeps_newer_error', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(summaryStarted).toBe(true));
   setQuestion('qb');
   const text = host.querySelector('#claim-text') as HTMLTextAreaElement;
@@ -221,7 +221,7 @@ it('p1_1_late_write_failure_does_not_show_under_next_question', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Claim'));
   const text = host.querySelector('#claim-text') as HTMLTextAreaElement;
   text.value = 'Old claim'; text.dispatchEvent(new Event('input', { bubbles: true }));
@@ -242,7 +242,7 @@ it('regress_S567_transcript_draft_cleared_after_question_switch', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.textContent).toContain('Alpha claim'));
   const text = host.querySelector('#transcript-text') as HTMLTextAreaElement;
   text.value = 'Dana: Alpha only.'; text.dispatchEvent(new Event('input', { bubbles: true }));
@@ -267,7 +267,7 @@ it('p2_8_transcript_edge_link_uses_map_endpoints', async () => {
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question="qa" />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question="qa" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-transcript-claims button')?.textContent).toContain('Open argument:'));
   expect(host.querySelector('.map-transcript-claims button')?.textContent).toBe('Open argument: Park lanes help argues against Buses are slow');
   dispose();
@@ -280,7 +280,7 @@ it('p2_1_transcript_mapping_options_and_status_reset_on_switch', async () => {
   }), on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('#transcript-text')).not.toBeNull());
   const text = host.querySelector('#transcript-text') as HTMLTextAreaElement;
   text.value = 'Dana: One claim'; text.dispatchEvent(new Event('input', { bubbles: true }));
@@ -311,7 +311,7 @@ it('p2_2_switch_fetches_the_new_question_map_once', async () => {
   window.watane = { call, on: vi.fn() } as never;
   const [question, setQuestion] = createSignal('qa');
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="pool" question={question()} />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="pool" question={question()} />, host);
   await vi.waitFor(() => expect(call.mock.calls.some(([name, args]) => name === 'api.map' && args.question === 'qa')).toBe(true));
   setQuestion('qb');
   await vi.waitFor(() => expect(call.mock.calls.some(([name, args]) => name === 'api.map' && args.question === 'qb')).toBe(true));

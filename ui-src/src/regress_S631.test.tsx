@@ -25,7 +25,7 @@ function takeBackWorld(stanceOn: string | null) {
 async function retractLone(stanceOn: string | null) {
   window.watane = { call: takeBackWorld(stanceOn), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.map-node-card').length).toBeGreaterThan(4));
   if (stanceOn) { cardButton(host, 'Lower bills help families').click(); await vi.waitFor(() => expect(host.querySelector('.map-detail')?.textContent).toContain('72.0%')); }
   cardButton(host, 'Lone claim').click();
@@ -63,7 +63,7 @@ it('regress_S631_focus_kept_after_stance: State your stance in the detail does n
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -85,7 +85,7 @@ it('regress_S631_slider_follows_outside_stance: after your stance, a value state
     return { ok: [] };
   }), on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());

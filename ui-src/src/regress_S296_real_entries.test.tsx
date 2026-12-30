@@ -20,7 +20,7 @@ async function inspect(space: string, entries: unknown[]) {
     return { ok: null };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space={space} question="q1" />, host);
+  render(() => <Map identity="local/deliberation" space={space} question="q1" />, host);
   const find = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Inspect');
   await vi.waitFor(() => expect(find()).toBeDefined());
   (find() as HTMLButtonElement).click();

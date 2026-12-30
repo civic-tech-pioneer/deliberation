@@ -19,7 +19,7 @@ it('S631 F2.1 focuses the parent card or map heading after a leaf take-back', as
       return { ok: [] };
     }), on: vi.fn() } as never;
     const host = document.createElement('div'); document.body.append(host);
-    const dispose = render(() => <Map space="demo" question="q" />, host);
+    const dispose = render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
     await vi.waitFor(() => expect(host.querySelector('[data-node-id="a"] button')).not.toBeNull());
     (host.querySelector('[data-node-id="a"] button') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -41,7 +41,7 @@ it('validator_form_value_survives_opening_a_detail: the form keeps its typed num
   });
   window.watane = { call, on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[data-node-id="a"] button')).not.toBeNull());
   const formNode = host.querySelector<HTMLSelectElement>('#stance-node')!;
   formNode.value = 'r'; formNode.dispatchEvent(new Event('change', { bubbles: true }));
@@ -70,7 +70,7 @@ it('S631 F2.2 a number typed in the form is not sent by the detail button', asyn
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('[data-node-id="a"] button')).not.toBeNull());
   (host.querySelector('[data-node-id="a"] button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -91,7 +91,7 @@ it('S631 P2.2 reports a detail refresh only when both reads fail', async () => {
     return { ok: [] };
   }), on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -110,7 +110,7 @@ it('S631 P2.4 resets a half-moved slider when its own stance is retracted', asyn
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('#detail-stance')?.value).toBe('720'));
@@ -130,7 +130,7 @@ it('S631 F2.3 tells when a busy press is dropped, then clears the line', async (
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());

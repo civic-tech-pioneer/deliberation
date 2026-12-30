@@ -19,7 +19,7 @@ const mount = (nodes: Row[], options: { entries?: (node: string) => unknown[]; c
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="s" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="s" question="q" />, host);
   return host;
 };
 const open = async (host: HTMLElement, button: () => HTMLButtonElement | undefined) => {

@@ -21,6 +21,8 @@ const call = async <T,>(name: string, args: unknown): Promise<T> => {
 };
 
 export default function App() {
+  const [installedIdentity, setInstalledIdentity] = createSignal('');
+  const [identityError, setIdentityError] = createSignal('');
   const saved = new URLSearchParams(window.location.search);
   const [space, setSpace] = createSignal(saved.get('space') || 'default');
   const [loaded, setLoaded] = createSignal('');
@@ -184,11 +186,12 @@ export default function App() {
     } catch (reason) { setError(String(reason).includes('state_conflict') ? openConflict : readableError(reason), String(reason)); }
     finally { setBusy(false); }
   };
-  onMount(() => { void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh().then(() => { if (selected()) readGovernance(selected(), loaded(), true); }); }); });
+  onMount(() => { void call<string>('identity', {}).then(value => { if (typeof value !== 'string' || !value) throw new Error('invalid installed identity'); setInstalledIdentity(value); }).catch(reason => setIdentityError(readableError(reason))); void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh().then(() => { if (selected()) readGovernance(selected(), loaded(), true); }); }); });
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>
     <Show when={error()}><p role="alert" class="error">{error()}<Show when={needsAttitudes()}>{' '}<a href={attitudesUrl(space().trim())}>Open Attitudes for this space</a>.</Show></p></Show>
+    <Show when={identityError()}><p role="alert" class="error">Could not read Deliberation's installed identity: {identityError()}</p></Show>
     <Show when={loading()}><p role="status">Loading deliberations…</p></Show>
     <C4LensSwitch {...lens()} onChange={value => { setLens(value); void refresh(); }} />
     <Demo space={loaded()} onOpen={(demoSpace, id) => {
@@ -216,6 +219,6 @@ export default function App() {
       <label for="clear-muted"><input id="clear-muted" type="checkbox" disabled={governLoading() && !governDirty()} checked={clearMuted()} onChange={event => { setClearMuted(event.currentTarget.checked); setEditedMuted(true); if (event.currentTarget.checked) setMuted(''); }} /> Clear muted voices</label>
       <Show when={clearMuted()}><p>Save will remove all muted voices.</p></Show>
       <div class="actions"><button disabled={busy() || governLoading() || (!governLoaded() && Boolean(governError()))} onClick={() => void act('govern', { question: row().id, budget: editedClaims() || editedRounds() ? { claims: governClaims(), rounds: governRounds() } : null, roles: !editedRoles() ? null : clearRoles() ? [] : split(roles()).length ? split(roles()) : null, judges: !editedJudges() ? null : clearJudges() ? [] : split(judges()).length ? split(judges()) : null, muted: !editedMuted() ? null : clearMuted() ? [] : split(muted()).length ? split(muted()) : null })}>Save governance</button><button disabled={busy()} onClick={() => void act('pause', { question: row().id })}>Pause</button><button disabled={busy()} onClick={() => void act('resume', { question: row().id })}>Resume</button><button disabled={busy()} onClick={() => void act('stop', { question: row().id })}>Stop</button><button disabled={busy()} onClick={() => void act('archive', { question: row().id })}>Archive</button></div>
-    </section><Map space={loaded()} question={row().id} state={row().state} /></>}</Show>
+    </section><Show when={installedIdentity()} fallback={<Show when={!identityError()}><p role="status">Loading installed identity…</p></Show>}><Map space={loaded()} question={row().id} state={row().state} identity={installedIdentity()} /></Show></>}</Show>
   </main>;
 }

@@ -16,7 +16,7 @@ it('S630-3 ac3 F-PAG-5 refusal keeps the entered claim and stance and shows the 
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#stance-node option[value="r"]')).not.toBeNull());
   expect(host.querySelector('[aria-label="Voices"] option[value="people-first"]')).toBeNull();
   const claim = host.querySelector('#claim-text') as HTMLTextAreaElement;
@@ -56,7 +56,7 @@ it('S630-3 ac1 F-PAG-5 F-STN-1 self stance has Retract and moves the answer', as
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -81,7 +81,7 @@ it('S630-3 ac2 F-PAG-5 F-STN-2 page claim is raised by the person without a stan
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('#claim-text')).not.toBeNull());
   const input = host.querySelector('#claim-text') as HTMLTextAreaElement;
   input.value = claim.text; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -105,7 +105,7 @@ it.each([
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -124,7 +124,7 @@ it.each(['draft first', 'stance first'])('S630 D2.2 pending draft beside current
     return { ok: [] };
   }), on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   await vi.waitFor(() => expect(host.querySelector('.map-draft-warning')?.textContent).toContain('Confirming the draft for Plant shade trees will replace your current stance.'));
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();

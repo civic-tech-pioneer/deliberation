@@ -29,7 +29,7 @@ it.each(timelines)('S631 AC1 F-PAG-4 F-PAG-5 keeps detail across event order $or
   });
   window.watane = { call, on: vi.fn((h: typeof handler) => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  const dispose = render(() => <Map space="demo" question="q" />, host);
+  const dispose = render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -63,7 +63,7 @@ it('S631 AC2 F-PAG-4 closes detail by command, question change and disappearance
   const [question, setQuestion] = createSignal('q');
   window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => name === 'api.map' ? { ok: { question: question(), nodes: visible ? [root(500)] : [] } } : name === 'api.inspect-question' ? { ok: { id: args.node, base: 500, credence: 500, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } } : { ok: [] }), on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question={question()} />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question={question()} />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   const open = async () => { (host.querySelector('.map-node-card button') as HTMLButtonElement).click(); await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull()); };
   await open();
@@ -83,7 +83,7 @@ it('S631 AC1 F-PAG-4 refresh keeps a half-moved slider and focus', async () => {
   let credence = 500;
   window.watane = { call: vi.fn(async (name: string, args: { node?: string }) => name === 'api.map' ? { ok: { question: 'q', nodes: [root(credence)] } } : name === 'api.inspect-question' ? { ok: { id: args.node, base: 500, credence, settled: true, semantics: 'dfquad-1', entries: [], arguments: [] } } : { ok: [] }), on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -106,7 +106,7 @@ it('S631 P1.6 keeps open detail through a lens change and closes it on a space c
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space={space()} question="q" />, host);
+  render(() => <Map identity="local/deliberation" space={space()} question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -129,7 +129,7 @@ it('S631 P1.6 keeps detail open for raise and own-stance retract', async () => {
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -158,7 +158,7 @@ it('S631 P1.6 shows the stance note once for taken work and for the form beside 
   });
   window.watane = { call, on: vi.fn() } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-worklist button')).not.toBeNull());
   (host.querySelector('.map-worklist button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-taken button')).not.toBeNull());
@@ -198,7 +198,7 @@ it('S631 P1.3 falls back to this refresh summary when its first detail read fail
     return { ok: [] };
   }), on: vi.fn(h => { handler = h; }) } as never;
   const host = document.createElement('div'); document.body.append(host);
-  render(() => <Map space="demo" question="q" />, host);
+  render(() => <Map identity="local/deliberation" space="demo" question="q" />, host);
   await vi.waitFor(() => expect(host.querySelector('.map-node-card button')).not.toBeNull());
   (host.querySelector('.map-node-card button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(host.querySelector('.map-detail')).not.toBeNull());
@@ -213,6 +213,7 @@ it('S631 AC1 F-PAG-4 keeps the detail mounted through the real App refresh path'
   const handlers: ((event: typeof events[number]) => void)[] = [];
   let stated = false;
   const call = vi.fn(async (name: string, args: { node?: string }) => {
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     if (name === 'api.list') return { ok: [{ id: 'q', subject: 's1', title: 'Shade trees', roots: [], creator: 'page', state: 'exploring', budget: { claims: 4, rounds: 1 } }] };
     if (name === 'api.map') return { ok: { question: 'q', nodes: [root(stated ? 720 : 500)] } };
     if (name === 'api.inspect-question') return { ok: { id: args.node, base: 500, credence: stated ? 720 : 500, settled: true, semantics: 'dfquad-1', entries: stated ? [stance] : [], arguments: [] } };
