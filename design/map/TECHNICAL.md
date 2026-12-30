@@ -433,8 +433,15 @@ The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
 links the role result; C1 offers no other voice for new subjects. C8 verdicts are relayed as assessments in Jev's labelled judge voice, with
 a digest of the C8 request id in C1 provenance; old direct-voice verdicts still read.
-The capability identity is pinned to `local/deliberation`; a published
-identity needs a checked source for its namespace before it can own C1 kinds.
+Every owned C1 kind, role, voice, source and declaration is scoped to the
+installed identity returned by host `caller.self-identity`. A failed read
+refuses the dependent call. The immediate `caller.identity` continues to name
+who invoked a call; it does not choose deliberation's owner. The page reads
+the installed name through C4 `identity` for voice and provenance labels.
+The recorded demo binds only its owner and owned kind fields to that name;
+its answers and other fields stay byte-identical. Under `local/deliberation`
+the names remain unchanged, so existing local homes and public IDs read on.
+There is no migration between local and published installations.
 `open` accepts a typed question, or an external subject only when its kind
 has a participant-approved C1 read grant for deliberation. The page accepts
 subject IDs only through C1's checked read of approved kinds; its

@@ -2,7 +2,17 @@
 #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
 wit_bindgen::generate!({ path: "../wit", world: "deliberation", generate_all });
 
-pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
+/// The installed owner of C1 kinds. The immediate caller is a separate identity.
+pub(crate) fn installed_identity() -> Result<String, String> {
+    #[cfg(test)]
+    {
+        Ok("local/deliberation".into())
+    }
+    #[cfg(not(test))]
+    {
+        watane::host::caller::self_identity().map_err(|e| format!("self_identity:{e:?}"))
+    }
+}
 
 mod answer;
 pub mod attitudes_agg;
@@ -109,6 +119,9 @@ async fn explore_on(space: &str, question: &str) -> Result<(), String> {
 }
 
 impl Guest for Mod {
+    async fn identity() -> Result<String, String> {
+        installed_identity()
+    }
     async fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
         read::list(&space)
     }
@@ -362,7 +375,7 @@ impl Guest for Mod {
         let subject = open::physical(&space, &node)?;
         Ok(AttitudeTarget {
             subject,
-            kind: format!("{}#deliberation.stance", CAPABILITY_IDENTITY),
+            kind: format!("{}#deliberation.stance", installed_identity()?),
         })
     }
     async fn import_transcript(

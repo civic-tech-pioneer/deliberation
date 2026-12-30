@@ -850,7 +850,8 @@ def main():
                 break
             time.sleep(1)
         assert any(x['kind'] == 'edge' for x in demo_map['nodes']), demo_map
-        proposal = json.loads((ROOT / 'ui-src/public/demo/cassette.json').read_text())['answer']
+        from demo_fixture import bound_recording
+        proposal = bound_recording('cassette.json', 'local/deliberation')['answer']
         proposal_text = json.loads(bytes(proposal).decode())['text'] if isinstance(proposal, list) else proposal['text']
         assert any(node['kind'] == 'claim' and node['text'] == proposal_text
                    for node in demo_map['nodes']), demo_map

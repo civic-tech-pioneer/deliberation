@@ -2,6 +2,8 @@ package mods:deliberation@0.2.0;
 
 /// C4: one question's argument map, its attitudes and answer.
 interface api {
+  /// The host-authenticated installed name of this deliberation mod.
+  identity: async func() -> result<string, string>;
   enum polarity { support, attack }
   enum write-mode { %own, draft }
   enum basis-kind { opinion, assessment }

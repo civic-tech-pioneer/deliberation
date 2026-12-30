@@ -38,7 +38,7 @@ fn commit_demo_state_with<T>(
 async fn has_recorded(space: &str, item: &str, kind: &str, role: &str) -> Result<bool, String> {
     let current = api::current(
         (space).to_owned(),
-        [format!("{}#{kind}", crate::CAPABILITY_IDENTITY)].to_vec(),
+        [format!("{}#{kind}", crate::installed_identity()?)].to_vec(),
         (Some(&[item.to_string()])).map(|v| v.to_vec()),
     )
     .await?;
@@ -48,19 +48,18 @@ async fn has_recorded(space: &str, item: &str, kind: &str, role: &str) -> Result
 }
 
 async fn has_live_attitudes(space: &str) -> Result<bool, String> {
+    let identity = crate::installed_identity()?;
     let kinds = [
         "deliberation.raise",
         "deliberation.stance",
         "deliberation.impression",
     ]
-    .map(|name| format!("{}#{name}", crate::CAPABILITY_IDENTITY));
+    .map(|name| format!("{identity}#{name}"));
     let history = api::history((space).to_owned(), kinds.to_vec(), None).await?;
     Ok(history.iter().any(|entry| {
         let attitude = &entry.attitude;
         attitude.prov.source != "recorded"
-            || !attitude
-                .voice
-                .starts_with(&format!("agent:{}/", crate::CAPABILITY_IDENTITY))
+            || !attitude.voice.starts_with(&format!("agent:{identity}/"))
     }))
 }
 

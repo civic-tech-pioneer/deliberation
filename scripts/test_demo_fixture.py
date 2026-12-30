@@ -3,11 +3,21 @@ import json
 import re
 import unittest
 from pathlib import Path
+from demo_fixture import bound_recording
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoFixtureTest(unittest.TestCase):
+    def test_s651_ac4_only_owner_fields_bind_in_recorded_demo(self):
+        for name in ('cassette.json', 'judge.json'):
+            local = bound_recording(name, 'local/deliberation')
+            published = bound_recording(name, 'publisher-key/deliberation')
+            self.assertEqual(published['identity'], 'publisher-key/deliberation')
+            self.assertEqual(published['subject']['kind'], 'publisher-key/deliberation#deliberation.claim')
+            for field in ('answer', 'space', 'role', 'profile'):
+                self.assertEqual(published[field], local[field])
+            self.assertEqual(published['subject']['title'], local['subject']['title'])
     def test_rust_replay_answers_match_public_cassettes(self):
         source = (ROOT / 'logic/src/demo.rs').read_text()
         proposal = re.search(r'const PROPOSAL:.*?br#"(.*?)"#;', source, re.S)
