@@ -33,11 +33,15 @@ def main() -> None:
         assert f'import {version.replace("@", f"/{interface}@")};' in world, slug
     pin = re.search(r"^PIN = '([0-9a-f]{40})'$", RUNNER, re.M)
     assert pin and f'ref: {pin.group(1)}' in WORKFLOW
-    for filename in ('attitudes.wit', 'world.wit'):
+    for filename in ('attitudes/attitudes.wit', 'attitudes/world.wit',
+                     'wasi-random/random.wit'):
+        provider_file = filename.split('/', 1)[1]
+        source_path = ('wit/deps/' + filename if filename.startswith('wasi-')
+                       else 'wit/' + provider_file)
         source = subprocess.check_output(
             ['git', '-C', str(ROOT.parent / 'attitudes'), 'show',
-             f'{pin.group(1)}:wit/{filename}'])
-        assert (WIT / 'deps/attitudes' / filename).read_bytes() == source
+             f'{pin.group(1)}:{source_path}'])
+        assert (WIT / 'deps' / filename).read_bytes() == source
 
 
 if __name__ == '__main__':

@@ -1,0 +1,11 @@
+package mods:deliberation-upgrade-probe@0.1.0;
+
+interface probe {
+  ping: async func() -> bool;
+  list-count: async func(space: string) -> string;
+}
+
+world deliberation-upgrade-probe {
+  import mods:deliberation/api@0.2.0;
+  export probe;
+}

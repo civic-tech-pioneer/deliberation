@@ -57,7 +57,8 @@ def approve(ready, owner, consumer, space):
 def check(mode):
     actual = subprocess.check_output(['git', '-C', str(ATTITUDES), 'rev-parse', 'HEAD'], text=True).strip()
     assert actual == PIN, f'Attitudes runner must be pinned at {PIN}, got {actual}'
-    process = subprocess.Popen([str(RUNNER), '--identity', mode, *map(str, FOLDERS)],
+    options = ['--pick-providers'] if mode == 'per-mod' else []
+    process = subprocess.Popen([str(RUNNER), '--identity', mode, *options, *map(str, FOLDERS)],
                                cwd=ATTITUDES, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         line = process.stdout.readline()

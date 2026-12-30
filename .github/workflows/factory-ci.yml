@@ -131,3 +131,55 @@ jobs:
           WATANE_DEV_BIN_DIR: ${{ runner.temp }}/watane-${{ env.WATANE_VERSION }}-x86_64-unknown-linux-gnu/bin
         working-directory: deliberation
         run: bash -c "$(sed -n 's/^gate *= *"\(.*\)".*/\1/p' factory/config.toml | head -1)"
+
+  published-upgrade:
+    needs: scope
+    if: needs.scope.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WATANE_VERSION: 0.2.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: deliberation
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/attitudes
+          path: attitudes
+          ref: 45ba0742f7e586480cf87bfd477e82aa612ff247
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/agentic-harness
+          path: agentic-harness
+          ref: 919932212bdc303db56ef6267b1615b942960e38
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/system-one
+          path: system-one
+          ref: c8e6ae95545132af81def5d155f5d12eed7613ea
+          persist-credentials: false
+      - name: Pinned watane-dev
+        env:
+          WATANE_SHA256: 4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68
+        run: |
+          set -euo pipefail
+          a=watane-$WATANE_VERSION-x86_64-unknown-linux-gnu
+          u=https://github.com/civic-tech-pioneer/watane/releases/download/v$WATANE_VERSION
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$a.tar.gz" "$u/$a.tar.gz"
+          echo "$WATANE_SHA256  $RUNNER_TEMP/$a.tar.gz" | sha256sum --check -
+          tar xzf "$RUNNER_TEMP/$a.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
+          rustup target add wasm32-wasip2 wasm32-wasip3
+      - name: Build signed-release runner
+        run: cargo build --manifest-path attitudes/runner/Cargo.toml --locked --quiet
+      - name: Package and provider consistency
+        working-directory: deliberation
+        run: python3 tests/package_consistency.py
+      - name: Published home and old consumer upgrade
+        working-directory: deliberation
+        run: python3 tests/release_upgrade.py
