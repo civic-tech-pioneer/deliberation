@@ -1,4 +1,4 @@
-package mods:attitudes@0.2.0;
+package mods:attitudes@0.2.1;
 
 world attitudes {
   import watane:host/state@0.2.0;
@@ -7,6 +7,7 @@ world attitudes {
   import watane:host/followed-keys@0.2.0;
   import watane:host/picked-folder@0.2.0;
   import watane:host/followed-read@0.2.0;
+  import wasi:random/random@0.3.0;
   import mods:agent/sessions@0.2.0;
   import changes;
   export api;

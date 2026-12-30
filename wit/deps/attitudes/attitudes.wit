@@ -1,4 +1,4 @@
-package mods:attitudes@0.2.0;
+package mods:attitudes@0.2.1;
 
 interface api {
   record origin {
@@ -82,6 +82,20 @@ interface api {
   draft: async func(space: string, subject: string, kind: string, value: list<u8>, basis: string, prov: source-provenance, voice: string) -> result<string, string>;
   retract: async func(space: string, subject: string, kind: string, voice: string) -> result<_, string>;
   retract-as: async func(space: string, subject: string, kind: string, voice: string, named-mod: option<string>) -> result<_, string>;
+  record replacement-entry {
+    subject: string,
+    kind: string,
+    value: list<u8>,
+    basis: string,
+    prov: source-provenance,
+  }
+  record replacement-result {
+    ids: list<string>,
+    stated: u32,
+    retracted: u32,
+    unchanged: u32,
+  }
+  replace-agent-set: async func(space: string, within: string, kinds: list<string>, entries: list<replacement-entry>, named-mod: option<string>) -> result<replacement-result, string>;
   record statement-attribution {
     id: string,
     stated-by: string,
