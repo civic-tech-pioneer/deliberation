@@ -28,6 +28,7 @@ fn role_for_kind(kind: &str) -> Result<&'static str, String> {
 /// The owner enables both roles in Attitudes for this space before judging.
 pub(crate) async fn declare_roles() -> Result<(), String> {
     open::declare().await?;
+    let identity = crate::installed_identity()?;
     for (name, kind) in [
         (CLAIM_ROLE, "deliberation.claim"),
         (EDGE_ROLE, "deliberation.edge"),
@@ -35,9 +36,9 @@ pub(crate) async fn declare_roles() -> Result<(), String> {
         api::declare_role(
             name.into(),
             "jev".into(),
-            format!("{}#deliberation.worklist", crate::CAPABILITY_IDENTITY),
-            format!("{}#{kind}", crate::CAPABILITY_IDENTITY),
-            format!("{}#deliberation.impression", crate::CAPABILITY_IDENTITY),
+            format!("{identity}#deliberation.worklist"),
+            format!("{identity}#{kind}"),
+            format!("{identity}#deliberation.impression"),
             "assessment".into(),
             "stated".into(),
         )
@@ -62,12 +63,13 @@ pub(crate) async fn relay(
     // Older spaces may have been created before these roles were declared.
     declare_roles().await?;
     let subject = api::get(physical.to_owned()).await?.ok_or("node_missing")?;
-    if subject.space != space || subject.origin.capability != crate::CAPABILITY_IDENTITY {
+    let identity = crate::installed_identity()?;
+    if subject.space != space || subject.origin.capability != identity {
         return Err("node_wrong_space_or_kind".into());
     }
     let kind = subject
         .kind
-        .strip_prefix(&format!("{}#", crate::CAPABILITY_IDENTITY))
+        .strip_prefix(&format!("{identity}#"))
         .ok_or("node_wrong_space_or_kind")?;
     let role = role_for_kind(kind)?;
     api::relay_role_labelled(
@@ -93,13 +95,7 @@ fn failed(cause: &judge::JudgeError) -> JudgeStatus {
 }
 
 /// Await the idempotent C8 request and save its verdict as an assessment.
-/// `capability_identity` is the installed mod identity, not the page caller.
-pub(crate) async fn ask(
-    space: &str,
-    node: &str,
-    _capability_identity: &str,
-    request: &Request,
-) -> JudgeStatus {
+pub(crate) async fn ask(space: &str, node: &str, request: &Request) -> JudgeStatus {
     match judge::judge((request).to_owned()).await {
         Ok(verdict) => {
             let physical = match open::physical(space, node) {

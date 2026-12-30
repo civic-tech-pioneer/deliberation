@@ -43,7 +43,7 @@ fn valid_external_kind(kind: &str) -> bool {
     })
 }
 
-fn owned_kinds() -> Vec<String> {
+fn owned_kinds_for(identity: &str) -> Vec<String> {
     [
         "deliberation.claim",
         "deliberation.edge",
@@ -55,12 +55,12 @@ fn owned_kinds() -> Vec<String> {
         "deliberation.worklist",
     ]
     .iter()
-    .map(|name| format!("{}#{name}", crate::CAPABILITY_IDENTITY))
+    .map(|name| format!("{identity}#{name}"))
     .collect()
 }
 
 async fn declare_data(data: &mut Value) -> Result<(), String> {
-    let kinds = owned_kinds();
+    let kinds = owned_kinds_for(&crate::installed_identity()?);
     let mut reads = kinds.clone();
     let external = data["external_kinds"]
         .as_array()
@@ -287,7 +287,7 @@ pub(crate) async fn demo_item(space: &str, node: &str) -> Result<String, String>
     let id = physical(space, node)?;
     let record = api::get(id.to_owned()).await?.ok_or("subject_missing")?;
     if record.space != space
-        || record.kind != format!("{}#deliberation.claim", crate::CAPABILITY_IDENTITY)
+        || record.kind != format!("{}#deliberation.claim", crate::installed_identity()?)
     {
         return Err("demo_item_wrong_space_or_kind".into());
     }
@@ -392,7 +392,7 @@ async fn subject(
     if lookup(data, space, &public_id).is_some() {
         return Ok((public_id, false));
     }
-    let owned_kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
+    let owned_kind = format!("{}#{kind}", crate::installed_identity()?);
     let physical_id = api::subject(
         (space).to_owned(),
         owned_kind.to_owned(),
@@ -638,6 +638,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn s651_ac1_declaration_uses_only_installed_owner() {
+        // F-DEL-1: the published owner declares its own kinds; local homes keep exact names.
+        let local = owned_kinds_for("local/deliberation");
+        let published = owned_kinds_for("publisher-key/deliberation");
+        assert!(local.contains(&"local/deliberation#deliberation.claim".into()));
+        assert!(published.contains(&"publisher-key/deliberation#deliberation.claim".into()));
+        assert!(
+            published
+                .iter()
+                .all(|kind| kind.starts_with("publisher-key/deliberation#"))
+        );
+    }
+
+    #[test]
     fn s595_f1_1_question_index_key_fits_host_limit() {
         for len in [1, 995, 2_000] {
             assert!(question_index_key(&"s".repeat(len)).len() <= 1_024);
@@ -792,7 +806,7 @@ mod tests {
 
     #[test]
     fn ac2_declare_data_drops_legacy_invalid_kind() {
-        let mut reads = owned_kinds();
+        let mut reads = owned_kinds_for("local/deliberation");
         reads.push("local/other#other.thing".into());
         reads.sort();
         let mut data = json!({

@@ -22,8 +22,8 @@ fn save(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn scoped(kind: &str) -> String {
-    format!("{}#{kind}", crate::CAPABILITY_IDENTITY)
+fn scoped(identity: &str, kind: &str) -> String {
+    format!("{identity}#{kind}")
 }
 
 /// Every field of one `attitudes.declare-role` call (TECHNICAL 4, 5).
@@ -44,13 +44,14 @@ impl RoleDecl {
         profile: &str,
         (worklist, item_kind, output_kind): (&str, &str, &str),
         (basis, mode): (&'static str, &'static str),
+        identity: &str,
     ) -> Self {
         Self {
             name: name.into(),
             profile: profile.into(),
-            worklist: scoped(worklist),
-            item_kind: scoped(item_kind),
-            output_kind: scoped(output_kind),
+            worklist: scoped(identity, worklist),
+            item_kind: scoped(identity, item_kind),
+            output_kind: scoped(identity, output_kind),
             basis,
             mode,
         }
@@ -70,7 +71,7 @@ impl RoleDecl {
     }
 }
 
-fn claim_decls(profile: &str) -> Vec<RoleDecl> {
+fn claim_decls(profile: &str, identity: &str) -> Vec<RoleDecl> {
     [
         (ROLE_CLAIM, "deliberation.claim"),
         (ROLE_EDGE, "deliberation.edge"),
@@ -81,12 +82,13 @@ fn claim_decls(profile: &str) -> Vec<RoleDecl> {
             profile,
             ("deliberation.worklist", kind, "deliberation.raise"),
             ("opinion", "stated"),
+            identity,
         )
     })
     .into()
 }
 
-fn round_decls() -> Vec<RoleDecl> {
+fn round_decls(identity: &str) -> Vec<RoleDecl> {
     ROUND_ROLES
         .map(|(profile, role)| {
             RoleDecl::new(
@@ -98,12 +100,13 @@ fn round_decls() -> Vec<RoleDecl> {
                     "deliberation.raise",
                 ),
                 ("opinion", "stated"),
+                identity,
             )
         })
         .into()
 }
 
-fn demo_judge_decl() -> RoleDecl {
+fn demo_judge_decl(identity: &str) -> RoleDecl {
     RoleDecl::new(
         "demo-judge-claim",
         "jev",
@@ -113,12 +116,13 @@ fn demo_judge_decl() -> RoleDecl {
             "deliberation.impression",
         ),
         ("assessment", "stated"),
+        identity,
     )
 }
 
 pub(crate) async fn declare(profile: &str) -> Result<(), String> {
     open::declare().await?;
-    for role in claim_decls(profile) {
+    for role in claim_decls(profile, &crate::installed_identity()?) {
         role.declare().await?;
     }
     Ok(())
@@ -143,7 +147,7 @@ pub(crate) fn round_role(name: &str) -> Option<&'static str> {
 /// Declare every round role, so the owner can enable it in Attitudes before a round asks it.
 pub(crate) async fn declare_rounds() -> Result<(), String> {
     open::declare().await?;
-    for role in round_decls() {
+    for role in round_decls(&crate::installed_identity()?) {
         role.declare().await?;
     }
     Ok(())
@@ -153,7 +157,9 @@ pub(crate) async fn declare_rounds() -> Result<(), String> {
 /// Live C8 verdicts continue through an awaited judge call in the capability voice.
 pub(crate) async fn declare_demo_judge() -> Result<(), String> {
     open::declare().await?;
-    demo_judge_decl().declare().await
+    demo_judge_decl(&crate::installed_identity()?)
+        .declare()
+        .await
 }
 
 /// Create one round item: a `deliberation.worklist` subject whose body is the turn's prompt.
@@ -161,7 +167,7 @@ pub(crate) async fn create_item(space: &str, title: &str, body: &str) -> Result<
     open::declare().await?;
     api::subject(
         (space).to_owned(),
-        scoped("deliberation.worklist").to_owned(),
+        scoped(&crate::installed_identity()?, "deliberation.worklist"),
         (title).to_owned(),
         (body).to_owned(),
         [].to_vec(),
@@ -179,7 +185,9 @@ pub(crate) async fn run(
     let subject = api::get((item).to_owned())
         .await?
         .ok_or("role_item_missing")?;
-    if subject.space != space || subject.kind != scoped("deliberation.worklist") {
+    if subject.space != space
+        || subject.kind != scoped(&crate::installed_identity()?, "deliberation.worklist")
+    {
         return Err("role_item_wrong_space_or_kind".into());
     }
     let profile = role.strip_suffix("-round").unwrap_or(role);
@@ -253,7 +261,7 @@ pub(crate) async fn recorded(
     let physical = open::physical(space, target)?;
     let current = api::current(
         (space).to_owned(),
-        [scoped("deliberation.raise")].to_vec(),
+        [scoped(&crate::installed_identity()?, "deliberation.raise")].to_vec(),
         (Some(&[physical])).map(|v| v.to_vec()),
     )
     .await?;
@@ -289,6 +297,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn s651_ac1_published_roles_declare_published_kinds() {
+        // F-DEL-5: a publisher's roles use only that installation's worklist and output kind.
+        let roles = round_decls("publisher-key/deliberation");
+        assert!(
+            roles
+                .iter()
+                .all(|role| role.worklist == "publisher-key/deliberation#deliberation.worklist")
+        );
+        assert!(
+            roles
+                .iter()
+                .all(|role| role.output_kind == "publisher-key/deliberation#deliberation.raise")
+        );
+    }
+
+    #[test]
     fn f_exp_10_ac1_each_c5_failure_kind_remains_distinct() {
         // F-EXP-10: not-allowed, refused, unavailable, failed and unreadable stay apart.
         for (error, name) in [
@@ -316,7 +340,7 @@ mod tests {
     #[test]
     fn s369_4_ac2_f_rol_1_every_declared_role_field_is_asserted() {
         // F-ROL-1: name, profile, worklist, item kind, output kind, basis and mode of each role.
-        let id = crate::CAPABILITY_IDENTITY;
+        let id = "local/deliberation";
         let decl = |name: &str, profile: &str, item: &str, output: &str, basis, mode| RoleDecl {
             name: name.into(),
             profile: profile.into(),
@@ -329,7 +353,7 @@ mod tests {
         let w = "deliberation.worklist";
         let r = "deliberation.raise";
         assert_eq!(
-            round_decls(),
+            round_decls(id),
             vec![
                 decl("proposer-round", "proposer", w, r, "opinion", "stated"),
                 decl("proposer-2-round", "proposer-2", w, r, "opinion", "stated"),
@@ -337,7 +361,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            claim_decls("scout"),
+            claim_decls("scout", id),
             vec![
                 decl(
                     "proposer-claim",
@@ -358,7 +382,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            demo_judge_decl(),
+            demo_judge_decl(id),
             decl(
                 "demo-judge-claim",
                 "jev",

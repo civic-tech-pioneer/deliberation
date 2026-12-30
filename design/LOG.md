@@ -64,6 +64,14 @@ Decided by the sync session (2026-12-04 ~17:45 CET), recorded under Deputy decis
 - Terms: `root` names readings; new term `reading`, kept apart from TECHNICAL 5's semantics readings.
 - TECHNICAL: Not designed yet gains the readings interface (C2); no design here.
 
+## 2026-12-30: S651 installed identity
+
+Deliberation takes its own namespace from the host's `caller.self-identity`,
+following ranking's D003 decision. The page asks C4 `identity`; callers still
+come from `caller.identity`. Declaration cache entries include the scoped
+kind names, so they refresh if the installation name changes. Local names and
+public IDs keep their previous bytes; no stored record is rewritten.
+
 ## 2026-12-03: D-S309 confirmed stance clearing scope
 
 Deputy answer: "option A. Keep C1 unchanged."

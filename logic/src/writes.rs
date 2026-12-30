@@ -9,8 +9,8 @@ const STANCE: &str = "deliberation.stance";
 const OUTSIDE_KNOWLEDGE: u16 = 500;
 const MODEL_MAX_BYTES: usize = 200;
 
-fn voice() -> String {
-    format!("agent:{}", crate::CAPABILITY_IDENTITY)
+fn voice() -> Result<String, String> {
+    Ok(format!("agent:{}", crate::installed_identity()?))
 }
 
 fn page_self(caller: &str, mode: WriteMode) -> bool {
@@ -58,12 +58,13 @@ fn dispatch<T>(mode: WriteMode, own: impl FnOnce() -> T, draft: impl FnOnce() ->
     }
 }
 
-fn provenance_source(source: &str, caller: &str, role_result: Option<&str>) -> String {
-    let caller = if caller == "host" {
-        crate::CAPABILITY_IDENTITY
-    } else {
-        caller
-    };
+fn provenance_source(
+    source: &str,
+    caller: &str,
+    role_result: Option<&str>,
+    identity: &str,
+) -> String {
+    let caller = if caller == "host" { identity } else { caller };
     let mut provenance = format!("caller:{caller};operation:{source}");
     if let Some(result) = role_result {
         provenance.push_str(&format!(";role-result:{}", escape(result)));
@@ -95,6 +96,7 @@ async fn write(
         details.operation,
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         details.role_result,
+        &crate::installed_identity()?,
     );
     store(
         space,
@@ -130,10 +132,10 @@ async fn store(
     let provenance = SourceProvenance {
         source: source.value,
     };
-    let voice = voice();
+    let voice = voice()?;
     let caller = caller::identity().map_err(|e| format!("caller:{e:?}"))?;
     let route = store_route(space, kind, mode, source.direct_page, &caller);
-    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
+    let kind = format!("{}#{kind}", crate::installed_identity()?);
     match route {
         StoreRoute::Draft => {
             api::draft(
@@ -181,7 +183,7 @@ async fn checked_node(space: &str, node: &str) -> Result<(), String> {
         .await?
         .ok_or("node_missing")?;
     if record.space != space
-        || record.origin.capability != crate::CAPABILITY_IDENTITY
+        || record.origin.capability != crate::installed_identity()?
         || !matches!(
             record.kind.rsplit_once('#').map(|(_, kind)| kind),
             Some("deliberation.claim" | "deliberation.edge")
@@ -224,7 +226,7 @@ async fn checked_question(space: &str, question: &str) -> Result<(), String> {
         .await?
         .ok_or("question_missing")?;
     if record.space != space
-        || record.origin.capability != crate::CAPABILITY_IDENTITY
+        || record.origin.capability != crate::installed_identity()?
         || !record.kind.ends_with("#deliberation.question")
     {
         return Err("question_wrong_space_or_kind".into());
@@ -429,12 +431,18 @@ impl ConfirmedClaimPath for RealConfirmedClaimPath {
     }
 }
 
-fn confirmation_source(operation: &str, caller: &str, draft: &str, result: &str) -> String {
-    provenance_source(
+fn confirmation_source(
+    operation: &str,
+    caller: &str,
+    draft: &str,
+    result: &str,
+) -> Result<String, String> {
+    Ok(provenance_source(
         operation,
         caller,
         Some(&format!("draft:{draft};result:{result}")),
-    )
+        &crate::installed_identity()?,
+    ))
 }
 
 /// Only C1 primitives cross this seam. The decision to skip a repeated append stays here.
@@ -493,7 +501,7 @@ impl ConfirmationC1 for RealConfirmationC1 {
             vec![],
             "opinion".into(),
             SourceProvenance { source },
-            voice(),
+            voice()?,
         )
         .await
         .map(|_| ())
@@ -515,7 +523,7 @@ impl ConfirmationC1 for RealConfirmationC1 {
     }
 
     async fn retract(&mut self, space: &str, subject: &str, kind: &str) -> Result<(), String> {
-        api::retract(space.into(), subject.into(), kind.into(), voice()).await
+        api::retract(space.into(), subject.into(), kind.into(), voice()?).await
     }
 }
 
@@ -528,13 +536,13 @@ async fn confirmed_raises_with(
     draft: &str,
     result: &str,
 ) -> Result<(), String> {
-    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    let kind = format!("{}#{RAISE}", crate::installed_identity()?);
     write_once_with(
         c1,
         space,
         claim,
         &kind,
-        confirmation_source("raise-claim", caller, draft, result),
+        confirmation_source("raise-claim", caller, draft, result)?,
     )
     .await?;
     write_once_with(
@@ -542,7 +550,7 @@ async fn confirmed_raises_with(
         space,
         edge,
         &kind,
-        confirmation_source("raise-edge", caller, draft, result),
+        confirmation_source("raise-edge", caller, draft, result)?,
     )
     .await
 }
@@ -589,9 +597,10 @@ async fn retract_confirmed_with(
     space: &str,
     subject: &str,
 ) -> Result<(), String> {
-    let kind = format!("{}#{RAISE}", crate::CAPABILITY_IDENTITY);
+    let kind = format!("{}#{RAISE}", crate::installed_identity()?);
     let current = c1.current(space, subject, &kind).await?;
-    if current.iter().any(|entry| entry == &voice()) {
+    let own_voice = voice()?;
+    if current.iter().any(|entry| entry == &own_voice) {
         c1.retract(space, subject, &kind).await?;
     }
     Ok(())
@@ -866,7 +875,7 @@ pub(crate) async fn retract(
         return Err("draft_retraction_unsupported".into());
     }
     let is_raise = kind == RAISE;
-    let kind = format!("{}#{kind}", crate::CAPABILITY_IDENTITY);
+    let kind = format!("{}#{kind}", crate::installed_identity()?);
     if page_self(
         &caller::identity().map_err(|e| format!("caller:{e:?}"))?,
         mode,
@@ -879,7 +888,7 @@ pub(crate) async fn retract(
         )
         .await?;
         if is_raise {
-            let agent_voice = voice();
+            let agent_voice = voice()?;
             let selected = ["self", agent_voice.as_str()]
                 .into_iter()
                 .find(|voice| {
@@ -894,7 +903,7 @@ pub(crate) async fn retract(
             if selected == "self" {
                 api::retract_as(space.to_owned(), physical, kind, "self".into(), None).await
             } else {
-                api::retract(space.to_owned(), physical, kind, voice()).await
+                api::retract(space.to_owned(), physical, kind, voice()?).await
             }
         } else {
             if !current.iter().any(|entry| {
@@ -909,7 +918,7 @@ pub(crate) async fn retract(
             space.to_owned(),
             open::physical(space, node)?,
             kind,
-            voice(),
+            voice()?,
         )
         .await
     }
@@ -1120,20 +1129,48 @@ mod tests {
     fn f_use_3_regress_s269_own_write_provenance_names_caller_and_role_result() {
         // F-USE-3: assertion below pins this behavior.
         assert_eq!(
-            provenance_source("raise-claim", "local/other", None),
+            provenance_source("raise-claim", "local/other", None, "local/deliberation"),
             "caller:local/other;operation:raise-claim"
         );
         assert_eq!(
-            provenance_source("raise-edge", "local/deliberation", Some("a:27")),
+            provenance_source(
+                "raise-edge",
+                "local/deliberation",
+                Some("a:27"),
+                "local/deliberation"
+            ),
             "caller:local/deliberation;operation:raise-edge;role-result:a:27"
         );
         assert_eq!(
-            provenance_source("raise-claim", "host", Some("a:27;session:mock")),
+            provenance_source(
+                "raise-claim",
+                "host",
+                Some("a:27;session:mock"),
+                "local/deliberation"
+            ),
             "caller:local/deliberation;operation:raise-claim;role-result:a:27%3Bsession:mock"
         );
         assert_ne!(
-            provenance_source("raise-claim", "host", Some("a;b")),
-            provenance_source("raise-claim", "host", Some("a%3Bb"))
+            provenance_source("raise-claim", "host", Some("a;b"), "local/deliberation"),
+            provenance_source("raise-claim", "host", Some("a%3Bb"), "local/deliberation")
+        );
+    }
+
+    #[test]
+    fn s651_ac1_background_source_uses_installed_owner_and_keeps_caller_separate() {
+        // F-USE-3: host work is attributed to the installed capability; a real caller is unchanged.
+        assert_eq!(
+            provenance_source("raise-claim", "host", None, "publisher-key/deliberation"),
+            "caller:publisher-key/deliberation;operation:raise-claim"
+        );
+        assert_eq!(
+            provenance_source(
+                "raise-claim",
+                "local/agent",
+                None,
+                "publisher-key/deliberation"
+            ),
+            "caller:local/agent;operation:raise-claim"
         );
     }
 
@@ -1288,7 +1325,12 @@ mod tests {
     fn s527_ac1_f_rol_3_killed_after_c1_raise_retries_without_another_append() {
         // Model the durable boundary: the C1 append landed, then the app quit before the
         // runner marker. On reopen only the receipt survives; it suppresses that one write.
-        let source = provenance_source("raise-edge", "host", Some("draft:d1;result:r1"));
+        let source = provenance_source(
+            "raise-edge",
+            "host",
+            Some("draft:d1;result:r1"),
+            "local/deliberation",
+        );
         let mut history = vec![];
         assert!(!has_receipt(
             history.iter().map(|(s, state)| (*s, *state)),
@@ -1299,7 +1341,12 @@ mod tests {
             history.iter().map(|(s, state)| (*s, *state)),
             &source
         ));
-        let other_draft = provenance_source("raise-edge", "host", Some("draft:d2;result:r1"));
+        let other_draft = provenance_source(
+            "raise-edge",
+            "host",
+            Some("draft:d2;result:r1"),
+            "local/deliberation",
+        );
         assert!(!has_receipt(
             history.iter().map(|(s, state)| (*s, *state)),
             &other_draft
@@ -1308,7 +1355,7 @@ mod tests {
 
     #[test]
     fn s531_ac3_f_rol_3_receipt_counts_only_stated_history() {
-        let source = confirmation_source("raise-claim", "page", "d1", "r1");
+        let source = confirmation_source("raise-claim", "page", "d1", "r1").unwrap();
         assert!(!has_receipt([(source.as_str(), "retracted")], &source));
         assert!(has_receipt([(source.as_str(), "stated")], &source));
     }
@@ -1375,7 +1422,7 @@ mod tests {
                 .rev()
                 .find(|e| e.subject == subject && e.kind == kind);
             Ok(if latest.is_some_and(|e| e.state == "stated") {
-                vec![voice()]
+                vec![voice().unwrap()]
             } else {
                 vec![]
             })
@@ -1407,7 +1454,7 @@ mod tests {
         ));
         assert_eq!(first, Err("interrupted".into()));
         assert_eq!(c1.events.len(), 1);
-        let expected = confirmation_source("raise-claim", "page", "d1", "r1");
+        let expected = confirmation_source("raise-claim", "page", "d1", "r1").unwrap();
         assert_eq!(c1.events[0].source, expected);
         futures::executor::block_on(confirmed_raises_with(
             &mut c1, "s", "claim", "edge", "page", "d1", "r1",

@@ -12,7 +12,9 @@ use crate::mods::attitudes::api::{self, Attitude};
 use crate::{catalog, crux, jobs, open, transcript};
 
 fn owned_kind(name: &str) -> String {
-    format!("{}#{name}", crate::CAPABILITY_IDENTITY)
+    crate::installed_identity()
+        .map(|identity| format!("{identity}#{name}"))
+        .unwrap_or_default()
 }
 
 fn selection(lens: &Lens) -> attitudes_agg::Lens {
@@ -70,7 +72,11 @@ fn impression_judge(source: &str) -> &str {
 /// Parse only C1's labelled relay form, with the role immediately after the
 /// capability identity's two segments (attitudes TECHNICAL 3, 5).
 pub(crate) fn labelled_judge(voice: &str) -> Option<&str> {
-    let prefix = format!("agent:{}/", crate::CAPABILITY_IDENTITY);
+    labelled_judge_for(&crate::installed_identity().ok()?, voice)
+}
+
+fn labelled_judge_for<'a>(identity: &str, voice: &'a str) -> Option<&'a str> {
+    let prefix = format!("agent:{identity}/");
     let rest = voice.strip_prefix(&prefix)?;
     let mut parts = rest.split('/');
     let role = parts.next()?;
@@ -112,10 +118,9 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
             })
             .cloned();
     }
-    if attitude
-        .voice
-        .starts_with(&format!("agent:{}/", crate::CAPABILITY_IDENTITY))
-        && attitude.voice != format!("agent:{}/demo-judge-claim/jev", crate::CAPABILITY_IDENTITY)
+    let identity = crate::installed_identity().ok()?;
+    if attitude.voice.starts_with(&format!("agent:{identity}/"))
+        && attitude.voice != format!("agent:{identity}/demo-judge-claim/jev")
     {
         return None;
     }
@@ -237,6 +242,7 @@ struct Computed {
 }
 
 async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
+    let identity = crate::installed_identity()?;
     open::declare().await?;
     let governance = jobs::view(space, question)?;
     let mut effective_lens = lens.clone();
@@ -307,7 +313,7 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         &governance.judges,
         |subject| open::public_for(space, subject).ok().flatten(),
     );
-    let judge_voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+    let judge_voice = format!("agent:{identity}");
     let answer_lens = answer::Lens {
         voices: match effective_lens.voices {
             Voices::People => VoiceSelection::People,
@@ -591,6 +597,7 @@ pub(crate) async fn person_touched(
     space: &str,
     nodes: &[String],
 ) -> Result<BTreeSet<String>, String> {
+    crate::installed_identity()?;
     if nodes.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -823,6 +830,7 @@ pub(crate) async fn worklist(
 }
 
 pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
+    crate::installed_identity()?;
     let snapshot = open::snapshot(space)?;
     let mut data = None;
     let mut governances = Vec::new();
@@ -984,6 +992,26 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
 mod tests {
     use super::*;
 
+    #[test]
+    fn s651_ac1_published_judges_are_distinct_and_local_voice_stays_valid() {
+        // F-JDG-4, F-CRD-6: a labelled judge is accepted only beneath this installed owner.
+        let label = crate::judge::label_for_caller("local/alpha");
+        let published = format!("agent:publisher-key/deliberation/judge-claim/jev/judge/{label}");
+        let local = format!("agent:local/deliberation/judge-claim/jev/judge/{label}");
+        assert_eq!(
+            labelled_judge_for("publisher-key/deliberation", &published),
+            Some(label.as_str())
+        );
+        assert_eq!(
+            labelled_judge_for("publisher-key/deliberation", &local),
+            None
+        );
+        assert_eq!(
+            labelled_judge_for("local/deliberation", &local),
+            Some(label.as_str())
+        );
+    }
+
     fn s586_view(creator: &str, judges: &[&str], muted: &[&str]) -> jobs::View {
         jobs::View {
             creator: creator.into(),
@@ -1002,13 +1030,13 @@ mod tests {
     #[test]
     fn regress_s586_unscoped_inspect_filters_legacy_and_each_view() {
         let mut legacy = s369_attitude("deliberation.impression", "p-root", 900);
-        legacy.voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+        legacy.voice = format!("agent:{}", "local/deliberation");
         legacy.prov.source = "caller:local/alpha;operation:impression;judge:caller:local/alpha;participant:page;model:m".into();
         let mut labelled = legacy.clone();
         labelled.id = "a-new".into();
         labelled.voice = format!(
             "agent:{}/judge-claim/jev/judge/{}",
-            crate::CAPABILITY_IDENTITY,
+            "local/deliberation",
             crate::judge::label_for_caller("local/alpha")
         );
         labelled.prov.source = "relay:outside:x".into();
@@ -1508,17 +1536,14 @@ mod tests {
     #[test]
     fn s583_ac1_f_wls_1_worklist_waits_for_each_enabled_judge() {
         let mut jev = s369_attitude("deliberation.impression", "p-root", 500);
-        jev.voice = format!(
-            "agent:{}/judge-claim/jev/judge/jev",
-            crate::CAPABILITY_IDENTITY
-        );
+        jev.voice = format!("agent:{}/judge-claim/jev/judge/jev", "local/deliberation");
         jev.prov.source = "relay:jev:key".into();
         let judges = ["jev".into(), "caller:local/alpha".into()];
         assert!(missing_judge_impression(&[jev.clone()], "p-root", &judges));
         let mut outside = jev.clone();
         outside.voice = format!(
             "agent:{}/judge-claim/jev/judge/{}",
-            crate::CAPABILITY_IDENTITY,
+            "local/deliberation",
             crate::judge::label_for_caller("local/alpha")
         );
         outside.prov.source = "relay:outside:key".into();
@@ -1536,7 +1561,7 @@ mod tests {
         let voice = |label: &str| {
             format!(
                 "agent:{}/judge-claim/jev/judge/{label}",
-                crate::CAPABILITY_IDENTITY
+                "local/deliberation"
             )
         };
         let mut a = s369_attitude("deliberation.impression", "p-root", 900);
@@ -1570,7 +1595,7 @@ mod tests {
         );
         assert_eq!(judge_for_attitude(&a, &["caller:local/beta".into()]), None);
         let mut recorded = a.clone();
-        recorded.voice = format!("agent:{}/demo-judge-claim/jev", crate::CAPABILITY_IDENTITY);
+        recorded.voice = format!("agent:{}/demo-judge-claim/jev", "local/deliberation");
         recorded.prov.source = "recorded".into();
         assert_eq!(
             judge_for_attitude(&recorded, &["jev".into()]),
@@ -1583,7 +1608,7 @@ mod tests {
     #[test]
     fn s583_red_f1_2_muting_one_judge_claim_voice_drops_its_edge_voice() {
         let label = crate::judge::label_for_caller("local/alpha");
-        let base = format!("agent:{}/judge-", crate::CAPABILITY_IDENTITY);
+        let base = format!("agent:{}/judge-", "local/deliberation");
         let claim_voice = format!("{base}claim/jev/judge/{label}");
         let edge_voice = format!("{base}edge/jev/judge/{label}");
         let mut claim = s369_attitude("deliberation.impression", "p-root", 900);
@@ -1613,13 +1638,13 @@ mod tests {
     #[test]
     fn s583_red_f1_3_one_judge_counts_once_across_legacy_and_labelled_voice() {
         let mut legacy = s369_attitude("deliberation.impression", "p-root", 900);
-        legacy.voice = format!("agent:{}", crate::CAPABILITY_IDENTITY);
+        legacy.voice = format!("agent:{}", "local/deliberation");
         legacy.prov.source = "caller:local/alpha;operation:impression;judge:caller:local/alpha;participant:page;model:m".into();
         let mut labelled = s369_attitude("deliberation.impression", "p-root", 100);
         labelled.id = "a-new".into();
         labelled.voice = format!(
             "agent:{}/judge-claim/jev/judge/{}",
-            crate::CAPABILITY_IDENTITY,
+            "local/deliberation",
             crate::judge::label_for_caller("local/alpha")
         );
         labelled.prov.source = "relay:outside:x".into();
