@@ -69,7 +69,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: c7d575e7be730dfe5f3ab790412a6b9111f7a9a1
+          ref: eb5b580f9920496c704cfacaecefe502264818dd
           fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
@@ -116,6 +116,14 @@ jobs:
       - name: Scripted Claude for live contracts
         if: needs.scope.outputs.code != 'false'
         run: cargo build --manifest-path watane/dev/Cargo.toml --bin fake-claude
+      - name: Browser for signed-release page reload
+        if: needs.scope.outputs.code != 'false'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s651-python"
+          "$RUNNER_TEMP/s651-python/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/s651-python/bin/python" -m playwright install --with-deps chromium
+          echo "$RUNNER_TEMP/s651-python/bin" >> "$GITHUB_PATH"
+          echo "CHROMIUM_PATH=$("$RUNNER_TEMP/s651-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - name: gate
         if: needs.scope.outputs.code != 'false'
         env:

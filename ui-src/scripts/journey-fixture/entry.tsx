@@ -17,6 +17,7 @@ const entry = (state: string) => ({ author: 'self', voice: state === 'draft' ? '
   call: async (name: string, args: unknown) => {
     calls.push({ name, args });
     const node = (args as { node?: string }).node;
+    if (name === 'api.identity') return { ok: 'local/deliberation' };
     if (name === 'api.list') return { ok: [{ id: 'q', subject: 's', title: 'Plant shade trees?', roots: ['root'], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }] };
     if (name === 'api.map') return { ok: { question: 'q', nodes: [{ ...root, credence: confirmed() ? 700 : 500 }] } };
     if (name === 'api.answer') return { ok: [{ root: 'root', 'per-mille': confirmed() ? 700 : 500, semantics: 'dfquad-1', settled: true, 'judge-disagrees': false }] };

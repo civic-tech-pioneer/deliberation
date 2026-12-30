@@ -186,7 +186,7 @@ export default function App() {
     } catch (reason) { setError(String(reason).includes('state_conflict') ? openConflict : readableError(reason), String(reason)); }
     finally { setBusy(false); }
   };
-  onMount(() => { void call<string>('identity', {}).then(value => { if (typeof value !== 'string' || !value) throw new Error('invalid installed identity'); setInstalledIdentity(value); }).catch(reason => setIdentityError(readableError(reason))); void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh().then(() => { if (selected()) readGovernance(selected(), loaded(), true); }); }); });
+  onMount(() => { void call<string>('identity', {}).then(value => { if (typeof value !== 'string' || !value.trim()) throw new Error('invalid installed identity'); setInstalledIdentity(value); }).catch(reason => setIdentityError(readableError(reason))); void refresh(); window.watane.on(event => { if (event.type === 'changed' || (event.type === 'event' && event.function === 'changed' && event.args?.space === loaded())) void refresh().then(() => { if (selected()) readGovernance(selected(), loaded(), true); }); }); });
   return <main>
     <header><p class="eyebrow">Deliberation / argument maps</p><h1>Deliberations</h1><p>Open a question, follow its answer, and govern exploration.</p></header>
     <section class="controls"><label for="space">Space</label><input id="space" value={space()} onInput={event => { setSpace(event.currentTarget.value); setError(''); }} /><button onClick={() => { select(''); void refresh(); }}>Show deliberations</button></section>

@@ -50,10 +50,11 @@ pub struct Stance {
 }
 
 impl Lens {
-    fn weight(&self, stance: &Stance) -> Option<u32> {
+    fn weight(&self, identity: &str, stance: &Stance) -> Option<u32> {
         if self.dropped_authors.contains(&stance.author)
             || self.dropped_voices.iter().any(|voice| {
-                voice == &stance.voice || crate::read::same_judge_voice(voice, &stance.voice)
+                voice == &stance.voice
+                    || crate::read::same_judge_voice_for(identity, voice, &stance.voice)
             })
         {
             return None;
@@ -98,14 +99,15 @@ pub struct Report {
     pub roots: Vec<RootAnswer>,
 }
 
-fn judge_key(voice: &str) -> String {
-    crate::read::labelled_judge(voice).map_or_else(
+fn judge_key(identity: &str, voice: &str) -> String {
+    crate::read::labelled_judge_for(identity, voice).map_or_else(
         || format!("voice:{voice}"),
         |label| format!("label:{label}"),
     )
 }
 
-pub fn compute(
+pub fn compute_for(
+    identity: &str,
     node_ids: &BTreeSet<String>,
     roots: &BTreeSet<String>,
     arguments: &[Argument],
@@ -115,7 +117,7 @@ pub fn compute(
 ) -> Report {
     let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
     for stance in stances {
-        if let Some(weight) = lens.weight(stance) {
+        if let Some(weight) = lens.weight(identity, stance) {
             grouped
                 .entry(&stance.node)
                 .or_default()
@@ -141,10 +143,10 @@ pub fn compute(
                 .filter(move |stance| {
                     stance.impression
                         && (stance.voice == base
-                            || crate::read::labelled_judge(&stance.voice).is_some())
-                        && lens.weight(stance).is_some()
+                            || crate::read::labelled_judge_for(identity, &stance.voice).is_some())
+                        && lens.weight(identity, stance).is_some()
                 })
-                .map(|stance| judge_key(&stance.voice))
+                .map(|stance| judge_key(identity, &stance.voice))
         })
         .collect();
     let without_judge: BTreeMap<String, BTreeMap<String, Credence>> = judge_keys
@@ -152,8 +154,8 @@ pub fn compute(
         .map(|key| {
             let mut grouped: BTreeMap<&str, Vec<(u16, u32)>> = BTreeMap::new();
             for stance in stances {
-                if !(stance.impression && judge_key(&stance.voice) == *key)
-                    && let Some(weight) = lens.weight(stance)
+                if !(stance.impression && judge_key(identity, &stance.voice) == *key)
+                    && let Some(weight) = lens.weight(identity, stance)
                 {
                     grouped
                         .entry(&stance.node)
@@ -180,9 +182,9 @@ pub fn compute(
             let judge_disagrees = judge_keys.iter().any(|key| {
                 let judge = stances.iter().find(|stance| {
                     stance.node == *root
-                        && judge_key(&stance.voice) == *key
+                        && judge_key(identity, &stance.voice) == *key
                         && stance.impression
-                        && lens.weight(stance).is_some()
+                        && lens.weight(identity, stance).is_some()
                 });
                 judge
                     .zip(without_judge.get(key).and_then(|nodes| nodes.get(root)))
@@ -205,6 +207,25 @@ pub fn compute(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compute(
+        node_ids: &BTreeSet<String>,
+        roots: &BTreeSet<String>,
+        arguments: &[Argument],
+        stances: &[Stance],
+        lens: &Lens,
+        judge_voice: Option<&str>,
+    ) -> Report {
+        compute_for(
+            "local/deliberation",
+            node_ids,
+            roots,
+            arguments,
+            stances,
+            lens,
+            judge_voice,
+        )
+    }
 
     #[test]
     fn s583_r2_without_judge_and_mute_take_out_its_claim_and_edge_impressions() {

@@ -44,6 +44,10 @@ if [ -f wit/world.wit ]; then
   step python3 scripts/regress_S630_origin_store.py
   step python3 scripts/regress_S558_run_demo_never_raw_409.py
   step python3 scripts/regress_S563_open_never_raw_409.py
+  # S648's pinned signed-release runner covers local and two publisher modes.
+  step cargo test --manifest-path ../attitudes/runner/Cargo.toml --locked --quiet
+  step cargo build --manifest-path ../attitudes/runner/Cargo.toml --locked --quiet
+  step python3 scripts/s651_published_served.py
 fi
 if [ -f ui-src/package.json ]; then
   ( cd ui-src && step npm ci && step npm run typecheck && step npm test && {

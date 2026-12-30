@@ -9,7 +9,7 @@ LOCAL = 'local/deliberation'
 
 
 def bound_recording(name: str, installed_identity: str) -> dict:
-    template = json.loads((ROOT / 'ui-src/public/demo' / name).read_text())
+    template = json.loads((ROOT / 'scripts/fixtures/demo' / name).read_text())
     recording = deepcopy(template)
     if recording['identity'] != LOCAL or not recording['subject']['kind'].startswith(LOCAL + '#'):
         raise ValueError('recording owner does not match deliberation template')

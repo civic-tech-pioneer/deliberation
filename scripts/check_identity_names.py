@@ -10,7 +10,7 @@ bad = []
 for path in (ROOT / 'logic/src').glob('*.rs'):
     source = path.read_text().split('#[cfg(test)]\nmod tests', 1)[0]
     if path.name == 'lib.rs':
-        source = re.sub(r'#\[cfg\(test\)\]\s*\{\s*Ok\("local/deliberation"\.into\(\)\)\s*\}', '', source)
+        source = re.sub(r'#\[cfg\(test\)\]\s*\{.*?\}\s*#\[cfg\(not\(test\)\)\]', '#[cfg(not(test))]', source, flags=re.S)
     if LITERAL in source:
         bad.append(path.relative_to(ROOT).as_posix())
 for path in (ROOT / 'ui-src/src').glob('*.ts*'):

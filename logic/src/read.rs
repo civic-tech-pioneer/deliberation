@@ -11,10 +11,8 @@ use crate::exports::mods::deliberation::api::{
 use crate::mods::attitudes::api::{self, Attitude};
 use crate::{catalog, crux, jobs, open, transcript};
 
-fn owned_kind(name: &str) -> String {
-    crate::installed_identity()
-        .map(|identity| format!("{identity}#{name}"))
-        .unwrap_or_default()
+fn scoped_kind(identity: &str, name: &str) -> String {
+    format!("{identity}#{name}")
 }
 
 fn selection(lens: &Lens) -> attitudes_agg::Lens {
@@ -42,8 +40,8 @@ fn decode(value: &[u8]) -> Option<u16> {
     (number <= 1000).then_some(number)
 }
 
-fn attitude_lens(attitude: &Attitude, kind: &str, lens: &Lens) -> bool {
-    if voice_dropped(&attitude.voice, &lens.dropped) {
+fn attitude_lens(identity: &str, attitude: &Attitude, kind: &str, lens: &Lens) -> bool {
+    if voice_dropped(identity, &attitude.voice, &lens.dropped) {
         return false;
     }
     let mapped = AggregateAttitude {
@@ -71,11 +69,7 @@ fn impression_judge(source: &str) -> &str {
 
 /// Parse only C1's labelled relay form, with the role immediately after the
 /// capability identity's two segments (attitudes TECHNICAL 3, 5).
-pub(crate) fn labelled_judge(voice: &str) -> Option<&str> {
-    labelled_judge_for(&crate::installed_identity().ok()?, voice)
-}
-
-fn labelled_judge_for<'a>(identity: &str, voice: &'a str) -> Option<&'a str> {
+pub(crate) fn labelled_judge_for<'a>(identity: &str, voice: &'a str) -> Option<&'a str> {
     let prefix = format!("agent:{identity}/");
     let rest = voice.strip_prefix(&prefix)?;
     let mut parts = rest.split('/');
@@ -92,20 +86,20 @@ fn labelled_judge_for<'a>(identity: &str, voice: &'a str) -> Option<&'a str> {
 }
 
 /// A judge owns a claim and an edge relay voice under the same checked label.
-pub(crate) fn same_judge_voice(left: &str, right: &str) -> bool {
-    labelled_judge(left)
-        .zip(labelled_judge(right))
+pub(crate) fn same_judge_voice_for(identity: &str, left: &str, right: &str) -> bool {
+    labelled_judge_for(identity, left)
+        .zip(labelled_judge_for(identity, right))
         .is_some_and(|(a, b)| a == b)
 }
 
-fn voice_dropped(voice: &str, dropped: &[String]) -> bool {
+fn voice_dropped(identity: &str, voice: &str, dropped: &[String]) -> bool {
     dropped
         .iter()
-        .any(|name| name == voice || same_judge_voice(name, voice))
+        .any(|name| name == voice || same_judge_voice_for(identity, name, voice))
 }
 
-fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> {
-    if let Some(label) = labelled_judge(&attitude.voice) {
+fn judge_for_attitude(identity: &str, attitude: &Attitude, judges: &[String]) -> Option<String> {
+    if let Some(label) = labelled_judge_for(identity, &attitude.voice) {
         if label == "jev" && judges.iter().any(|judge| judge == "jev") {
             return Some("jev".into());
         }
@@ -118,7 +112,6 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
             })
             .cloned();
     }
-    let identity = crate::installed_identity().ok()?;
     if attitude.voice.starts_with(&format!("agent:{identity}/"))
         && attitude.voice != format!("agent:{identity}/demo-judge-claim/jev")
     {
@@ -134,42 +127,45 @@ fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> 
 /// A labelled C1 relay is the current value for its judge even while the
 /// older direct or recorded voice remains current as a separate C1 key.
 fn labelled_impression_keys(
+    identity: &str,
     current: &[Attitude],
     impression_kind: &str,
     judges: &[String],
 ) -> BTreeSet<(String, String)> {
     current
         .iter()
-        .filter(|a| a.kind == impression_kind && labelled_judge(&a.voice).is_some())
-        .filter_map(|a| Some((a.subject.clone(), judge_for_attitude(a, judges)?)))
+        .filter(|a| a.kind == impression_kind && labelled_judge_for(identity, &a.voice).is_some())
+        .filter_map(|a| Some((a.subject.clone(), judge_for_attitude(identity, a, judges)?)))
         .collect()
 }
 
 fn superseded_legacy(
+    identity: &str,
     attitude: &Attitude,
     impression_kind: &str,
     judges: &[String],
     labelled: &BTreeSet<(String, String)>,
 ) -> bool {
     attitude.kind == impression_kind
-        && labelled_judge(&attitude.voice).is_none()
-        && judge_for_attitude(attitude, judges)
+        && labelled_judge_for(identity, &attitude.voice).is_none()
+        && judge_for_attitude(identity, attitude, judges)
             .is_some_and(|judge| labelled.contains(&(attitude.subject.clone(), judge)))
 }
 
 fn visible_impression(
+    identity: &str,
     attitude: &Attitude,
     current: &[Attitude],
     kind: &str,
     lens: &Lens,
     governances: &[jobs::View],
 ) -> bool {
-    !voice_dropped(&attitude.voice, &lens.dropped)
+    !voice_dropped(identity, &attitude.voice, &lens.dropped)
         && governances.iter().all(|view| {
-            let labelled = labelled_impression_keys(current, kind, &view.judges);
-            !superseded_legacy(attitude, kind, &view.judges, &labelled)
-                && judge_for_attitude(attitude, &view.judges).is_some()
-                && !voice_dropped(&attitude.voice, &view.muted)
+            let labelled = labelled_impression_keys(identity, current, kind, &view.judges);
+            !superseded_legacy(identity, attitude, kind, &view.judges, &labelled)
+                && judge_for_attitude(identity, attitude, &view.judges).is_some()
+                && !voice_dropped(identity, &attitude.voice, &view.muted)
         })
 }
 
@@ -181,36 +177,42 @@ fn inspection_participant(governances: &[jobs::View]) -> &str {
     }
 }
 
-fn missing_judge_impression(current: &[Attitude], physical: &str, judges: &[String]) -> bool {
+fn missing_judge_impression(
+    identity: &str,
+    current: &[Attitude],
+    physical: &str,
+    judges: &[String],
+) -> bool {
     judges.iter().any(|judge| {
         !current.iter().any(|attitude| {
             attitude.subject == physical
-                && attitude.kind == owned_kind("deliberation.impression")
-                && judge_for_attitude(attitude, judges).as_ref() == Some(judge)
+                && attitude.kind == scoped_kind(identity, "deliberation.impression")
+                && judge_for_attitude(identity, attitude, judges).as_ref() == Some(judge)
         })
     })
 }
 
 fn counted_stances(
+    identity: &str,
     current: &[Attitude],
-    stance_kind: &str,
-    impression_kind: &str,
+    kinds: (&str, &str),
     active: &BTreeSet<String>,
     lens: &Lens,
     judges: &[String],
     mut resolve: impl FnMut(&str) -> Option<String>,
 ) -> Vec<answer::Stance> {
-    let labelled = labelled_impression_keys(current, impression_kind, judges);
+    let (stance_kind, impression_kind) = kinds;
+    let labelled = labelled_impression_keys(identity, current, impression_kind, judges);
     current
         .iter()
         .filter(|a| a.kind == stance_kind || a.kind == impression_kind)
-        .filter(|a| !superseded_legacy(a, impression_kind, judges, &labelled))
+        .filter(|a| !superseded_legacy(identity, a, impression_kind, judges, &labelled))
         .filter_map(|a| {
             let node = resolve(&a.subject)?;
-            if !active.contains(&node) || !attitude_lens(a, &node, lens) {
+            if !active.contains(&node) || !attitude_lens(identity, a, &node, lens) {
                 return None;
             }
-            if a.kind == impression_kind && judge_for_attitude(a, judges).is_none() {
+            if a.kind == impression_kind && judge_for_attitude(identity, a, judges).is_none() {
                 return None;
             }
             Some(answer::Stance {
@@ -230,6 +232,7 @@ fn counted_stances(
 }
 
 struct Computed {
+    identity: String,
     question: String,
     roots: Vec<String>,
     subjects: BTreeMap<String, open::SubjectEntry>,
@@ -241,8 +244,12 @@ struct Computed {
     report: answer::Report,
 }
 
-async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, String> {
-    let identity = crate::installed_identity()?;
+async fn computed(
+    identity: &str,
+    space: &str,
+    question: &str,
+    lens: &Lens,
+) -> Result<Computed, String> {
     open::declare().await?;
     let governance = jobs::view(space, question)?;
     let mut effective_lens = lens.clone();
@@ -268,7 +275,7 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         "deliberation.impression",
     ]
     .iter()
-    .map(|kind| owned_kind(kind))
+    .map(|kind| scoped_kind(identity, kind))
     .collect::<Vec<_>>();
     let current = api::current(
         (space).to_owned(),
@@ -305,9 +312,9 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         }
     }
     let stances = counted_stances(
+        identity,
         &current,
-        &kinds[1],
-        &kinds[2],
+        (&kinds[1], &kinds[2]),
         &active,
         &effective_lens,
         &governance.judges,
@@ -329,7 +336,8 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         dropped_voices: effective_lens.dropped.iter().cloned().collect(),
         ..answer::Lens::default()
     };
-    let report = answer::compute(
+    let report = answer::compute_for(
+        identity,
         &active,
         &row.root_ids.iter().cloned().collect(),
         &arguments,
@@ -338,6 +346,7 @@ async fn computed(space: &str, question: &str, lens: &Lens) -> Result<Computed, 
         Some(&judge_voice),
     );
     Ok(Computed {
+        identity: identity.to_owned(),
         question: question.to_string(),
         roots: row.root_ids.clone(),
         subjects,
@@ -383,6 +392,7 @@ fn active_raised_nodes(
 }
 
 pub(crate) fn list(space: &str) -> Result<Vec<DeliberationRecord>, String> {
+    crate::installed_identity()?;
     let snapshot = open::snapshot(space)?;
     snapshot
         .questions
@@ -403,7 +413,8 @@ pub(crate) fn list(space: &str) -> Result<Vec<DeliberationRecord>, String> {
 }
 
 pub(crate) async fn map(space: &str, question: &str, lens: &Lens) -> Result<MapView, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     let mut nodes = Vec::new();
     for id in &data.active {
         let subject = data.subjects.get(id);
@@ -467,11 +478,12 @@ pub(crate) async fn answer(
     lens: &Lens,
     semantics: Option<&str>,
 ) -> Result<Vec<RootCredence>, String> {
+    let identity = crate::installed_identity()?;
     let layer = semantics.unwrap_or("dfquad-1");
     if layer != "dfquad-1" && !catalog::LAYERS.contains(&layer) {
         return Err("unsupported_semantics".into());
     }
-    answer_from(computed(space, question, lens).await?, layer)
+    answer_from(computed(&identity, space, question, lens).await?, layer)
 }
 
 /// The answer under one supported layer; a cyclic map has no catalog layer (F-CRD-7).
@@ -508,7 +520,8 @@ pub(crate) async fn research(
     question: &str,
     lens: &Lens,
 ) -> Result<Vec<ResearchNode>, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     Ok(research_rows(&data))
 }
 
@@ -539,7 +552,8 @@ fn research_rows(data: &Computed) -> Vec<ResearchNode> {
 }
 
 pub(crate) async fn cruxes(space: &str, question: &str, lens: &Lens) -> Result<Vec<Crux>, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -562,12 +576,13 @@ pub(crate) async fn exploration_reads(
     space: &str,
     question: &str,
 ) -> Result<(BTreeMap<String, f64>, u32), String> {
+    let identity = crate::installed_identity()?;
     let lens = Lens {
         voices: Voices::Both,
         basis: Bases::Both,
         dropped: vec![],
     };
-    let data = computed(space, question, &lens).await?;
+    let data = computed(&identity, space, question, &lens).await?;
     let bases = data
         .report
         .nodes
@@ -597,7 +612,7 @@ pub(crate) async fn person_touched(
     space: &str,
     nodes: &[String],
 ) -> Result<BTreeSet<String>, String> {
-    crate::installed_identity()?;
+    let identity = crate::installed_identity()?;
     if nodes.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -605,8 +620,8 @@ pub(crate) async fn person_touched(
         .iter()
         .map(|node| Ok((node.clone(), open::physical(space, node)?)))
         .collect::<Result<Vec<_>, String>>()?;
-    let raise = owned_kind("deliberation.raise");
-    let stance = owned_kind("deliberation.stance");
+    let raise = scoped_kind(&identity, "deliberation.raise");
+    let stance = scoped_kind(&identity, "deliberation.stance");
     let history = api::history(
         (space).to_owned(),
         [raise.clone(), stance.clone()].to_vec(),
@@ -645,16 +660,21 @@ pub(crate) async fn person_touched(
 
 /// Whether `node` is in the question's map (any lens that keeps every raised node).
 pub(crate) async fn in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
+    let identity = crate::installed_identity()?;
     let lens = Lens {
         voices: Voices::Both,
         basis: Bases::Both,
         dropped: vec![],
     };
-    Ok(node_in_map(&computed(space, question, &lens).await?, node))
+    Ok(node_in_map(
+        &computed(&identity, space, question, &lens).await?,
+        node,
+    ))
 }
 
 /// Raised graph membership without stances, drafts, or credence (F-ROL-3).
 pub(crate) async fn raised_in_map(space: &str, question: &str, node: &str) -> Result<bool, String> {
+    let identity = crate::installed_identity()?;
     open::declare().await?;
     let snapshot = open::snapshot(space)?;
     let row = snapshot
@@ -673,7 +693,7 @@ pub(crate) async fn raised_in_map(space: &str, question: &str, node: &str) -> Re
         .collect();
     let current = api::current(
         space.to_owned(),
-        vec![owned_kind("deliberation.raise")],
+        vec![scoped_kind(&identity, "deliberation.raise")],
         Some(physical_ids),
     )
     .await?;
@@ -733,7 +753,8 @@ pub(crate) async fn sways(
     question: &str,
     lens: &Lens,
 ) -> Result<Vec<NodeSway>, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -753,7 +774,8 @@ pub(crate) async fn worklist(
     question: &str,
     lens: &Lens,
 ) -> Result<Vec<WorkItem>, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     let bases = data
         .report
         .nodes
@@ -761,7 +783,7 @@ pub(crate) async fn worklist(
         .map(|(id, c)| (id.clone(), c.base))
         .collect();
     let governance = jobs::view(space, question)?;
-    let stance_kind = owned_kind("deliberation.stance");
+    let stance_kind = scoped_kind(&identity, "deliberation.stance");
     let held = data
         .current
         .iter()
@@ -797,7 +819,7 @@ pub(crate) async fn worklist(
                 detail: "No current stance".into(),
             });
         }
-        if missing_judge_impression(&data.current, &physical, &governance.judges) {
+        if missing_judge_impression(&identity, &data.current, &physical, &governance.judges) {
             items.push(WorkItem {
                 kind: "impression".into(),
                 node: id.clone(),
@@ -830,14 +852,13 @@ pub(crate) async fn worklist(
 }
 
 pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<NodeDetail, String> {
-    crate::installed_identity()?;
+    let identity = crate::installed_identity()?;
     let snapshot = open::snapshot(space)?;
     let mut data = None;
     let mut governances = Vec::new();
     for row in &snapshot.questions {
-        if let Ok(candidate) = computed(space, &row.question_id, lens).await
-            && candidate.active.contains(node)
-        {
+        let candidate = computed(&identity, space, &row.question_id, lens).await?;
+        if candidate.active.contains(node) {
             governances.push(jobs::view(space, &row.question_id)?);
             if data.is_none() {
                 data = Some(candidate);
@@ -845,7 +866,7 @@ pub(crate) async fn inspect(space: &str, node: &str, lens: &Lens) -> Result<Node
         }
     }
     let Some(data) = data else {
-        return inspect_transcript(space, node).await;
+        return inspect_transcript(&identity, space, node).await;
     };
     inspect_data(space, node, lens, &data, &governances).await
 }
@@ -856,9 +877,10 @@ pub(crate) async fn inspect_question(
     node: &str,
     lens: &Lens,
 ) -> Result<NodeDetail, String> {
-    let data = computed(space, question, lens).await?;
+    let identity = crate::installed_identity()?;
+    let data = computed(&identity, space, question, lens).await?;
     if !data.active.contains(node) {
-        return inspect_transcript(space, node).await;
+        return inspect_transcript(&identity, space, node).await;
     }
     inspect_data(space, node, lens, &data, &[jobs::view(space, question)?]).await
 }
@@ -870,6 +892,10 @@ async fn inspect_data(
     data: &Computed,
     governances: &[jobs::View],
 ) -> Result<NodeDetail, String> {
+    let identity = &data.identity;
+    let raise_kind = scoped_kind(identity, "deliberation.raise");
+    let stance_kind = scoped_kind(identity, "deliberation.stance");
+    let impression_kind = scoped_kind(identity, "deliberation.impression");
     let governance = &governances[0];
     let physical = open::physical(space, node)?;
     let entries = data
@@ -878,19 +904,19 @@ async fn inspect_data(
         .chain(data.drafts.iter())
         .filter(|a| {
             a.subject == physical
-                && (a.kind == owned_kind("deliberation.raise")
-                    || a.kind == owned_kind("deliberation.stance")
-                    || a.kind == owned_kind("deliberation.impression"))
+                && (a.kind == raise_kind
+                    || a.kind == stance_kind
+                    || a.kind == impression_kind)
         })
         .filter(|a| {
-            let is_impression = a.kind == owned_kind("deliberation.impression");
+            let is_impression = a.kind == impression_kind;
             !is_impression
-                || visible_impression(a, &data.current, &owned_kind("deliberation.impression"), lens, governances)
+                || visible_impression(identity, a, &data.current, &impression_kind, lens, governances)
         })
         .map(|a| {
-            let source = if a.kind == owned_kind("deliberation.impression")
+            let source = if a.kind == impression_kind
                 && a.prov.source.starts_with("relay:")
-                && let Some(judge) = judge_for_attitude(a, &governance.judges)
+                && let Some(judge) = judge_for_attitude(identity, a, &governance.judges)
             {
                 let outside = if a.prov.source.ends_with(":outside-knowledge") {
                     ";outside-knowledge"
@@ -946,13 +972,14 @@ async fn inspect_data(
     })
 }
 
-async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, String> {
+async fn inspect_transcript(identity: &str, space: &str, node: &str) -> Result<NodeDetail, String> {
     if !transcript::contains(space, node)? {
         return Err("node_not_in_map".into());
     }
     open::declare().await?;
     let physical = open::physical(space, node)?;
-    let kinds = ["deliberation.raise", "deliberation.stance"].map(owned_kind);
+    let kinds =
+        ["deliberation.raise", "deliberation.stance"].map(|kind| scoped_kind(identity, kind));
     let current = api::current(
         (space).to_owned(),
         kinds.to_vec(),
@@ -991,6 +1018,94 @@ async fn inspect_transcript(space: &str, node: &str) -> Result<NodeDetail, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn owned_kind(name: &str) -> String {
+        scoped_kind(TEST_IDENTITY, name)
+    }
+    fn labelled_judge(voice: &str) -> Option<&str> {
+        labelled_judge_for(TEST_IDENTITY, voice)
+    }
+
+    #[test]
+    fn s651_r0b_every_public_read_refuses_failed_identity() {
+        fn refused<T>(result: Result<T, String>) {
+            assert_eq!(result.err().as_deref(), Some("self_identity:unavailable"));
+        }
+        let lens = Lens {
+            voices: Voices::Both,
+            basis: Bases::Both,
+            dropped: vec![],
+        };
+        crate::with_identity_failure(|| {
+            refused(list("space"));
+            refused(futures::executor::block_on(map("space", "question", &lens)));
+            refused(futures::executor::block_on(answer(
+                "space", "question", &lens, None,
+            )));
+            refused(futures::executor::block_on(research(
+                "space", "question", &lens,
+            )));
+            refused(futures::executor::block_on(cruxes(
+                "space", "question", &lens,
+            )));
+            refused(futures::executor::block_on(exploration_reads(
+                "space", "question",
+            )));
+            refused(futures::executor::block_on(person_touched("space", &[])));
+            refused(futures::executor::block_on(in_map(
+                "space", "question", "node",
+            )));
+            refused(futures::executor::block_on(raised_in_map(
+                "space", "question", "node",
+            )));
+            refused(futures::executor::block_on(sways(
+                "space", "question", &lens,
+            )));
+            refused(futures::executor::block_on(worklist(
+                "space", "question", &lens,
+            )));
+            refused(futures::executor::block_on(inspect("space", "node", &lens)));
+            refused(futures::executor::block_on(inspect_question(
+                "space", "question", "node", &lens,
+            )));
+        });
+    }
+
+    const TEST_IDENTITY: &str = "local/deliberation";
+    fn judge_for_attitude(attitude: &Attitude, judges: &[String]) -> Option<String> {
+        super::judge_for_attitude(TEST_IDENTITY, attitude, judges)
+    }
+    fn missing_judge_impression(current: &[Attitude], physical: &str, judges: &[String]) -> bool {
+        super::missing_judge_impression(TEST_IDENTITY, current, physical, judges)
+    }
+    fn visible_impression(
+        attitude: &Attitude,
+        current: &[Attitude],
+        kind: &str,
+        lens: &Lens,
+        governances: &[jobs::View],
+    ) -> bool {
+        super::visible_impression(TEST_IDENTITY, attitude, current, kind, lens, governances)
+    }
+    fn counted_stances(
+        current: &[Attitude],
+        stance_kind: &str,
+        impression_kind: &str,
+        active: &BTreeSet<String>,
+        lens: &Lens,
+        judges: &[String],
+        resolve: impl FnMut(&str) -> Option<String>,
+    ) -> Vec<answer::Stance> {
+        super::counted_stances(
+            TEST_IDENTITY,
+            current,
+            (stance_kind, impression_kind),
+            active,
+            lens,
+            judges,
+            resolve,
+        )
+    }
 
     #[test]
     fn s651_ac1_published_judges_are_distinct_and_local_voice_stays_valid() {
@@ -1103,8 +1218,17 @@ mod tests {
     fn s365_ac1_f_crd_7_research_rows_show_catalog_and_cycle_absence() {
         let active = ["root".to_string()].into();
         let roots = ["root".to_string()].into();
-        let report = answer::compute(&active, &roots, &[], &[], &answer::Lens::default(), None);
+        let report = answer::compute_for(
+            TEST_IDENTITY,
+            &active,
+            &roots,
+            &[],
+            &[],
+            &answer::Lens::default(),
+            None,
+        );
         let mut data = Computed {
+            identity: TEST_IDENTITY.into(),
             question: "q".into(),
             roots: vec!["root".into()],
             subjects: BTreeMap::new(),
@@ -1182,7 +1306,8 @@ mod tests {
                 judges,
                 |subject| (subject == "physical-root").then(|| "root".into()),
             );
-            answer::compute(
+            answer::compute_for(
+                TEST_IDENTITY,
                 &nodes,
                 &nodes,
                 &[],
@@ -1256,7 +1381,8 @@ mod tests {
                 impression: false,
             })
             .collect::<Vec<_>>();
-        let report = answer::compute(
+        let report = answer::compute_for(
+            TEST_IDENTITY,
             &active,
             &roots,
             &arguments,
@@ -1265,6 +1391,7 @@ mod tests {
             None,
         );
         Computed {
+            identity: TEST_IDENTITY.into(),
             question: "q".into(),
             roots: vec!["root".into()],
             subjects: BTreeMap::new(),
