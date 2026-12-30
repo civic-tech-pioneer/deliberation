@@ -571,3 +571,21 @@ Outcomes:
 - PR body: `Fixes #236`, `Fixes #234`, `Fixes #235`; `Refs` with what is open for one fixed in part.
 - Done 2026-12-27 (PR #238; builder Codex, reviewer Claude; 3 rounds; gate 19 to 25 min; about 5 h in flight). Fixes #234, #235, #236; leftovers in the S631 issue.
 Digest: the detail of a claim stays open after you act in it and shows your new value there; a take-back names the other claims it took off the map.
+
+### S651: deliberation works when installed from a publisher (for dogfood-triage / T13)
+Main line, ahead of the rest: no published version of triage, rating, ranking or deliberation can write to Attitudes, so no published install can hold a board. A mod from a folder runs as `local/<slug>`, one from a publisher as `<publisher key>/<slug>`, and the mods write `local/<slug>` as a constant; attitudes refuses a kind its caller does not own (`kind_not_owned`). Sketched 2026-12-30 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs. No spec-check of its own. Why this way, with the traps found: https://github.com/civic-tech-pioneer/ranking/blob/main/factory/decisions/D003-own-identity.md
+
+Outcomes:
+1. Every kind, voice, role, judge label and source deliberation owns carries its installed name, also in timers and background work, and in the cache of what it declared.
+2. Under a publisher's name a person opens a question and takes a stance; a claim is raised; two judges answer, each under its own label; leaving one judge out changes the answer as it should; the map reloads the same (served).
+3. The page shows, labels and sorts voices, sources and drafts the same under both names, with the name from deliberation's own logic.
+4. The recorded demo runs under both names: only the fields that name the mod and its kinds are bound.
+5. As `local/deliberation` nothing changes: a home made by the version before this slice opens and reads as before. Public ids of questions and claims keep their form.
+
+- Rulings: the own name comes only from the host's `caller.self-identity`, read through one helper; when it fails the call refuses, it never falls back to `local/`. Who called (`caller.identity`) stays a separate question. Names under `local/<slug>` stay byte for byte as they are, so a home that runs the mod from a folder keeps reading its data. No stored record, id or approval is rewritten. Moving data from a `local/` install to a published one is not part of this.
+- Served check: attitudes S648 builds a small runner that installs built mods as signed releases under a throwaway key, headless on Linux. When it is on attitudes' `main` or passes on `slice/S648`, use it for the outcome marked (served); otherwise land the unit tests, say so in the PR, and do not build a second runner.
+- Known places: `CAPABILITY_IDENTITY` in `logic/src/lib.rs` 5 and its uses in demo, judge, open, proposer, read, runner and writes; `logic/src/answer.rs` 219, 265; `logic/src/open.rs` 80, 391; `ui-src/src/Map.tsx` 55, 82 to 111, 434; `ui-src/public/demo/`. Look for more. A check in the gate fails on a new `local/deliberation` outside tests and recordings.
+- Touches: `logic/src/`, `wit/` (at most one added read), `ui-src/`, `ui/`, `tests/`, `design/map/TECHNICAL.md` (the pinned identity goes), `design/LOG.md`.
+- Leaves out: other mods, publishing, a version bump.
+- Done 2026-12-30 (PR #241, rebase 4143e6cf; builder Codex, reviewer Claude; 1 round: r1 0/7; about 4.4 hours in flight).
+Digest: deliberation works when installed from a publisher; questions made as `local/deliberation` open as before.

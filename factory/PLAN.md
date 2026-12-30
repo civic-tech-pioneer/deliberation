@@ -4,23 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S651: deliberation works when installed from a publisher (for dogfood-triage / T13)
-Main line, ahead of the rest: no published version of triage, rating, ranking or deliberation can write to Attitudes, so no published install can hold a board. A mod from a folder runs as `local/<slug>`, one from a publisher as `<publisher key>/<slug>`, and the mods write `local/<slug>` as a constant; attitudes refuses a kind its caller does not own (`kind_not_owned`). Sketched 2026-12-30 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs. No spec-check of its own. Why this way, with the traps found: https://github.com/civic-tech-pioneer/ranking/blob/main/factory/decisions/D003-own-identity.md
-
-Outcomes:
-1. Every kind, voice, role, judge label and source deliberation owns carries its installed name, also in timers and background work, and in the cache of what it declared.
-2. Under a publisher's name a person opens a question and takes a stance; a claim is raised; two judges answer, each under its own label; leaving one judge out changes the answer as it should; the map reloads the same (served).
-3. The page shows, labels and sorts voices, sources and drafts the same under both names, with the name from deliberation's own logic.
-4. The recorded demo runs under both names: only the fields that name the mod and its kinds are bound.
-5. As `local/deliberation` nothing changes: a home made by the version before this slice opens and reads as before. Public ids of questions and claims keep their form.
-
-- Rulings: the own name comes only from the host's `caller.self-identity`, read through one helper; when it fails the call refuses, it never falls back to `local/`. Who called (`caller.identity`) stays a separate question. Names under `local/<slug>` stay byte for byte as they are, so a home that runs the mod from a folder keeps reading its data. No stored record, id or approval is rewritten. Moving data from a `local/` install to a published one is not part of this.
-- Served check: attitudes S648 builds a small runner that installs built mods as signed releases under a throwaway key, headless on Linux. When it is on attitudes' `main` or passes on `slice/S648`, use it for the outcome marked (served); otherwise land the unit tests, say so in the PR, and do not build a second runner.
-- Known places: `CAPABILITY_IDENTITY` in `logic/src/lib.rs` 5 and its uses in demo, judge, open, proposer, read, runner and writes; `logic/src/answer.rs` 219, 265; `logic/src/open.rs` 80, 391; `ui-src/src/Map.tsx` 55, 82 to 111, 434; `ui-src/public/demo/`. Look for more. A check in the gate fails on a new `local/deliberation` outside tests and recordings.
-- Touches: `logic/src/`, `wit/` (at most one added read), `ui-src/`, `ui/`, `tests/`, `design/map/TECHNICAL.md` (the pinned identity goes), `design/LOG.md`.
-- Leaves out: other mods, publishing, a version bump.
-
-
 ## Sketched
 
 
@@ -37,6 +20,7 @@ Contract C-wf (provider watane (`watane-durable`)), verbatim: "`watane:workflow@
 Hold (ledger Decisions, binds this project now): "**the hold** binds every mod part of this initiative. Until its own migration part starts, a project builds no new work on host streams, `https-stream`, host durable requests, or timers used to poll for an answer. Work in flight may finish; timers for other uses stay. Reason: under the clean break the human accepted (C1, watane#528), each such use is rewritten in that project's part; this carries watane's own hold (watane PLAN, 2026-12-08) to the mods. No consult found work in flight that it stops."
 
 ## Deputy decisions
+- 2026-12-30 (Deputy Scissors) S651 merged on r1 approve (0/7; adversary HELD; user-sim ACCEPTED). `identity` is a new public read (ranking D003). Accepted AR1.1 (worklist drafts not filtered by kind) and AR1.2 (an impression outside the own voices reads as Jev), both older; in the leftovers issue. Undo: cheap.
 - 2026-12-27 (Deputy Scissors) S631 merged on r3 approve (r1 3/8, r2 3/4, r3 0/4; adversary not run: no boundary; user-sim REJECTED r1 (5), r2 (3), ACCEPTED r3). A press while a write runs is dropped and says so, never queued. AR1.1 recorded (map TECHNICAL 7); AR3.1 accepted, to record in the leftovers. Undo: cheap.
 - 2026-12-26 (Deputy Scissors) S631: a take-back that empties more of the map is announced after the act, never asked about before it; F-MAP-3 stays. Undo: cheap.
 - 2026-12-26 (Deputy Scissors) S630 merged on r4 approve (r1 4/11, r2 0/8, r3 0/5, r4 0/7; adversary HELD twice, then not run: no boundary change; user-sim REJECTED r1-r3, ACCEPTED r4). "Your stance counts now" stays until the person's next action, not until the next change (reverses S630-3's acceptance line): one stance sends the page three change events in random order. An old page raise can be taken back on the page. Shared spaces keep the draft path. Recorded in map TECHNICAL 7: R1.2 (confirming an old draft replaces the current stance, with a warning), R2.2 (two races). Undo: cheap.
