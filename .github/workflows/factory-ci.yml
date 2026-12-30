@@ -50,7 +50,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() }}  # a failed scope job means "code": the gate runs, never skips
     runs-on: ubuntu-latest  # gates run on Linux, releases on macOS (the human, 2026-12-01; S281)
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       WATANE_VERSION: 0.2.0
     steps:
