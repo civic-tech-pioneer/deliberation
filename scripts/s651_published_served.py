@@ -1,4 +1,4 @@
-"""S651 signed-release C4/C1 check with Attitudes S648 at eb5b580f.
+"""Signed-release C4/C1 check with the pinned Attitudes 0.2.1 provider.
 
 Build the four mod folders and runner as described in ../attitudes/runner/README.md,
 then run this script. The CI gate invokes it after those inputs are built.
@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTITUDES = Path(os.environ.get('S651_ATTITUDES_DIR', ROOT.parent / 'attitudes'))
-PIN = 'eb5b580f9920496c704cfacaecefe502264818dd'
+PIN = '45ba0742f7e586480cf87bfd477e82aa612ff247'
 RUNNER = ATTITUDES / 'runner/target/debug/attitudes-release-runner'
 FOLDERS = [ROOT.parent / 'agentic-harness/mock', ROOT.parent / 'system-one/fake', ATTITUDES, ROOT]
 LENS = {'voices': 'both', 'basis': 'both', 'dropped': []}
@@ -56,7 +56,7 @@ def approve(ready, owner, consumer, space):
 
 def check(mode):
     actual = subprocess.check_output(['git', '-C', str(ATTITUDES), 'rev-parse', 'HEAD'], text=True).strip()
-    assert actual == PIN, f'Attitudes S648 runner must be pinned at {PIN}, got {actual}'
+    assert actual == PIN, f'Attitudes runner must be pinned at {PIN}, got {actual}'
     process = subprocess.Popen([str(RUNNER), '--identity', mode, *map(str, FOLDERS)],
                                cwd=ATTITUDES, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:

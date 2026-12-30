@@ -80,8 +80,8 @@ at its next step. A resume that lands while a run is ending, after its last
 step read the question paused, finds the run still running and starts none;
 the creator's next change starts it. The mod exports
 `watane:workflow/workflow@0.1.0` and uses its journal in its own state. Every
-callable export of `mods:deliberation/api@0.2.0` is async (host 0.2.0). C1 is
-the async `mods:attitudes/api@0.2.0`.
+callable export of `mods:deliberation/api@0.2.1` is async (host 0.2.0). C1 is
+the async `mods:attitudes/api@0.2.1`.
 The workflow journals each bounded exploration tick, which advances governed
 proposers, the sorter and judges. A completed tick is read from the journal
 during replay. C5 `sessions.role-turn` takes a stable key,
@@ -239,7 +239,7 @@ saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions
 
 Realises: F-USE-*, F-DEL-1, F-DEL-6, F-JDG-1, F-TRN-1, F-TRN-5, F-TRN-6, F-PAG-6, F-PAG-7
 
-`mods:deliberation@0.2.0/api` is C4. Every callable function is async. All
+`mods:deliberation@0.2.1/api` is C4. Every callable function is async. All
 checked operations return `result<T, string>`; errors name the failed
 validation, access or dependency cause. Calls and records may be added; the
 signatures below do not change. `governance-record` contains the saved
@@ -427,7 +427,7 @@ at a time; parallel delivery could race two handlers on the marker (R2.1,
 accepted by the deputy).
 For host-initiated timer calls, `caller:` in raise provenance records the
 deliberation capability identity, since the host is not a participant.
-C1's 0.2.0 API has no `run-role` or `complete-role`: deliberation awaits C5
+C1's API has no `run-role` or `complete-role`: deliberation awaits C5
 directly and keeps its output as a private draft until confirmation.
 The resulting confirmed claim and edge
 subjects are raised by deliberation in its capability voice; provenance
