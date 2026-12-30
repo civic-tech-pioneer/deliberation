@@ -6,12 +6,33 @@ wit_bindgen::generate!({ path: "../wit", world: "deliberation", generate_all });
 pub(crate) fn installed_identity() -> Result<String, String> {
     #[cfg(test)]
     {
+        if TEST_IDENTITY_FAILURE.with(std::cell::Cell::get) {
+            return Err("self_identity:unavailable".into());
+        }
         Ok("local/deliberation".into())
     }
     #[cfg(not(test))]
     {
         watane::host::caller::self_identity().map_err(|e| format!("self_identity:{e:?}"))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_IDENTITY_FAILURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn with_identity_failure<T>(run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_IDENTITY_FAILURE.with(|failure| failure.set(false));
+        }
+    }
+    TEST_IDENTITY_FAILURE.with(|failure| failure.set(true));
+    let _reset = Reset;
+    run()
 }
 
 mod answer;

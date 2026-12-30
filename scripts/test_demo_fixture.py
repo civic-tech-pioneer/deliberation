@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoFixtureTest(unittest.TestCase):
+    def test_s651_r0b_unbound_templates_are_not_shipped_as_page_assets(self):
+        self.assertFalse((ROOT / 'ui-src/public/demo').exists())
+        self.assertFalse((ROOT / 'ui/demo').exists())
+
     def test_s651_ac4_only_owner_fields_bind_in_recorded_demo(self):
         for name in ('cassette.json', 'judge.json'):
             local = bound_recording(name, 'local/deliberation')
@@ -26,8 +30,8 @@ class DemoFixtureTest(unittest.TestCase):
         self.assertIsNotNone(judge)
         rust_proposal = proposal.group(1).encode()
         rust_judge = bytes(int(value.strip()) for value in judge.group(1).split(','))
-        cassette = json.loads((ROOT / 'ui-src/public/demo/cassette.json').read_text())
-        judge_cassette = json.loads((ROOT / 'ui-src/public/demo/judge.json').read_text())
+        cassette = json.loads((ROOT / 'scripts/fixtures/demo/cassette.json').read_text())
+        judge_cassette = json.loads((ROOT / 'scripts/fixtures/demo/judge.json').read_text())
         self.assertEqual(rust_proposal, bytes(cassette['answer']))
         self.assertEqual(rust_judge, bytes(judge_cassette['answer']))
 

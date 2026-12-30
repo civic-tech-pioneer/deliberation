@@ -21,6 +21,20 @@ it('S651 ac1 reads its installed name from C4 and refuses a missing name', async
   expect(host.querySelector('.live-map')).toBeNull();
 });
 
+it.each([[], '', '   ', null])('S651 r0b rejects invalid identity %s before mounting the map', async identity => {
+  const row = { id: 'q', subject: 's', title: 'Shade trees', roots: ['r'], creator: 'page', state: 'exploring', budget: { claims: 4, rounds: 1 } };
+  const call = vi.fn(async (name: string) => name === 'api.identity' ? { ok: identity } : name === 'api.list' ? { ok: [row] } : { ok: [] });
+  window.watane = { call, on: vi.fn() } as never;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('button.secondary')).not.toBeNull());
+  (host.querySelector('button.secondary') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Invalid installed identity.'));
+  expect(host.querySelector('.live-map')).toBeNull();
+  expect(call.mock.calls.some(([name]) => name === 'api.map')).toBe(false);
+  dispose();
+});
+
 it('regress_S570_govern_shows_question_lists_after_switch', async () => {
   const rows = ['Bikes', 'Library'].map((title, index) => ({ id: `q${index + 1}`, subject: `s${index + 1}`, title, roots: [], creator: 'page', state: 'exploring', budget: { claims: 60, rounds: 1 } }));
   window.watane = { call: vi.fn(async (name: string) => name === 'api.list' ? { ok: rows } : { ok: [] }), on: vi.fn() } as never;
