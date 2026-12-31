@@ -324,6 +324,7 @@ def check_shared(folder: Path, old_att: Path, old_del: Path, consumer: Path,
         assert saved_publisher(ready, owner2, writer2, space, subject, score_kind) == before
         assert delib2['identity'] not in ok(ready, owner2, 'owner.self-state-access',
                                            {'space': space})
+        assert call(ready, delib2, 'api.open', opening) == {'err': 'not_granted'}
         access = ok(ready, owner2, 'owner.access', {'space': space})
         row = next(item for item in access if item['identity'] == delib2['identity'])
         ok(ready, owner2, 'owner.approve',
