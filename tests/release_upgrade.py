@@ -223,7 +223,7 @@ def check_older_approval_page(ready: dict, owner: dict, delib: dict,
         try:
             page = browser.new_page(viewport={'width': 1280, 'height': 900})
             page.goto(delib['url'])
-            page.get_by_label('Space').fill(space)
+            page.locator('#space').fill(space)
             page.get_by_role('button', name='Show deliberations').click()
             page.get_by_role('heading', name='Should the town add shade trees?').wait_for()
             page.get_by_role('button', name='Inspect and govern').first.click()
@@ -252,7 +252,7 @@ def check_older_approval_page(ready: dict, owner: dict, delib: dict,
             assert delib['identity'] in ok(ready, owner, 'owner.self-state-access',
                                            {'space': space})
             page.goto(delib['url'])
-            page.get_by_label('Space').fill(space)
+            page.locator('#space').fill(space)
             page.get_by_role('button', name='Show deliberations').click()
             page.get_by_role('button', name='Inspect and govern').first.click()
             page.locator('#stance-node').select_option(root)
