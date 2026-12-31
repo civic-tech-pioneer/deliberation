@@ -69,7 +69,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: 45ba0742f7e586480cf87bfd477e82aa612ff247
+          ref: ccbbdcf8a6f477039ddf9254bc3983af56562809
           fetch-depth: 0
           persist-credentials: false
       - name: C5 scripted sessions provider
@@ -149,7 +149,7 @@ jobs:
         with:
           repository: civic-tech-pioneer/attitudes
           path: attitudes
-          ref: 45ba0742f7e586480cf87bfd477e82aa612ff247
+          ref: ccbbdcf8a6f477039ddf9254bc3983af56562809
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,6 +180,19 @@ jobs:
       - name: Package and provider consistency
         working-directory: deliberation
         run: python3 tests/package_consistency.py
+      - name: Browser for older-approval page proof
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s657-page-python"
+          "$RUNNER_TEMP/s657-page-python/bin/pip" install 'playwright==1.62.0'
+          "$RUNNER_TEMP/s657-page-python/bin/python" -m playwright install chromium
+          echo "$RUNNER_TEMP/s657-page-python/bin" >> "$GITHUB_PATH"
       - name: Published home and old consumer upgrade
         working-directory: deliberation
-        run: python3 tests/release_upgrade.py
+        run: python3 tests/release_upgrade.py --screenshot factory/evidence/S657/old-approval-refusal.png
+      - name: Older approval refusal screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s657-older-approval-refusal
+          path: deliberation/factory/evidence/S657/old-approval-refusal.png
+          if-no-files-found: warn
