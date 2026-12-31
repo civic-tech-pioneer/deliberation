@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTITUDES = Path(os.environ.get('S651_ATTITUDES_DIR', ROOT.parent / 'attitudes'))
-PIN = '45ba0742f7e586480cf87bfd477e82aa612ff247'
+PIN = 'ccbbdcf8a6f477039ddf9254bc3983af56562809'
 RUNNER = ATTITUDES / 'runner/target/debug/attitudes-release-runner'
 FOLDERS = [ROOT.parent / 'agentic-harness/mock', ROOT.parent / 'system-one/fake', ATTITUDES, ROOT]
 LENS = {'voices': 'both', 'basis': 'both', 'dropped': []}

@@ -1,0 +1,12 @@
+package mods:upgrade-writer@0.1.0;
+interface probe {
+  ping: async func() -> bool;
+  identity: async func() -> string;
+  declare: async func() -> result<_, string>;
+  write: async func(space: string) -> result<string, string>;
+}
+world upgrade-writer {
+  import mods:attitudes/api@0.2.0;
+  import watane:host/caller@0.2.0;
+  export probe;
+}

@@ -1,0 +1,2 @@
+name = "Release upgrade writer"
+summary = "Writes one old C1 subject under the installed publisher identity."
