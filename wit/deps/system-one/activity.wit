@@ -8,16 +8,17 @@ interface activity {
     caller: string,
     /// Requests it started in the last 24 hours.
     recent: u32,
-    /// Its requests that are not cancelled and not yet released or expired.
+    /// Requests without an outcome that started in the last 24 hours.
     open: u32,
-    /// Its last start, in ms since the Unix epoch.
+    /// Its last start within 24 hours, in ms since the Unix epoch; else 0.
     last-at: u64,
   }
   record overview {
     callers: list<caller-activity>,
-    /// The cause of the last request that failed: no-account, a status of the judge, ...
+    /// The last gateway or judge failure cause, or `share-full` when a caller's share is full;
+    /// without request content.
     last-problem: option<string>,
   }
   enum activity-error { not-page }
-  read: func() -> result<overview, activity-error>;
+  read: async func() -> result<overview, activity-error>;
 }

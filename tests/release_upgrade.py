@@ -164,6 +164,8 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
                    'question': 'Should the town add shade trees?', 'positions': ['Yes', 'No']}
         first_open = call(ready, delib, 'api.open', opening)
         assert first_open == {'err': 'not_granted'}, first_open
+        old_refusal = call(ready, probe, 'probe.open-refusal', {'space': space})
+        assert old_refusal == 'error:provide_exactly_one_subject_or_question', old_refusal
         access = ok(ready, owner, 'owner.access', {'space': space})
         row = next(item for item in access if item['identity'] == delib['identity'])
         ok(ready, owner, 'owner.approve', {
@@ -173,14 +175,19 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
         root = ok(ready, delib, 'api.list', {'space': space})[0]['roots'][0]
         claim = ok(ready, delib, 'api.raise-claim', {'space': space, 'question': question,
             'text': 'Shade cools the street', 'target': root, 'polarity': 'support', 'mode': 'own'})
-        draft = ok(ready, delib, 'api.stance', {'space': space, 'node': root,
+        draft = ok(ready, delib, 'api.stance', {'space': space, 'node': claim,
             'per-mille': 720, 'basis': 'opinion', 'mode': 'draft'})
+        stance = ok(ready, delib, 'api.stance', {'space': space, 'node': root,
+            'per-mille': 610, 'basis': 'opinion', 'mode': 'own'})
         ok(ready, owner, 'owner.enable-role', {'space': space,
             'identity': delib['identity'], 'name': 'proposer-claim', 'enabled': True})
         before = saved(ready, owner, delib, space, question, root)
         assert claim in {row['id'] for row in before['map']['nodes']}
         assert draft in {row['id'] for row in before['drafts']}
+        assert stance in {row['id'] for row in before['current']}
         assert any(row['name'] == 'proposer-claim' and row['enabled'] for row in before['roles'])
+        assert all(before[key] for key in ('access', 'current', 'drafts', 'roles', 'list'))
+        assert before['map']['nodes'] and before['inspect']['entries']
         assert call(ready, probe, 'probe.list-count', {'space': space}) == '1'
     finally:
         stop(first)
@@ -194,11 +201,20 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
         assert probe2['identity'] == probe['identity']
         assert saved(ready, owner2, delib2, space, question, root) == before
         assert call(ready, probe2, 'probe.list-count', {'space': space}) == '1'
+        new_refusal = call(ready, probe2, 'probe.open-refusal', {'space': space})
+        assert new_refusal == old_refusal, (old_refusal, new_refusal)
         assert delib2['identity'] not in ok(ready, owner2, 'owner.self-state-access', {'space': space})
         # A pre-update approval does not grant the new direct page voice.
         refused = call(ready, delib2, 'api.stance', {'space': space, 'node': root,
             'per-mille': 700, 'basis': 'opinion', 'mode': 'own'})
         assert refused == {'err': 'self_state_not_granted'}, refused
+        ok(ready, owner2, 'owner.confirm', {'space': space, 'decisions': [
+            {'id': draft, 'action': 'confirm', 'value': None}]})
+        confirmed = ok(ready, owner2, 'api.current', {'space': space,
+            'kinds': [f"{delib2['identity']}#deliberation.stance"], 'subjects': None})
+        assert any(row['voice'] == 'self' and row['value'] == list((720).to_bytes(2, 'little'))
+                   and row['prov']['source'] == f'agent-assisted:{draft}'
+                   for row in confirmed), confirmed
         check_older_approval_page(ready, owner2, delib2, space, root, screenshot)
         print(f'{mode}: published home and old consumer retained', flush=True)
     finally:
@@ -212,6 +228,7 @@ def check_older_approval_page(ready: dict, owner: dict, delib: dict,
     from playwright.sync_api import sync_playwright
 
     kind = f"{delib['identity']}#deliberation.stance"
+    target = ok(ready, delib, 'api.stance-target', {'space': space, 'node': root})
     before = ok(ready, owner, 'api.current',
                 {'space': space, 'kinds': [kind], 'subjects': None})
     drafts = ok(ready, owner, 'api.drafts', {'space': space})
@@ -262,6 +279,8 @@ def check_older_approval_page(ready: dict, owner: dict, delib: dict,
             after = ok(ready, owner, 'api.current',
                        {'space': space, 'kinds': [kind], 'subjects': None})
             assert len(after) == len(before) + 1 and after[-1]['voice'] == 'self', after
+            assert after[-1]['subject'] == target['subject'], after[-1]
+            assert after[-1]['value'] == list((700).to_bytes(2, 'little')), after[-1]
             assert ok(ready, owner, 'api.drafts', {'space': space}) == drafts
         finally:
             browser.close()

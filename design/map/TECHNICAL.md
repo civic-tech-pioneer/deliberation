@@ -239,7 +239,7 @@ saturation 0.22, `voi-eps` 0.01, decay 0.5, 60 claims, 3 readings or 5 positions
 
 Realises: F-USE-*, F-DEL-1, F-DEL-6, F-JDG-1, F-TRN-1, F-TRN-5, F-TRN-6, F-PAG-6, F-PAG-7
 
-`mods:deliberation@0.2.1/api` is C4. Every callable function is async. All
+`mods:deliberation/api@0.2.1` is C4. Every callable function is async. All
 checked operations return `result<T, string>`; errors name the failed
 validation, access or dependency cause. Calls and records may be added; the
 signatures below do not change. `governance-record` contains the saved
