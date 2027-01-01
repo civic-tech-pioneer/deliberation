@@ -18,6 +18,13 @@ impl Guest for Probe {
             Err(error) => format!("error:{error}"),
         }
     }
+
+    async fn open_refusal(space: String) -> String {
+        match mods::deliberation::api::open(space, None, None, vec![]).await {
+            Ok(id) => format!("unexpected:{id}"),
+            Err(error) => format!("error:{error}"),
+        }
+    }
 }
 
 export!(Probe);

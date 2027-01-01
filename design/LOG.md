@@ -2,13 +2,13 @@
 
 ## 2026-12-30: deliberation 0.2.1 release text
 
-If you installed Deliberation from a publisher, it could not make a question or map before; now it can.
+If you installed Deliberation from a publisher, “Kind not owned.” stopped it making a question or map; now it can.
 Update Attitudes first, then update Deliberation. This version does not start with Attitudes 0.2.0.
 Your existing questions, maps, statements, drafts, approvals, and enabled roles remain after updating.
-You can state a stance directly on Deliberation's page and see it counted immediately.
-For an approval made before this update, the page asks you to choose “Let it state as you” once in Attitudes before a new direct stance. Nothing is saved when it refuses.
+You can state a stance directly on Deliberation's page and see it counted immediately outside shared spaces; in a shared space, it waits for confirmation in Attitudes.
+For each space you approved before this update, choose “Let it state as you” once in Attitudes. Until then, the page refuses your stances and new claims or edges there, and saves nothing.
 Existing agent statements and drafts still work without that choice.
-The page shows which installed mod spoke through a judge, and keeps a note when a claim disappears or is acted on.
+The page also keeps a note when a claim disappears or is acted on.
 
 For mod makers: C4 adds `api.identity`; all published 0.2.0 C4 calls and types remain available.
 The C1 import is now attitudes 0.2.1; the agent and system-one imports retain their versions.

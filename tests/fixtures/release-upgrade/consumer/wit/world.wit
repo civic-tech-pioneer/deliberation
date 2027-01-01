@@ -3,6 +3,7 @@ package mods:deliberation-upgrade-probe@0.1.0;
 interface probe {
   ping: async func() -> bool;
   list-count: async func(space: string) -> string;
+  open-refusal: async func(space: string) -> string;
 }
 
 world deliberation-upgrade-probe {
