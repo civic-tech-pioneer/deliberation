@@ -232,6 +232,7 @@ def check_older_approval_page(ready: dict, owner: dict, delib: dict,
     before = ok(ready, owner, 'api.current',
                 {'space': space, 'kinds': [kind], 'subjects': None})
     drafts = ok(ready, owner, 'api.drafts', {'space': space})
+    assert drafts, 'a pre-update draft on the page node must stay pending'
     with sync_playwright() as playwright:
         system = Path('/usr/bin/chromium')
         browser = playwright.chromium.launch(
