@@ -177,6 +177,8 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
             'text': 'Shade cools the street', 'target': root, 'polarity': 'support', 'mode': 'own'})
         draft = ok(ready, delib, 'api.stance', {'space': space, 'node': claim,
             'per-mille': 720, 'basis': 'opinion', 'mode': 'draft'})
+        kept = ok(ready, delib, 'api.stance', {'space': space, 'node': root,
+            'per-mille': 650, 'basis': 'opinion', 'mode': 'draft'})
         stance = ok(ready, delib, 'api.stance', {'space': space, 'node': root,
             'per-mille': 610, 'basis': 'opinion', 'mode': 'own'})
         ok(ready, owner, 'owner.enable-role', {'space': space,
@@ -184,6 +186,7 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
         before = saved(ready, owner, delib, space, question, root)
         assert claim in {row['id'] for row in before['map']['nodes']}
         assert draft in {row['id'] for row in before['drafts']}
+        assert kept in {row['id'] for row in before['drafts']}
         assert stance in {row['id'] for row in before['current']}
         assert any(row['name'] == 'proposer-claim' and row['enabled'] for row in before['roles'])
         assert all(before[key] for key in ('access', 'current', 'drafts', 'roles', 'list'))
@@ -210,12 +213,31 @@ def check_local(folder: Path, old_att: Path, old_del: Path, consumer: Path,
         assert refused == {'err': 'self_state_not_granted'}, refused
         ok(ready, owner2, 'owner.confirm', {'space': space, 'decisions': [
             {'id': draft, 'action': 'confirm', 'value': None}]})
+        claim_target = ok(ready, delib2, 'api.stance-target', {'space': space, 'node': claim})
         confirmed = ok(ready, owner2, 'api.current', {'space': space,
             'kinds': [f"{delib2['identity']}#deliberation.stance"], 'subjects': None})
         assert any(row['voice'] == 'self' and row['value'] == list((720).to_bytes(2, 'little'))
+                   and row['subject'] == claim_target['subject']
                    and row['prov']['source'] == f'agent-assisted:{draft}'
                    for row in confirmed), confirmed
+        assert [row['id'] for row in ok(ready, owner2, 'api.drafts', {'space': space})] == [kept]
         check_older_approval_page(ready, owner2, delib2, space, root, screenshot)
+        root_target = ok(ready, delib2, 'api.stance-target', {'space': space, 'node': root})
+        kind = f"{delib2['identity']}#deliberation.stance"
+        root_current = ok(ready, owner2, 'api.current', {'space': space,
+            'kinds': [kind], 'subjects': [root_target['subject']]})
+        assert [row['value'] for row in root_current if row['voice'] == 'self'] == [
+            list((700).to_bytes(2, 'little'))], root_current
+        ok(ready, owner2, 'owner.confirm', {'space': space, 'decisions': [
+            {'id': kept, 'action': 'confirm', 'value': None}]})
+        root_current = ok(ready, owner2, 'api.current', {'space': space,
+            'kinds': [kind], 'subjects': [root_target['subject']]})
+        assert [(row['value'], row['prov']['source']) for row in root_current
+                if row['voice'] == 'self'] == [
+            (list((650).to_bytes(2, 'little')), f'agent-assisted:{kept}')], root_current
+        detail = ok(ready, delib2, 'api.inspect', {'space': space, 'node': root, 'lens': LENS})
+        assert [row['per-mille'] for row in detail['entries']
+                if row['voice'] == 'self' and row['kind'] == kind] == [650], detail
         print(f'{mode}: published home and old consumer retained', flush=True)
     finally:
         stop(second)

@@ -8,6 +8,7 @@ Your existing questions, maps, statements, drafts, approvals, and enabled roles 
 You can state a stance directly on Deliberation's page and see it counted immediately outside shared spaces; in a shared space, it waits for confirmation in Attitudes.
 For each space you approved before this update, choose “Let it state as you” once in Attitudes. Until then, the page refuses your stances and new claims or edges there, and saves nothing.
 Existing agent statements and drafts still work without that choice.
+A draft from before the update still waits in Attitudes. If you confirm it after stating a newer stance on the same claim, it replaces that stance; drop a draft that is out of date.
 The page also keeps a note when a claim disappears or is acted on.
 
 For mod makers: C4 adds `api.identity`; all published 0.2.0 C4 calls and types remain available.
